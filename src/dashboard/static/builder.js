@@ -11,7 +11,34 @@
       this.root = root; this.cat = Object.fromEntries(catalog.map((c) => [c.key, c])); this.catalog = catalog;
       this.onChange = onChange || (() => {}); this.p = null; this.readonly = false;
     }
-    set(params, readonly = false) { this.p = JSON.parse(JSON.stringify(params || {})); this.readonly = readonly; this.fill(); this.render(); }
+    set(params, readonly = false) { this.p = JSON.parse(JSON.stringify(params || {})); this.readonly = readonly;
+      if (this.p.engine === 'smc') { this.renderSmc(); return; } this.fill(); this.render(); }
+    renderSmc() {
+      const S = this.smc || {}, p = this.p, m = p.model || 'A', ro = this.readonly;
+      Object.entries((S.defaults || {})[m] || {}).forEach(([k, v]) => { if (p[k] === undefined) p[k] = v; });
+      const field = ([k, label, type]) => Array.isArray(type)
+        ? `<div><label class="fl">${esc(label)}</label><select class="field" data-smc="${k}">${type.map((o) => `<option ${String(p[k]) === String(o) ? 'selected' : ''}>${o}</option>`).join('')}</select></div>`
+        : `<div><label class="fl">${esc(label)}</label><input class="field" data-smc="${k}" data-type="${type}" ${type === 'str' ? '' : 'type="number" step="any"'} value="${esc(p[k])}"></div>`;
+      this.root.innerHTML = `${ro ? '<div class="info" style="margin-bottom:10px"><i data-lucide="lock"></i><span>Library strategy: read-only. Press <b>Copy to my strategies</b> to edit it.</span></div>' : ''}
+        <fieldset ${ro ? 'disabled' : ''} style="border:0;padding:0;margin:0">
+        <div class="note" style="margin-bottom:10px">Structure model: market structure (sweeps, breaks of structure, fair value gaps, session boxes) is read by Kora's engine. Entries are limit orders that must fill.</div>
+        <div class="bgrid">
+          <div><label class="fl">Model</label><select class="field" data-smc="model">${Object.entries(S.models || {}).map(([k, l]) => `<option value="${k}" ${k === m ? 'selected' : ''}>${k}: ${esc(l)}</option>`).join('')}</select></div>
+          <div style="grid-column:span 2"><label class="fl">Exit</label><select class="field" data-smc="exit">${Object.entries(S.exits || {}).map(([k, l]) => `<option value="${k}" ${k === p.exit ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
+          <div><label class="fl">Directions</label><select class="field" data-smc="directions">${[['both', 'Both'], ['long', 'Buys only'], ['short', 'Sells only']].map(([k, l]) => `<option value="${k}" ${k === (p.directions || 'both') ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+          ${((S.schema || {})[m] || []).map(field).join('')}
+          <div><label class="fl">Silver: only when gold agrees</label><select class="field" data-smc="confirm_gold"><option value="">No</option><option value="1" ${p.confirm_gold ? 'selected' : ''}>Yes</option></select></div>
+        </div></fieldset>`;
+      this.root.querySelectorAll('[data-smc]').forEach((el) => el.onchange = () => {
+        const k = el.dataset.smc; let v = el.value;
+        if (el.dataset.type === 'int') v = Math.round(Number(v)); else if (el.dataset.type === 'float') v = Number(v);
+        if (k === 'confirm_gold') v = !!v;
+        if (k === 'model') { const keep = { engine: 'smc', model: v, exit: p.exit, entry_tf: ({ A: 'M15', B: 'M5', C: 'H1' })[v] }; this.p = keep; }
+        else this.p[k] = v;
+        this.renderSmc(); this.onChange();
+      });
+      if (window.lucide) lucide.createIcons();
+    }
     fill() {
       const p = this.p;
       p.long ||= []; p.short ||= []; p.exit_long ||= []; p.exit_short ||= [];

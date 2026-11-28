@@ -93,14 +93,15 @@ def research_due(conn) -> bool:
     return not last or _now() - datetime.fromisoformat(last) > timedelta(days=7)
 
 
-def run_research(conn, history_fn) -> dict:
+def run_research(conn, history_fn, source: str | None = None) -> dict:
     """Weekly: re-test the whole strategy library on fresh data (history_fn(meta, tf, bars))."""
     from src.analyst import research
     from src.store.db import get_quotes
     quotes = get_quotes(conn)
     codes = watchlist_codes(get_settings(conn))
     prev = {(r["code"], r["preset"]) for r in research.promoted(kv_get(conn, "research"))}
-    out = research.run_all(codes, history_fn, lambda c: research.spread_for(c, quotes), settings=get_settings(conn))
+    out = research.run_all(codes, history_fn, lambda c: research.spread_for(c, quotes), settings=get_settings(conn),
+                           bars=research.bars_for(source))
     kv_set(conn, "research", out)
     conn.execute("DELETE FROM kv WHERE key = 'research_now'")
     conn.commit()

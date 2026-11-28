@@ -121,3 +121,49 @@ def test_paper_rule_exit_matches_backtest(tmp_path):
     paper.manage_rules(conn, {"X": {"M15": c}}, {})
     row = conn.execute("SELECT status, r FROM paper_trades WHERE policy = 'rule'").fetchone()
     assert row[0] != "open" and abs(row[1] - t["r"]) < 1e-6
+
+
+def _session_candles(days=40, seed=3):
+    """5m candles over several New York sessions with a tradable rhythm."""
+    rnd = random.Random(seed)
+    t0 = datetime(2026, 9, 1, 0, 0, tzinfo=timezone.utc)
+    px, out = 2000.0, []
+    for i in range(days * 288):
+        t = t0 + timedelta(minutes=5 * i)
+        if t.weekday() >= 5:
+            continue
+        o = px
+        px = px + rnd.gauss(0, 0.8)
+        out.append({"time": t.isoformat(), "open": o, "high": max(o, px) + abs(rnd.gauss(0, 0.3)),
+                    "low": min(o, px) - abs(rnd.gauss(0, 0.3)), "close": px, "volume": 1})
+    return out
+
+
+def test_structure_models_run_causally():
+    from src.analyst import smc, ta
+    c5 = _session_candles()
+    for model, c in (("B", c5), ("A", candles(3000, seed=8)), ("C", candles(3000, seed=9))):
+        p = smc.params_for({"engine": "smc", "model": model})
+        full = smc.SETUPS[model](c, p, ta.atr(c, 14))
+        cut = smc.SETUPS[model](c[:len(c) * 2 // 3], p, ta.atr(c[:len(c) * 2 // 3], 14))
+        # setups placed before the cut are identical with or without the future (no lookahead)
+        early = [s for s in full if s["placed"] < len(c) * 2 // 3 - 60]
+        assert [(s["placed"], round(s["entry"], 6)) for s in early] == [(s["placed"], round(s["entry"], 6)) for s in cut if s["placed"] < len(c) * 2 // 3 - 60]
+        for s in full:
+            assert s["sign"] * (s["tp"] - s["entry"]) > 0 and s["sign"] * (s["entry"] - s["stop"]) > 0
+        g = R.run(c, {"engine": "smc", "model": model, "exit": "fixed_2r"}, {"code": "XAUUSD"}, exits=["fixed_2r"], cost=0.1)[0]
+        for t in g["trades"]:
+            assert t["r"] <= 2.0 and t["r"] >= -1.5
+    assert len(smc.setups_b(c5, smc.params_for({"engine": "smc", "model": "B"}), ta.atr(c5, 14))) > 10
+
+
+def test_limit_order_rules():
+    from src.analyst import smc
+    c = [{"time": f"2026-01-01T00:{m:02d}:00+00:00", "open": 10, "high": 10.2, "low": 9.9, "close": 10} for m in range(20)]
+    s = {"placed": 0, "sign": 1, "entry": 9.5, "stop": 9.0, "tp": 10.15, "tp2": 11, "expire": 10}
+    assert smc.simulate(c, s, "target", 20) is None            # ran to target without retracing -> no trade
+    c[3] = {**c[3], "low": 9.4, "high": 10.3}                    # fills, and the fill candle reaches the target...
+    assert smc.simulate(c, {**s, "tp": 10.25}, "target", 30) is None      # ...but the target can't count on the fill candle
+    c[6] = {**c[6], "high": 10.3}                                         # a later candle reaches it
+    r = smc.simulate(c, {**s, "tp": 10.25}, "target", 30)
+    assert r is not None and r[1] == 3 and r[1] + r[2] == 6 and r[0] == round((10.25 - 9.5) / 0.5, 3)

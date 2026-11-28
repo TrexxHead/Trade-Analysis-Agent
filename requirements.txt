@@ -8,3 +8,4 @@ flask>=3.0
 anthropic>=0.40          # Ask Kora chat + optional narratives (needs ANTHROPIC_API_KEY)
 pytest>=8.0              # dev: python -m pytest tests -q
 MetaTrader5>=5.0.45; sys_platform == "win32"   # free: read your own MT5 terminal directly
+tzdata>=2024.1  # time zones for the NY session box on Windows

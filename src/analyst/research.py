@@ -26,7 +26,13 @@ IS_FRAC = 0.6
 MIN_IS, MIN_OOS = 20, 25
 PROMOTE_AT = 0.65
 TFS = ["M15", "H1"]
-BARS = {"M15": 20000, "H1": 12000}
+BARS = {"M5": 20000, "M15": 20000, "H1": 12000}
+# Your MT5 terminal keeps years of history: use it (structure models only fire a few times a month)
+BARS_MT5 = {"M5": 100000, "M15": 70000, "H1": 25000}
+
+
+def bars_for(source: str | None) -> dict:
+    return BARS_MT5 if source == "mt5" else BARS
 
 # Typical spreads in price units, used when the live broker spread isn't known.
 DEFAULT_SPREAD = {"XAUUSD": 0.35, "XAGUSD": 0.035, "V75": 25.0, "BOOM1000": 0.35, "CRASH1000": 0.35,
@@ -85,10 +91,12 @@ def user_presets(settings: dict, code: str) -> list[dict]:
 
 
 def evaluate(code: str, meta: dict, history: dict[str, list[dict]], cost: float, presets: list[dict] | None = None,
-             progress=None) -> list[dict]:
-    """history: {tf: candles}. One row per preset."""
+             progress=None, gold: dict | None = None) -> list[dict]:
+    """history: {tf: candles}; gold: XAUUSD candles by tf (for silver's 'gold agrees' filter). One row per preset."""
     rows = []
     for pr in presets or L.PRESETS:
+        if pr.get("instruments") and code not in pr["instruments"]:
+            continue
         best = None
         tried = 0
         for tf in (pr.get("tf_only") or TFS):
@@ -98,14 +106,22 @@ def evaluate(code: str, meta: dict, history: dict[str, list[dict]], cost: float,
             cut = int(len(c) * IS_FRAC)
             for vi in range(len(pr["variants"])):
                 params = _params(pr, vi, tf)
+                if params.get("confirm_gold"):
+                    if code != "XAGUSD" or not (gold or {}).get(tf):
+                        continue           # the gold filter only means something on silver
+                    params["_extra"] = {"XAUUSD": gold[tf]}
                 ex = R.norm(params)["exit"]
                 g = R.run(c, params, meta, exits=[ex], cost=cost, start=210, end=cut)[0]
                 tried += 1
                 st = g["all"]
                 if st["n"] >= MIN_IS and (best is None or st["expectancy"] > best["is"]["expectancy"]):
                     best = {"tf": tf, "variant": vi, "is": st, "cut": cut, "params": params}
+        if best:
+            row_params = {k: v for k, v in best["params"].items() if k != "_extra"}
         row = {"code": code, "preset": pr["id"], "name": pr["name"], "family": pr["family"], "evidence": pr["evidence"],
                "trials": tried, "mine": bool(pr.get("mine"))}
+        if best:
+            row["params"] = row_params
         if not best:
             row.update(status="no_data", note="Not enough trades in-sample to judge")
         elif best["is"]["expectancy"] <= 0:
@@ -198,21 +214,33 @@ def family_tests(rows: list[dict]) -> dict:
     return out
 
 
-def run_all(codes: list[str], fetch, cost_fn, presets=None, progress=None, settings: dict | None = None) -> dict:
+def run_all(codes: list[str], fetch, cost_fn, presets=None, progress=None, settings: dict | None = None,
+            bars: dict | None = None) -> dict:
     """fetch(meta, tf, bars) -> candles; cost_fn(code) -> spread."""
     from src.analyst.config import by_code
     cat = by_code()
     out = {"ran_at": datetime.now(timezone.utc).isoformat(), "instruments": {}, "errors": {},
            "method": {"is_frac": IS_FRAC, "min_is": MIN_IS, "min_oos": MIN_OOS, "promote_at": PROMOTE_AT, "tfs": TFS}}
-    for code in codes:
+    cache: dict = {}
+    for code in sorted(codes, key=lambda c: c != "XAUUSD"):   # gold first, so silver can reuse it
         meta = cat.get(code)
         if not meta:
             continue
         try:
             mine = user_presets(settings, code) if settings else []
-            tfs = sorted(set(TFS) | {tf for pr in mine for tf in pr["tf_only"]})
-            hist = {tf: fetch(meta, tf, BARS.get(tf, 20000)) for tf in tfs}
-            rows, fam = evaluate(code, meta, hist, cost_fn(code), (presets or L.PRESETS) + mine, progress)
+            lib = [p for p in (presets or L.PRESETS) if not p.get("instruments") or code in p["instruments"]]
+            tfs = sorted(set(TFS) | {tf for pr in mine + lib for tf in pr.get("tf_only") or []})
+            B = bars or BARS
+            hist = {tf: fetch(meta, tf, B.get(tf, 20000)) for tf in tfs}
+            cache[code] = hist
+            gold = None
+            if code == "XAGUSD" and "XAUUSD" in cat:
+                gold = cache.get("XAUUSD") or {}
+                for tf in tfs:
+                    if tf not in gold:
+                        gold[tf] = fetch(cat["XAUUSD"], tf, (bars or BARS).get(tf, 20000))
+                cache["XAUUSD"] = gold
+            rows, fam = evaluate(code, meta, hist, cost_fn(code), lib + mine, progress, gold=gold)
             out["instruments"][code] = {"rows": rows, "families": fam,
                                         "bars": {tf: len(v) for tf, v in hist.items()},
                                         "span": {tf: [v[0]["time"], v[-1]["time"]] if v else None for tf, v in hist.items()},
@@ -231,7 +259,7 @@ def promoted(store: dict | None, code: str | None = None) -> list[dict]:
     return rows
 
 
-def research_candidates(candles_by_tf: dict, code: str, meta: dict, store: dict) -> list[dict]:
+def research_candidates(candles_by_tf: dict, code: str, meta: dict, store: dict, extra_by_code: dict | None = None) -> list[dict]:
     """Live plans from strategies that passed research for this instrument."""
     from src.analyst.calibration import calibrate_confidence
     out = []
@@ -241,9 +269,24 @@ def research_candidates(candles_by_tf: dict, code: str, meta: dict, store: dict)
         c = candles_by_tf.get(r["tf"]) or []
         if len(c) < 260:
             continue
-        params = L.preset_params(r["preset"], r["variant"], r["tf"])
+        params = dict(r.get("params") or L.preset_params(r["preset"], r["variant"], r["tf"]))
+        if params.get("confirm_gold"):
+            params["_extra"] = {"XAUUSD": (extra_by_code or {}).get("XAUUSD", {}).get(r["tf"]) or []}
         s = R.live_signal(c, params, meta)
         if not s:
+            continue
+        if s.get("tp") is not None:      # structure models: a pending limit order with its own targets
+            sign = s["sign"]
+            out.append({
+                "setup": f"res:{r['preset']}", "setup_name": f"Research · {r['name']}", "source": "research",
+                "direction": s["direction"], "entry_type": "limit", "entry": s["entry"], "stop": s["stop"], "tp1": s["tp"], "tp2": s["tp2"],
+                "rr1": round(abs(s["tp"] - s["entry"]) / s["risk"], 2), "rr2": round(abs(s["tp2"] - s["entry"]) / s["risk"], 2),
+                "risk_atr": None, "score": 62, "confluence": [s["why"], f"Passed out-of-sample research on {code} {r['tf']} ({r['confidence']:.0f}% confidence)"],
+                "against": [], "trigger": "Limit order - only fills if price retraces to the entry",
+                "invalidation": "Cancel if price reaches the target first or the setup goes stale",
+                "exit_rule": R.exit_name(R.norm(params)["exit"], params),
+                "calibration": {"confidence": 62, "note": f"{r['oos_stats']['expectancy']:+.2f}R per trade on unseen data"}, "confidence": 62,
+                "timeframe": r["tf"]})
             continue
         p = R.norm(params)
         sign, entry, risk = s["sign"], s["entry"], s["risk"]
@@ -264,7 +307,7 @@ def research_candidates(candles_by_tf: dict, code: str, meta: dict, store: dict)
             "trigger": "Market entry on the signal candle's close",
             "invalidation": "The stop, or the strategy's exit rule",
             "exit_rule": R.exit_name(p["exit"], p), "calibration": cal, "confidence": cal["confidence"],
-            "timeframe": r["tf"], "rule_params": p, "signal_time": c[s["i"]]["time"],
+            "timeframe": r["tf"], "rule_params": {k: v for k, v in p.items() if k != "_extra"}, "signal_time": c[s["i"]]["time"],
         })
     return out
 

@@ -546,6 +546,16 @@ def _rules_candidates(candles: list[dict], strategy: dict, meta: dict, stats: di
     s = R.live_signal(candles, p, meta)
     if not s:
         return []
+    if s.get("tp") is not None:     # structure model: pending limit order with its own targets
+        st = stats.get((meta["code"], f"my:{strategy['id']}", s["direction"]))
+        cal = calibrate_confidence(65, abs(s["tp"] - s["entry"]) / s["risk"], st)
+        return [{
+            "setup": f"my:{strategy['id']}", "setup_name": f"{strategy['name']} (yours)", "source": "mine", "strategy_id": strategy["id"],
+            "direction": s["direction"], "entry_type": "limit", "entry": s["entry"], "stop": s["stop"], "tp1": s["tp"], "tp2": s["tp2"],
+            "risk_atr": None, "rr1": round(abs(s["tp"] - s["entry"]) / s["risk"], 2), "rr2": round(abs(s["tp2"] - s["entry"]) / s["risk"], 2),
+            "score": 65, "confluence": [s["why"]], "against": [], "trigger": "Limit order on the retrace - no chasing",
+            "invalidation": "Cancel if price reaches the target first or the setup goes stale",
+            "exit_rule": R.exit_name(p["exit"], p), "calibration": cal, "confidence": cal["confidence"]}]
     sign, entry, risk = s["sign"], s["entry"], s["risk"]
     tp_r = float(p.get("tp_r", 1.5)) if p["exit"] == "fixed_r" else 1.0
     setup = f"my:{strategy['id']}"

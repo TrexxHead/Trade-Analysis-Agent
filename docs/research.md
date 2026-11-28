@@ -56,7 +56,37 @@ The engine is in `src/analyst/research.py`. A test (`tests/test_rules.py::test_r
   - The drift-only variant was positive on Boom M5 sells (+0.46R over 19 trades). That is far too few trades to trust.
 - **Verdict:** treat any synthetic-index system as unproven. Keep risk small, stick to the plan, and expect variance. Kora keeps testing.
 
+## Your TikTok entry models (added 2026-11-28)
+All three models are now coded engines (`src/analyst/smc.py`) that you can backtest, edit, put on the chart and run through Research. Every entry is a limit order that has to actually fill. An order is cancelled if price reaches the target first or the setup goes stale. Swing points only count once the candles after them have closed. The stop is checked before the target, and the spread is charged.
+
+| Model | Outside evidence | Kora's first test (Deriv data) |
+|---|---|---|
+| A: 4H sweep → 15m BOS → FVG | No independent studies of sweep/FVG models. Vendor backtests often contain lookahead bugs that inflate win rates by 15–30 points. Stop orders do cluster just beyond levels (Osler, *J. Finance* 2003), but when they trigger, price tends to keep going rather than reverse | About 2 setups a month. With fixed 2R targets: silver +0.38R over 22 trades, gold +0.09R over 15. The model's own target (the other end of the 4H candle) is usually less than 1R from the FVG entry, so 2R works better. Too few trades to judge yet |
+| B: NY one-box | Opening-range breakouts were profitable on US stocks in Zarattini & Aziz (2023, working paper); an index replication found them roughly break-even after costs. 8:20 ET is the COMEX metals open | 9:30 box: gold −0.51R over 60 trades. **8:20 box with fixed 2R: gold +0.12R over 52 trades**, out of sample +0.18R but only 23 trades. Silver loses either way |
+| C: Daily open sweep → 1H BOS | No independent studies (ICT "Power of 3") | About 2–3 setups a month; not enough trades on 1 year of H1 data |
+
+**Verdict:** none of the three is proven yet. Model B with the 8:20 box on gold is the most promising. On your PC, Research automatically uses years of MT5 history (up to 100,000 candles per timeframe), which gives Models A and C enough trades for a real verdict.
+
+**Improvements tested as variants:**
+- 9:30 vs 8:20 box.
+- Model target vs fixed 2R vs half off at the target.
+- Fair value gap top vs middle.
+- Daily bias from the previous day vs the 20-day EMA vs both directions.
+- Entry at the break vs halfway to the open.
+- For silver only: trade only when gold agrees (gold above its 50 EMA on the same timeframe for buys, below for sells).
+
+The luck correction counts every variant tried.
+
+**Not backtestable:**
+- The news filter (no entries 15 minutes either side of CPI, NFP or FOMC). Free historical event times aren't available, so Kora applies it live using this week's calendar.
+
 ## Sources
+- Zarattini & Aziz (2023), Can Day Trading Really Be Profitable?: https://papers.ssrn.com/abstract=4416622
+- ORB replication on five indices (practitioner): https://www.mql5.com/en/blogs/post/776235
+- Osler (2003), Currency orders and exchange-rate dynamics (stop-loss clustering): https://ideas.repec.org/a/bla/jfinan/v58y2003i5p1791-1819.html
+- Vendor sweep/FVG backtests and their lookahead warning: https://backtrex.com/en/blog/liquidity-sweep-strategy-backtest-results
+- FVG retest with no measurable edge on GBP/USD: https://backtrex.com/en/backtests/ict-kill-zone-fvg-gbp-usd
+- COMEX gold trading hours: https://www.fxstreet.com/education/guides/gold/what-time-does-the-gold-market-open-gold-trading-hours
 - Moskowitz, Ooi & Pedersen (2012), Time series momentum: https://fairmodel.econ.yale.edu/ec439/hurst.pdf
 - Batten, Lucey, McGroarty, Peat & Urquhart (2018), Does intraday technical trading have predictive power in precious metal markets?: https://eprints.soton.ac.uk/411993/
 - Urquhart et al. (2015), Does technical analysis beat the market? Evidence from high-frequency trading in gold and silver (summary): https://www.cxoadvisory.com/technical-trading/high-frequency-technical-trading-of-gold-and-silver/

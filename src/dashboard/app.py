@@ -374,7 +374,9 @@ def strategies_page():
             "catalog": IND.catalog(), "exits": R.EXITS, "ops": R.OPS, "watchlist": wl,
             "codes": [m["code"] for m in instruments(include_disabled=True)],
             "stored": {sid: {c: {"ran_at": bt.get("ran_at"), "best": bt.get("best")} for c, bt in d.items()} for sid, d in store.items()},
-            "ema_exits": ST.EXITS, "templates": ST.TEMPLATES}
+            "ema_exits": ST.EXITS, "templates": ST.TEMPLATES,
+            "smc": {"schema": __import__("src.analyst.smc", fromlist=["x"]).SCHEMA, "models": __import__("src.analyst.smc", fromlist=["x"]).MODELS,
+                    "exits": __import__("src.analyst.smc", fromlist=["x"]).EXITS, "defaults": __import__("src.analyst.smc", fromlist=["x"]).DEFAULTS}}
     return render_template("strategies.html", active="strategies", rows=rows, strategies=strats, boot=boot)
 
 
@@ -417,7 +419,9 @@ def api_research():
                 return orig(code, *a, **k)
             RS.evaluate = tracked
             try:
-                refine.run_research(c2, lambda m, tf, n: history(m, tf, n))
+                from src.live.sources import resolve_source_name
+                src_name = resolve_source_name()
+                refine.run_research(c2, lambda m, tf, n: history(m, tf, n, src_name), src_name)
             finally:
                 RS.evaluate = orig
             _RESEARCH_JOB["progress"] = "Done"
@@ -517,7 +521,12 @@ def api_strategies():
                 assert c.get("op") in R.OPS
         except Exception as e:
             return jsonify({"ok": False, "message": f"Those rules don't parse: {e}"}), 400
-        if not params.get("long") and not params.get("short"):
+        if params.get("engine") == "smc":
+            from src.analyst.smc import MODELS, params_for
+            if params.get("model") not in MODELS:
+                return jsonify({"ok": False, "message": "Unknown model"}), 400
+            params = {k: v for k, v in params_for(params).items() if not k.startswith("_")}
+        elif not params.get("long") and not params.get("short"):
             return jsonify({"ok": False, "message": "Add at least one entry rule"}), 400
         find.update({"template": "rules", "params": params, "name": (body.get("name") or find["name"]).strip()[:48],
                      "notes": (body.get("notes") or "").strip()[:600], "instruments": clean_instruments(body.get("instruments"))})
@@ -628,6 +637,12 @@ def api_strategy_marks():
         if not st:
             return jsonify({"error": "unknown strategy"}), 404
         params, name = {**ST.to_rules(st), "entry_tf": tf}, st["name"]
+    if params.get("engine") == "smc":
+        from src.analyst.smc import MODEL_TF
+        need = MODEL_TF[params.get("model", "A")]
+        if need != tf:
+            return jsonify({"error": f"{name} runs on {need} - switch the chart to {need}"})
+        params["entry_tf"] = need
     candles = _chart_candles(conn, meta, tf, min(5000, int(request.args.get("count") or 1500)))
     out = R.signals_for_chart(candles, params, meta, spread_for(code, get_quotes(conn)))
     out["name"] = name

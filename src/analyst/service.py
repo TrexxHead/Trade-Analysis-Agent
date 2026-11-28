@@ -123,7 +123,7 @@ class KoraService:
                 refine.retrain(conn, self.history_for_training)
             if refine.research_due(conn):
                 from src.analyst.strategies import history
-                refine.run_research(conn, lambda m, tf, n: history(m, tf, n, self.source.name))
+                refine.run_research(conn, lambda m, tf, n: history(m, tf, n, self.source.name), self.source.name)
             refine.auto_tune(conn)
             refine.best_policy(conn)
         except Exception as e:
@@ -187,6 +187,9 @@ class KoraService:
             if st and ST.mode_for(settings, m["code"]) != "kora":
                 tf = st["params"]["entry_tf"]
                 tfs[tf] = max(tfs.get(tf, 0), ST.bars_needed(st))
+            from src.analyst import research as RSH
+            for r in RSH.promoted(kv_get(self.conn, "research"), m["code"]):
+                tfs[r["tf"]] = max(tfs.get(r["tf"], 0), 600)
             jobs += [one(m, tf, n) for tf, n in tfs.items()]
         await asyncio.gather(*jobs)
         return out
@@ -220,7 +223,7 @@ class KoraService:
                 live = (quotes.get(code) or {}).get("price")
                 rep = analyse_instrument(m, candles.get(code, {}), exec_tf, fund, stats, live_price=live)
                 self.apply_strategy(rep, m, candles.get(code, {}), settings, stats)
-                self.apply_research(rep, m, candles.get(code, {}), settings)
+                self.apply_research(rep, m, candles.get(code, {}), settings, candles)
                 self.size_candidates(rep, m, settings)
                 if rep.get("day_open"):
                     self.day_open[code] = rep["day_open"]
@@ -315,7 +318,7 @@ class KoraService:
             rep["verdict"] = f"Your strategy has no signal on {tf}. {rep['strategy'].get('text', '')}"
             rep["verdict_tone"] = "r"
 
-    def apply_research(self, rep: dict, meta: dict, candles: dict, settings: dict):
+    def apply_research(self, rep: dict, meta: dict, candles: dict, settings: dict, all_candles: dict | None = None):
         """Strategies that passed Kora's out-of-sample research join Kora's own plans."""
         if not settings.get("research_live", True) or rep.get("mode") == "mine":
             return
@@ -324,7 +327,7 @@ class KoraService:
         if not store:
             return
         try:
-            extra = research.research_candidates(candles, meta["code"], meta, store)
+            extra = research.research_candidates(candles, meta["code"], meta, store, all_candles)
         except Exception as e:
             print(f"research candidates failed for {meta['code']}: {e}", file=sys.stderr)
             return

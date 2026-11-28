@@ -120,6 +120,33 @@ PRESETS: list[dict] = [
     },
 ]
 
+# Structure-based models from your TikTok document (metals only). Outside evidence:
+# opening-range breakouts have academic support on US equities (Zarattini & Aziz) but
+# replications net of costs are mixed; sweep/FVG models have no independent studies.
+PRESETS += [
+    {
+        "id": "smc_a", "name": "4H sweep + 15m BOS + FVG (Model A)", "family": "Liquidity sweep",
+        "evidence": "@icequeenforex: 4H candle's low/high swept on 15m, break of structure, limit in the fair value gap, target the other end of the 4H candle. No independent studies of sweep/FVG models exist; stop-order clustering beyond levels is documented (Osler 2003).",
+        "params": {"engine": "smc", "model": "A", "exit": "target"},
+        "variants": [{}, {"exit": "fixed_2r"}, {"exit": "fixed_2r", "confirm_gold": True}],
+        "tf_only": ["M15"], "instruments": ["XAUUSD", "XAGUSD"],
+    },
+    {
+        "id": "smc_b", "name": "NY one-box opening range (Model B)", "family": "Opening range",
+        "evidence": "@tradewithpat: first 15 minutes after 9:30 New York, first 5m close outside, limit on the retest. ORB is profitable on US stocks in Zarattini & Aziz (2023, working paper) but replications after costs are mixed. 8:20 is the COMEX metals open.",
+        "params": {"engine": "smc", "model": "B", "exit": "target"},
+        "variants": [{}, {"box_time": "08:20"}, {"box_time": "08:20", "exit": "fixed_2r"}, {"box_time": "08:20", "exit": "fixed_2r", "confirm_gold": True}],
+        "tf_only": ["M5"], "instruments": ["XAUUSD", "XAGUSD"],
+    },
+    {
+        "id": "smc_c", "name": "Daily open sweep + 1H BOS (Model C)", "family": "Liquidity sweep",
+        "evidence": "@vairalstrategy: on a bearish day, price runs above the daily open, sweeps a 1H high, breaks structure; sell the retrace into the open-to-break zone, target the previous close then low (ICT 'Power of 3'). No independent studies.",
+        "params": {"engine": "smc", "model": "C", "exit": "target"},
+        "variants": [{}, {"bias": "ema", "entry_frac": 0.0}, {"bias": "both", "exit": "fixed_2r"}, {"bias": "ema", "entry_frac": 0.0, "confirm_gold": True}],
+        "tf_only": ["H1"], "instruments": ["XAUUSD", "XAGUSD"],
+    },
+]
+
 BY_ID = {p["id"]: p for p in PRESETS}
 
 
@@ -129,11 +156,15 @@ def preset_params(pid: str, variant: int = 0, tf: str = "M15") -> dict:
     out = copy.deepcopy(p["params"])
     out.update(copy.deepcopy(p["variants"][variant]) if variant < len(p["variants"]) else {})
     out["entry_tf"] = tf
+    if out.get("engine") == "smc":                 # structure models have a fixed timeframe
+        from src.analyst.smc import MODEL_TF
+        out["entry_tf"] = MODEL_TF[out.get("model", "A")]
     return out
 
 
 def as_strategy(pid: str, variant: int = 0, tf: str = "M15", instruments: list | None = None, sid: str | None = None) -> dict:
     p = BY_ID[pid]
+    tf = preset_params(pid, variant, tf)["entry_tf"]
     return {"id": sid or f"lib_{pid}_{variant}_{tf.lower()}", "name": f"{p['name']} · {tf}", "template": "rules",
             "instruments": instruments or [], "params": preset_params(pid, variant, tf),
             "notes": f"{p['family']}. {p['evidence']}", "source": "library", "preset": pid}

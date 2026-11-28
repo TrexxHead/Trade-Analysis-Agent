@@ -57,7 +57,14 @@ _FLIP = {">": "<", "<": ">", ">=": "<=", "<=": ">=", "crosses_above": "crosses_b
          "rising": "falling", "falling": "rising"}
 
 
+def is_smc(params: dict | None) -> bool:
+    return (params or {}).get("engine") == "smc"
+
+
 def norm(params: dict) -> dict:
+    if is_smc(params):
+        from src.analyst.smc import params_for
+        return params_for(params)
     p = {**DEFAULT_PARAMS, **(params or {})}
     p["stop"] = {**DEFAULT_PARAMS["stop"], **(p.get("stop") or {})}
     if p.get("mirror"):
@@ -359,6 +366,9 @@ def signals(ctx: Ctx, p: dict, meta: dict, start: int = 0) -> list[dict]:
 def run(candles: list[dict], params: dict, meta: dict, exits: list[str] | None = None, cost: float = 0.0,
         start: int = 0, end: int | None = None) -> list[dict]:
     """One grid row per exit style: stats + trades. Signals in [start, end)."""
+    if is_smc(params):
+        from src.analyst import smc
+        return smc.run(candles, params, meta, exits, cost, start, end, extra=(params or {}).get("_extra"))
     p = norm(params)
     ctx = Ctx(candles)
     sigs = [s for s in signals(ctx, p, meta, start) if end is None or s["i"] < end]
@@ -385,6 +395,9 @@ def run(candles: list[dict], params: dict, meta: dict, exits: list[str] | None =
 
 
 def exit_name(ex: str, p: dict) -> str:
+    if is_smc(p):
+        from src.analyst.smc import EXITS as SX
+        return SX.get(ex, ex)
     if ex == "fixed_r":
         return f"Take profit at {float(p.get('tp_r', 1.5)):g}R"
     if ex in ("ema_trail", "scale"):
@@ -395,6 +408,9 @@ def exit_name(ex: str, p: dict) -> str:
 
 
 def variant_exits(p: dict) -> list[str]:
+    if is_smc(p):
+        from src.analyst.smc import EXITS as SX
+        return list(SX)
     ex = ["fixed_r", "fixed_1r", "fixed_2r", "ema_trail", "scale", "atr_trail", "opposite", "time_1r"]
     if p.get("exit_long") or p.get("exit_short"):
         ex.append("cond")
@@ -406,7 +422,7 @@ def variant_exits(p: dict) -> list[str]:
 def backtest(candles: list[dict], params: dict, meta: dict, cost: float = 0.0) -> dict:
     from datetime import datetime
     p = norm(params)
-    grid = run(candles, p, meta, cost=cost)
+    grid = run(candles, p, meta, exits=variant_exits(p), cost=cost)
     for g in grid:
         g["curve"] = _curve([t["r"] for t in g["trades"]])
         g["trades"] = g["trades"][-60:]
@@ -431,6 +447,9 @@ def _curve(rs: list[float], points: int = 120) -> list[float]:
 
 def live_signal(candles: list[dict], params: dict, meta: dict) -> dict | None:
     """Signal on the last *closed* candle (the final candle in a live feed is still forming)."""
+    if is_smc(params):
+        from src.analyst import smc
+        return smc.live_setup(candles, params, meta)
     p = norm(params)
     ctx = Ctx(candles)
     i = ctx.n - 2

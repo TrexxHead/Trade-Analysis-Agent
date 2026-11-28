@@ -52,6 +52,7 @@
   const K = window.KORA, B = {{ boot|tojson }};
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const api = (b) => K.post('/api/strategies', b);
+  const tlabel = (s) => (s.params && s.params.engine === 'smc' ? 'Structure model' : B.templates[s.template]);
   const qs = new URLSearchParams(location.search);
   let sel = null, builder = null, dirty = false;
 
@@ -61,7 +62,7 @@
     const item = (ref, name, sub, badges) => `<a class="sitem ${sel && sel.ref === ref ? 'on' : ''}" data-ref="${ref}"><span class="sname">${esc(name)}</span><span class="ssub">${sub}</span>${badges || ''}</a>`;
     const pass = (arr) => arr && arr.length ? `<span class="tint g" title="Passed out-of-sample research on ${esc(arr.join(', '))}">✓ ${esc(arr.join(', '))}</span>` : '';
     return `<div class="sgroup">Your strategies</div>` +
-      (B.mine.filter((s) => m(s.name)).map((s) => item('my:' + s.id, s.name, `${B.templates[s.template]} · ${s.params.entry_tf}${s.instruments.length ? ' · ' + s.instruments.join(', ') : ''}`, pass(s.passed))).join('') || '<div class="note" style="padding:4px 16px 10px">None yet.</div>') +
+      (B.mine.filter((s) => m(s.name)).map((s) => item('my:' + s.id, s.name, `${tlabel(s)} · ${s.params.entry_tf}${s.instruments.length ? ' · ' + s.instruments.join(', ') : ''}`, pass(s.passed))).join('') || '<div class="note" style="padding:4px 16px 10px">None yet.</div>') +
       `<div class="sgroup">Library <span class="note">(documented methods)</span></div>` +
       B.library.filter((s) => m(s.name)).map((s) => item('lib:' + s.id, s.name, s.family, pass(s.passed))).join('') +
       `<div class="sgroup">Kora's built-in setups</div>` +
@@ -107,7 +108,7 @@
     const mine = kind === 'my' ? B.mine.find((x) => x.id === id) : null;
     if (!lib && !mine) { head.innerHTML = '<div class="empty">That strategy no longer exists.</div>'; return; }
     const name = (lib || mine).name;
-    head.innerHTML = `<div class="ph"><input class="field sname-in" id="s-name" value="${esc(name)}" ${lib ? 'disabled' : ''}><span class="r">${lib ? esc(lib.family) + ' · library' : esc(B.templates[mine.template])}</span></div>
+    head.innerHTML = `<div class="ph"><input class="field sname-in" id="s-name" value="${esc(name)}" ${lib ? 'disabled' : ''}><span class="r">${lib ? esc(lib.family) + ' · library' : esc(tlabel(mine))}</span></div>
       ${lib ? `<div class="note" style="margin:6px 0 2px">${esc(lib.evidence)}</div>` : ''}
       <div class="sbar">
         ${codeSelect(defCode)}
@@ -126,7 +127,7 @@
     if (mine && mine.template === 'ema_stoch') { renderEma(edit, mine); }
     else {
       builder = new K.Builder(edit, B.catalog, () => { dirty = true; });
-      builder.exits = B.exits;
+      builder.exits = B.exits; builder.smc = B.smc;
       if (lib) loadLib(lib); else builder.set(mine.params);
     }
     if (lib) { K.$('#s-var').onchange = () => loadLib(lib); K.$('#s-tf').onchange = () => loadLib(lib); }
@@ -153,6 +154,7 @@
   async function loadLib(lib) {
     const r = await (await fetch(`/api/preset?id=${lib.id}&variant=${K.$('#s-var').value}&tf=${K.$('#s-tf').value}`)).json();
     builder.set(r.params, true);
+    if (r.params.engine === 'smc') { const sel = K.$('#s-tf'); sel.value = r.params.entry_tf; sel.disabled = true; sel.title = 'Structure models run on a fixed timeframe'; }
   }
   function renderEma(el, s) {
     const p = s.params, f = (k, l, type = 'number', step = '') => `<div><label class="fl">${l}</label><input class="field" name="${k}" type="${type}" ${step ? `step="${step}"` : ''} value="${esc(p[k])}"></div>`;
@@ -166,7 +168,7 @@
       ${sel2('exit', 'Exit', Object.entries(B.ema_exits))}${f('max_hold', 'Max hold')}</div></form>
       <div style="margin-top:14px"><div class="note" style="margin-bottom:6px">The same rules as the builder sees them:</div><div id="ema-rules"></div></div>`;
     el.querySelectorAll('input,select').forEach((x) => x.onchange = () => { dirty = true; });
-    const vb = new K.Builder(K.$('#ema-rules'), B.catalog); vb.exits = B.exits; vb.set(s.rules, true);
+    const vb = new K.Builder(K.$('#ema-rules'), B.catalog); vb.exits = B.exits; vb.smc = B.smc; vb.set(s.rules, true);
     K.$('#ema-rules').querySelector('.info')?.remove();
   }
 

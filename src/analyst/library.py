@@ -120,6 +120,33 @@ PRESETS: list[dict] = [
     },
 ]
 
+# Market-structure strategies built from the structure engine (src/analyst/structure.py).
+_smc = lambda out: ind("smc", out, swing=3)
+PRESETS += [
+    {
+        "id": "struct_choch_fvg", "name": "CHoCH then FVG retrace", "family": "Market structure",
+        "evidence": "Classic SMC entry: a change of character flips structure, then price retraces into the fair value gap the move left behind. No independent studies; tested here out of sample.",
+        "params": {"long": [c(_smc("choch"), ">", v(0), within=12), c(_smc("in_bull_fvg"), ">", v(0)), c(ind("candle", "dir"), ">", v(0))],
+                   "mirror": True, "stop": {"type": "swing", "bars": 8}, "exit": "fixed_r", "tp_r": 2.0},
+        "variants": [{}, {"exit": "scale"}],
+    },
+    {
+        "id": "struct_sweep_demand", "name": "Liquidity sweep into demand", "family": "Market structure",
+        "evidence": "Sell-side liquidity is swept into a live demand zone and the candle closes back up. Stop orders do cluster beyond swing points (Osler 2003); whether the sweep reverses is what this tests.",
+        "params": {"long": [c(_smc("ssl_sweep"), ">", v(0), within=3), c(_smc("in_demand"), ">", v(0), within=3), c(ind("candle", "dir"), ">", v(0))],
+                   "mirror": True, "stop": {"type": "swing", "bars": 6}, "exit": "fixed_r", "tp_r": 2.0},
+        "variants": [{}, {"long": [c(_smc("ssl_sweep"), ">", v(0), within=3), c(_smc("in_demand"), ">", v(0), within=3),
+                                   c(ind("candle", "dir"), ">", v(0)), c(_smc("trend"), ">", v(0))]}],
+    },
+    {
+        "id": "struct_ote", "name": "Discount OTE with structure", "family": "Market structure",
+        "evidence": "Buy the 62-79% retracement (optimal trade entry) of an up-leg while structure is bullish; mirror for sells. Fibonacci retracement entries are widely used; evidence of an edge is anecdotal.",
+        "params": {"long": [c(_smc("trend"), ">", v(0)), c(_smc("in_ote_long"), ">", v(0)), c(ind("candle", "dir"), ">", v(0))],
+                   "mirror": True, "stop": {"type": "swing", "bars": 10}, "exit": "fixed_r", "tp_r": 2.0},
+        "variants": [{}, {"exit": "ema_trail", "trail": 20}],
+    },
+]
+
 # Structure-based models from your TikTok document (metals only). Outside evidence:
 # opening-range breakouts have academic support on US equities (Zarattini & Aziz) but
 # replications net of costs are mixed; sweep/FVG models have no independent studies.

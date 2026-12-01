@@ -98,11 +98,30 @@ def _swap_price(op: dict) -> dict:
     return op
 
 
+def _mirror_smc(cond: dict) -> dict:
+    """Structure flags: bullish <-> bearish twins keep the comparison; signed values
+    (trend, BOS, CHoCH) flip sign; range position p -> 100 - p."""
+    from src.analyst.structure import PAIRS, SIGNED
+    a, b, op = dict(cond.get("a") or {}), dict(cond.get("b") or {}), cond.get("op")
+    side = a if a.get("ind") == "smc" else b
+    out = side.get("out") or "trend"
+    if out in PAIRS:
+        side["out"] = PAIRS[out]
+        return {**cond, "a": a, "b": b}
+    other = b if side is a else a
+    if "value" in other:
+        v = float(other["value"])
+        other["value"] = -v if out in SIGNED else (100 - v if out == "pd_pos" else v)
+    return {**cond, "a": a, "b": b, "op": _FLIP.get(op, op)}
+
+
 def mirror(cond: dict) -> dict:
     """Long rule -> the equivalent short rule (crosses above -> below, RSI 30 -> 70,
     low -> high, upper band -> lower band). Non-directional measures (ADX, ATR,
     band width, time) are left as they are."""
     a, b = cond.get("a") or {}, cond.get("b") or {}
+    if a.get("ind") == "smc" or b.get("ind") == "smc":
+        return _mirror_smc(cond)
     if (_nondir(a) and ("value" in b or _nondir(b))) or (_nondir(b) and "value" in a):
         return dict(cond)
     a, b = _swap_price(a), _swap_price(b)

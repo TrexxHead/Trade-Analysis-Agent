@@ -224,6 +224,7 @@ class KoraService:
                 rep = analyse_instrument(m, candles.get(code, {}), exec_tf, fund, stats, live_price=live)
                 self.apply_strategy(rep, m, candles.get(code, {}), settings, stats)
                 self.apply_research(rep, m, candles.get(code, {}), settings, candles)
+                self.structure_context(rep, candles.get(code, {}), settings)
                 self.size_candidates(rep, m, settings)
                 if rep.get("day_open"):
                     self.day_open[code] = rep["day_open"]
@@ -340,6 +341,33 @@ class KoraService:
                                 f"TP2 {m['tp2']:,.{d}f} ({m['rr2']}R) · Exit: {m['exit_rule']}")
         if extra:
             rep["candidates"] = sorted(rep["candidates"] + extra, key=lambda x: -x["confidence"])
+
+    def structure_context(self, rep: dict, candles: dict, settings: dict):
+        """Structure reasons on every plan (yours and research ones too), plus alerts on
+        structure events: CHoCH, liquidity sweeps, first touch of a fresh zone."""
+        from src.analyst import structure as SM
+        struct = rep.get("structure") or {}
+        for c in rep["candidates"]:
+            if c.get("source", "kora") == "kora":
+                continue
+            st = struct.get(c.get("timeframe") or rep["exec_tf"]) or struct.get(rep["exec_tf"]) or {}
+            if c.get("timeframe") and c["timeframe"] not in struct and candles.get(c["timeframe"]):
+                try:
+                    st = SM.analyse(candles[c["timeframe"]])["state"]
+                except Exception:
+                    pass
+            pro, con, _ = SM.confluence(st, c["direction"])
+            c["confluence"] = list(c.get("confluence") or []) + [f"Structure: {p}" for p in pro]
+            c["against"] = list(c.get("against") or []) + [f"Structure: {p}" for p in con]
+        if not (settings.get("notify") or {}).get("structure", True) or not struct:
+            return
+        from src.analyst import notify
+        stamp = (candles.get("M15") or candles.get(rep["exec_tf"]) or [{}])[-1].get("time", "")[:13]
+        for tf, st in struct.items():
+            if tf == "H4":
+                continue
+            for key, msg in SM.events(st, rep["code"], tf):
+                notify.notify_once(self.conn, f"struct:{key}:{stamp}", f"KORA · structure · {msg}", within_hours=12)
 
     def size_candidates(self, rep: dict, meta: dict, settings: dict):
         """Attach lots / $ risk / margin / tradability and a 0-10 rating to every plan."""

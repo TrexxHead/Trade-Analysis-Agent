@@ -262,6 +262,11 @@ def _lowest(c, p):
     return {"value": [None if i < n - 1 else min(x["low"] for x in c[i - n + 1:i + 1]) for i in range(len(c))]}
 
 
+def _smc(c, p):
+    from src.analyst.structure import analyse
+    return analyse(c, int(p.get("swing", 3)))["series"]
+
+
 # key: (label, params, outputs, pane, fn)
 REGISTRY: dict[str, dict] = {
     "sma": {"name": "SMA", "params": {"period": 50}, "outputs": ["value"], "pane": False,
@@ -294,6 +299,10 @@ REGISTRY: dict[str, dict] = {
     "atr": {"name": "ATR", "params": {"period": 14}, "outputs": ["value"], "pane": True,
             "fn": lambda c, p: {"value": ta.atr(c, p["period"])}},
     "zone": {"name": "Stoch zone (EMA)", "params": {"ema": 10, "lookback": 200}, "outputs": ["value"], "pane": True, "fn": _zone},
+    "smc": {"name": "Market structure (BOS/CHoCH, FVG, S&D, OB, liquidity)", "params": {"swing": 3},
+            "outputs": ["trend", "bos", "choch", "in_bull_fvg", "in_bear_fvg", "in_ifvg_sup", "in_ifvg_res", "in_demand", "in_supply",
+                        "fresh_demand", "fresh_supply", "in_bull_ob", "in_bear_ob", "ssl_sweep", "bsl_sweep", "pd_pos", "in_ote_long", "in_ote_short"],
+            "pane": True, "fn": _smc},
     "candle": {"name": "Candle", "params": {}, "outputs": ["body", "range", "body_pct", "dir"], "pane": True, "fn": _candle},
     "hour": {"name": "Hour (UTC)", "params": {}, "outputs": ["value"], "pane": True, "fn": _hour},
     "dow": {"name": "Weekday (0=Mon)", "params": {}, "outputs": ["value"], "pane": True, "fn": _dow},

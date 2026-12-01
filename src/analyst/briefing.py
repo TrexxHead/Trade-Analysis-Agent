@@ -164,6 +164,9 @@ def build(conn, now: datetime | None = None) -> str:
         chg = f" ({r['day_change_pct']:+.2f}%)" if r.get("day_change_pct") is not None else ""
         lines.append(f"{i}. {r['code']} {r['price']:,.{d}f}{chg} — {r['bias']} {r['confidence']}%, {r['regime']['primary'].lower()}"
                      + (f" · {', '.join(why)}" if why else ""))
+        st = (r.get("structure") or {}).get(r.get("exec_tf") or "H1") or {}
+        if st.get("summary"):
+            lines.append(f"  Structure ({r.get('exec_tf') or 'H1'}): {st['summary']}")
         rated = [c for c in r.get("candidates", []) if c["confidence"] >= 45]
         if rated:
             for c in rated[:2]:

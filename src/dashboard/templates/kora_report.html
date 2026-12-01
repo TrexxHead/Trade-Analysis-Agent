@@ -30,6 +30,27 @@
   </div>
   {% endif %}
 
+  {% if rep.structure %}
+  <div class="panel">
+    <div class="ph"><h3 class="h3 lg">Market structure</h3><span class="r">Swings, BOS/CHoCH, FVGs, supply & demand, order blocks, liquidity · <a href="/charts?code={{ rep.code }}&tf={{ rep.exec_tf }}">see it on the chart</a></span></div>
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px">
+    {% for tf, st in rep.structure.items() if st %}
+      <div class="panel sunk" style="padding:14px 16px;box-shadow:none">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="color:#fff">{{ tf }}</b>
+          <span class="tint {{ 'g' if st.trend == 1 else 'r' if st.trend == -1 else 'm' }}">{{ st.trend_text|title }}</span>
+          {% if st.last_break %}<span class="tag">{{ st.last_break.type }} {{ st.last_break.ago }} candles ago</span>{% endif %}</div>
+        <div class="note" style="line-height:1.55">{{ st.summary }}</div>
+        <div style="display:flex;flex-direction:column;gap:4px;margin-top:8px;font-size:12.5px">
+          {% for key, label, tone in [('supply_above', 'Supply above', 'r'), ('bear_fvg_above', 'Bearish FVG above', 'r'), ('bull_fvg_below', 'Bullish FVG below', 'g'), ('demand_below', 'Demand below', 'g')] %}
+          {% set z = st[key] %}{% if z %}<div><span class="c-{{ tone }}">{{ label }}</span> <span class="mono">{{ D.fmt(z.bot, rep.digits) if D.fmt is defined else '%.5g'|format(z.bot) }}–{{ D.fmt(z.top, rep.digits) if D.fmt is defined else '%.5g'|format(z.top) }}</span> <span class="faint">· {{ z.dist_atr }} ATR · {{ z.kind }} · {{ z.state }}</span></div>{% endif %}
+          {% endfor %}
+        </div>
+      </div>
+    {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
   <div class="panel">
     <div class="ph"><h3 class="h3 lg">Entry plans</h3><span class="r">Ranked by calibrated confidence · ≥70% A-grade · 55–69% B · below 55% watch-only</span></div>
     {% for c in rep.candidates %}

@@ -42,6 +42,18 @@ def analyse_instrument(meta: dict, candles_by_tf: dict[str, list[dict]], exec_tf
     bias_conf = 0 if s is None else round(min(95, 25 + 55 * abs(s) + 15 * (agree / max(total, 1))))
     reg = regime(reads)
 
+    # --- market structure (exec timeframe + the lower one) -----------------
+    from src.analyst import structure as SM
+    struct = {}
+    for tf in (exec_tf, "M15", "H4"):
+        cs = candles_by_tf.get(tf)
+        if cs and len(cs) >= 60 and tf not in struct:
+            try:
+                struct[tf] = SM.analyse(cs)["state"]
+            except Exception:
+                pass
+    st_exec = struct.get(exec_tf) or {}
+
     # --- candidates -------------------------------------------------------
     candidates = detect_all(fx, i, htf, meta)
     ev = fundamentals.get("event_risk")
@@ -58,6 +70,14 @@ def analyse_instrument(meta: dict, candles_by_tf: dict[str, list[dict]], exec_tf
             else:
                 c["score"] = max(5, c["score"] - 8)
                 c["against"].append(f"Fundamental tilt disagrees — {fundamentals['lean_text']}")
+        # Structure is context, not a confidence boost: on ~7,000 historical Kora setups
+        # (5 instruments, H1) structure alignment did not improve results - see
+        # SM.CONFIDENCE_WEIGHT. The reasons are still shown so you can weigh them.
+        pro, con, adj = SM.confluence(st_exec, c["direction"])
+        if adj and SM.CONFIDENCE_WEIGHT:
+            c["score"] = int(max(5, min(95, c["score"] + adj * SM.CONFIDENCE_WEIGHT)))
+        c["confluence"] += [f"Structure: {p}" for p in pro]
+        c["against"] += [f"Structure: {p}" for p in con]
         cal = calibrate_confidence(c["score"], c["rr1"], stats.get((meta["code"], c["setup"], c["direction"])))
         c["calibration"] = cal
         c["confidence"] = cal["confidence"]
@@ -105,6 +125,11 @@ def analyse_instrument(meta: dict, candles_by_tf: dict[str, list[dict]], exec_tf
          "c": "g" if m15.get("vwap") and ((price > m15["vwap"]) == (bias != "Bearish")) else "a"},
         {"n": "Structure (H1)", "s": h1.get("structure") or "n/a",
          "c": "g" if h1.get("structure") in ("HH/HL", "LH/LL") else "a"},
+        {"n": f"Structure ({exec_tf})", "s": (st_exec.get("trend_text") or "n/a").title() + (f" · {st_exec['last_break']['type']} {st_exec['last_break']['ago']} ago" if st_exec.get("last_break") else ""),
+         "c": "g" if st_exec.get("trend") == 1 else "r" if st_exec.get("trend") == -1 else "a"},
+        {"n": f"Location ({exec_tf})", "s": ((st_exec.get("zone") or "n/a").title() + (f" {st_exec['pd_pos']}%" if st_exec.get("pd_pos") is not None and "range" not in (st_exec.get("zone") or "") else "")
+                                           + (f" · {st_exec['inside'][0]}" if st_exec.get("inside") else "")),
+         "c": "a" if st_exec.get("inside") else "g"},
         {"n": "News risk", "s": ("Clear" if not ev else f"{ev['currency']} in {ev['minutes']}m") if fundamentals.get("applicable") else "N/A (synthetic)",
          "c": "r" if ev else "g"},
     ]
@@ -117,6 +142,7 @@ def analyse_instrument(meta: dict, candles_by_tf: dict[str, list[dict]], exec_tf
                                         f"{'n/a' if s is None else f'{s:+.2f}'})", "state": "done"},
         {"t": "Setup detection", "d": (f"{len(candidates)} setup(s): " + ", ".join(f"{c['setup_name']} {c['direction']}" for c in candidates))
                                       if candidates else "No setup currently meets its rules on " + exec_tf, "state": "done"},
+        {"t": "Market structure", "d": st_exec.get("summary") or "Not enough candles for a structure read", "state": "done"},
         {"t": "Event & fundamental filter", "d": ev["text"] if ev else
             ("No high-impact event within 2h; tilt " + fundamentals.get("lean_text", "n/a")) if fundamentals.get("applicable")
             else "Synthetic - fundamentals not applicable", "state": "done"},
@@ -159,7 +185,7 @@ def analyse_instrument(meta: dict, candles_by_tf: dict[str, list[dict]], exec_tf
         "alignment": f"{agree}/{total}", "regime": reg,
         "reads": {tf: {k: v for k, v in r.items() if k != "levels"} for tf, r in reads.items()},
         "key_levels": key_levels[:12], "prev_day": prev_day,
-        "fundamentals": fundamentals, "candidates": candidates,
+        "fundamentals": fundamentals, "candidates": candidates, "structure": struct,
         "signals": signals, "chain": chain, "verdict": verdict, "headline": headline, "verdict_tone": tone,
         "opportunity": opportunity, "expected_move": expected_move, "expected_rr": expected_rr,
         "atr": fx.atr[i], "atr_pct": h1.get("atr_pct"), "adx": h1.get("adx"),

@@ -167,3 +167,32 @@ def test_limit_order_rules():
     c[6] = {**c[6], "high": 10.3}                                         # a later candle reaches it
     r = smc.simulate(c, {**s, "tp": 10.25}, "target", 30)
     assert r is not None and r[1] == 3 and r[1] + r[2] == 6 and r[0] == round((10.25 - 9.5) / 0.5, 3)
+
+
+def test_structure_engine():
+    from src.analyst import structure as SM
+    # a clean up-trend with pullbacks, then a sharp reversal
+    c, px = [], 100.0
+    t0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    path = [1.0] * 8 + [-0.6] * 4 + [1.0] * 8 + [-0.6] * 4 + [1.0] * 8 + [-2.0] * 14
+    for i, d in enumerate(path * 3):
+        o = px; px += d
+        up = px > o
+        c.append({"time": (t0 + timedelta(hours=i)).isoformat(), "open": o, "high": (px + 0.2) if up else (o + 0.1),
+                  "low": (o - 0.1) if up else (px - 0.2), "close": px})
+    r = SM.analyse(c)
+    types = [b["type"] for b in r["breaks"]]
+    assert "BOS" in types and "CHoCH" in types
+    assert r["breaks"][0]["type"] == "BOS"                      # first break has no prior trend to change
+    for b in r["breaks"]:
+        assert c[b["to"]]["close"] * b["dir"] > b["p"] * b["dir"]  # a break needs a close through the level
+    st = r["state"]
+    assert st["trend"] in (1, -1) and st["summary"].startswith("Structure")
+    # mirrored structure rules use the bearish twin, keep the comparison
+    from src.analyst import rules as R
+    m = R.mirror({"a": {"ind": "smc", "out": "in_demand"}, "op": ">", "b": {"value": 0}})
+    assert m["a"]["out"] == "in_supply" and m["op"] == ">"
+    m = R.mirror({"a": {"ind": "smc", "out": "pd_pos"}, "op": "<", "b": {"value": 40}})
+    assert m["op"] == ">" and m["b"]["value"] == 60
+    pro, con, adj = SM.confluence({**st, "trend": 1, "inside": ["fresh demand (DBR)"], "zone": "discount"}, "long")
+    assert pro and adj > 0 and SM.CONFIDENCE_WEIGHT == 0       # reasons are shown, confidence untouched

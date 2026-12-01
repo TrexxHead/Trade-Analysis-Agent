@@ -35,10 +35,11 @@
         <span id="strat-stats" class="note"></span>
         <button class="obtn g" id="btn-build" title="Turn the indicators on this chart into a strategy you can test"><i data-lucide="git-branch"></i>Build strategy</button>
         <span style="flex:1"></span>
-        <button class="fchip on" data-show="kora">Kora plan</button>
         <button class="fchip on" data-show="levels">S/R</button>
         <button class="fchip on" data-show="trades">My trades</button>
         <button class="fchip on" data-show="marks">Signals</button>
+        <button class="obtn" id="btn-reset" title="Reset the chart to the current price (Home)"><i data-lucide="rotate-ccw"></i>Reset</button>
+        <button class="obtn" id="btn-scale" title="Auto: the price scale follows the candles. Free: drag up/down freely."><i data-lucide="move-vertical"></i><span>Auto</span></button>
         <button class="obtn" id="btn-full" title="Full screen (F)"><i data-lucide="maximize-2"></i></button>
       </div>
 
@@ -58,7 +59,7 @@
 
       <div class="cwrap">
         <div class="rail" id="rail"></div>
-        <div style="flex:1;min-width:0;position:relative">
+        <div style="flex:1;min-width:0;position:relative" id="chart-host">
           <canvas id="chart" style="width:100%;height:540px;display:block"></canvas>
           <div class="selbar" id="selbar" style="display:none"></div>
           <div id="chart-msg" class="empty" style="display:none"></div>
@@ -91,6 +92,7 @@
 {% block scripts %}
 <script src="{{ url_for('static', filename='chart.js') }}"></script>
 <script src="{{ url_for('static', filename='structure.js') }}"></script>
+<script src="{{ url_for('static', filename='kora_assist.js') }}"></script>
 <script>
 (function(){
   const K = window.KORA, code = {{ code|tojson }}, tf = {{ tf|tojson }}, T = K.INDICATOR_TYPES, TOOLS = K.CHART_TOOLS;
@@ -240,7 +242,24 @@
   // ---------------------------------------------------------------- full screen + load
   function toggleFull() { const p = K.$('#cpanel'); if (!document.fullscreenElement) p.requestFullscreen?.(); else document.exitFullscreen?.(); }
   K.$('#btn-full').onclick = toggleFull;
-  document.addEventListener('fullscreenchange', () => { chart.opts.height = document.fullscreenElement ? window.innerHeight - 170 : 540; chart.req(); });
+  // full screen: the chart (with its indicator panes) fills exactly the space left on screen - no scrolling
+  const fit = () => Math.max(320, window.innerHeight - K.$('#chart').getBoundingClientRect().top - 46);
+  document.addEventListener('fullscreenchange', () => {
+    if (document.fullscreenElement) { chart.opts.fitHeight = fit; } else { delete chart.opts.fitHeight; }
+    setTimeout(() => chart.req(), 50);
+  });
+  window.addEventListener('resize', () => { if (chart.opts.fitHeight) chart.req(); });
+  // reset view + auto/free price scale
+  const scaleBtn = K.$('#btn-scale');
+  const showScale = () => { scaleBtn.querySelector('span').textContent = chart.y.auto ? 'Auto' : 'Free'; scaleBtn.classList.toggle('on', !chart.y.auto); };
+  K.$('#btn-reset').onclick = () => { chart.resetView(); chart.askRect = null; chart.req(); showScale(); };
+  scaleBtn.onclick = () => { if (chart.y.auto) { chart.y.auto = false; chart.y.min = chart.L.mn; chart.y.max = chart.L.mx; K.toast('Free movement: drag the chart up and down'); } else { chart.y.auto = true; } chart.req(); showScale(); };
+  chart.c.addEventListener('pointerup', () => setTimeout(showScale, 0)); chart.c.addEventListener('dblclick', () => setTimeout(showScale, 0));
+  K.chart = chart;   // handy for debugging from the console
+  // Kora on the chart
+  const kora = K.KoraAssist(chart, { host: K.$('#chart-host'), code, tf });
+  // opened from the journal: focus that trade
+  const qs0 = new URLSearchParams(location.search), focusT = qs0.get('focus'), focusE = qs0.get('focus_end');
 
   async function load(more) {
     const r = await fetch(`/api/chart/${code}?tf=${tf}&count=${count}`); const d = await r.json();
@@ -252,7 +271,11 @@
       side.innerHTML = `<div style="color:var(--text);font-weight:600">${esc(d.plan.title)}</div><div style="margin-top:4px">${d.plan.grade}-grade · ${d.plan.confidence}% confidence</div><div style="margin-top:6px">${esc(d.plan.levels || '')}</div>`; }
     else side.textContent = d.bias ? `Bias ${d.bias.toLowerCase()} — no setup on the execution timeframe right now.` : 'Not analysed yet — start the Kora service.';
   }
-  loadTemplates().then(() => { chart.setIndicators(inds); renderList(); drawAdd(); load().then(() => { if (K.$('#strat-sel').value) loadMarks(); }); });
+  loadTemplates().then(() => { chart.setIndicators(inds); renderList(); drawAdd(); load().then(() => {
+    if (K.$('#strat-sel').value) loadMarks();
+    if (focusT) { chart.focusTrade = focusT; chart.focusRange(focusT.slice(0, 19) + '+00:00', (focusE || focusT).slice(0, 19) + '+00:00'); showScale(); }
+    if (qs0.get('ask') === '1') kora.toggle(true);
+  }); });
   setInterval(() => load(), 60000);
   K.onLive.push((d) => chart.live(d.quotes[code]));
   if (window.lucide) lucide.createIcons();

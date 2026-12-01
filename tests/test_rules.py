@@ -196,3 +196,25 @@ def test_structure_engine():
     assert m["op"] == ">" and m["b"]["value"] == 60
     pro, con, adj = SM.confluence({**st, "trend": 1, "inside": ["fresh demand (DBR)"], "zone": "discount"}, "long")
     assert pro and adj > 0 and SM.CONFIDENCE_WEIGHT == 0       # reasons are shown, confidence untouched
+
+
+def test_coach_and_tutor(tmp_path):
+    from src.analyst import coach, memory, tutor
+    from src.store.db import kora_connection
+    c = candles(400, seed=13)
+    t = {"id": "t1", "symbol": "XAUUSD", "direction": "buy", "open_time": c[300]["time"], "close_time": c[320]["time"],
+         "open_price": c[300]["close"], "close_price": c[320]["close"], "pnl": -1.0, "emotion": "fomo",
+         "notes": "chased the break, no stop set", "risk_amount": 1.0}
+    rv = coach.review(t, c, None, [], [], "against")
+    assert rv["grade"] in "ABCD" and rv["facts"]["mfe_atr"] is not None and rv["facts"]["r"] == -1.0
+    joined = " ".join(rv["improve"])
+    assert "stop" in joined and "fomo" in joined.lower()               # negated stop + emotion are caught
+    assert "ATR" in coach.answer_question(rv, "was my stop ok?")
+    conn = kora_connection(tmp_path / "m.db")
+    memory.add(conn, rv["lessons"], "t1"); memory.add(conn, rv["lessons"], "t2")
+    assert memory.top(conn)["count"] == 2                               # repeats rise to the top
+    out = tutor.answer("what is a fair value gap?", "XAUUSD", "M15", c, None)
+    assert "Fair value gap" in out["text"]
+    box = {"t1": c[100]["time"], "t2": c[140]["time"], "p1": max(x["high"] for x in c[100:141]), "p2": min(x["low"] for x in c[100:141])}
+    out = tutor.answer("", "XAUUSD", "M15", c, None, region=box)
+    assert out["text"].startswith("Your box covers 41 candles") and out["annotations"][0]["text"] == "Your area"

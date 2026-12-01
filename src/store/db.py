@@ -72,7 +72,17 @@ def get_connection(db_path: Path = DEFAULT_DB_PATH) -> sqlite3.Connection:
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(trade_annotations)")}
+    if "kora_review" not in cols:   # Kora's saved coaching review per trade (JSON)
+        conn.execute("ALTER TABLE trade_annotations ADD COLUMN kora_review TEXT")
+        conn.commit()
     return conn
+
+
+def save_kora_review(conn: sqlite3.Connection, trade_id: str, review_json: str | None) -> None:
+    conn.execute("INSERT INTO trade_annotations (trade_id, kora_review) VALUES (?, ?) "
+                 "ON CONFLICT(trade_id) DO UPDATE SET kora_review = excluded.kora_review", (trade_id, review_json))
+    conn.commit()
 
 
 def upsert_trades(conn: sqlite3.Connection, trades: list[dict]) -> int:
@@ -117,7 +127,8 @@ def get_trades(conn: sqlite3.Connection, start: str | None = None, end: str | No
                source: str | None = None) -> list[dict]:
     query = """
         SELECT trades.*, trade_annotations.setup AS setup, trade_annotations.emotion AS emotion,
-               trade_annotations.notes AS notes, trade_annotations.risk_amount AS risk_amount
+               trade_annotations.notes AS notes, trade_annotations.risk_amount AS risk_amount,
+               trade_annotations.kora_review AS kora_review
         FROM trades
         LEFT JOIN trade_annotations ON trade_annotations.trade_id = trades.id
         WHERE 1=1

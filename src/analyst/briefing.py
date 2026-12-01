@@ -262,6 +262,10 @@ def build(conn, now: datetime | None = None) -> str:
         if best:
             lines.append(f"Best management in paper tests: {best['name']} ({best['expectancy']:+.2f}R over {best['n']} trades)")
 
+    from src.analyst import memory as KM
+    tl = KM.top(conn)
+    if tl:
+        lines += ["", f"LESSON TO REMEMBER (from your journal, seen {tl.get('count', 1)}×): {tl['text']}"]
     if os.environ.get("DASHBOARD_PUBLIC_URL"):
         lines += ["", os.environ["DASHBOARD_PUBLIC_URL"]]
     lines.append("Analysis only — your decision, your execution.")

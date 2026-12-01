@@ -26,10 +26,16 @@
     <div class="stat"><div class="lbl-up">Expectancy</div><div class="v c-{{ D.tone(summary.expectancy_r if summary.expectancy_r is not none else summary.expectancy_usd) }}" style="font-size:21px">{% if summary.expectancy_r is not none %}{{ '%+.2fR'|format(summary.expectancy_r) }}{% else %}{{ D.smoney(summary.expectancy_usd) }}{% endif %}</div><div class="s">per trade</div></div>
   </div>
   {% endif %}
+  {% if lessons %}
+  <div class="panel" style="padding:14px 18px">
+    <div class="ph" style="margin-bottom:6px"><h3 class="h3">What Kora has learned about your trading</h3><span class="r">From the reviews you saved · repeats rise to the top</span></div>
+    <div style="display:flex;flex-direction:column;gap:5px">{% for m in lessons %}<div class="jlesson"><span class="tint {{ 'a' if m.count > 1 else 'm' }}">×{{ m.count }}</span> {{ m.text }} <button class="jlx" data-l="{{ m.text }}" title="Forget this lesson" aria-label="Forget">×</button></div>{% endfor %}</div>
+  </div>
+  {% endif %}
   <div class="note">{% if n_match > entries|length %}Showing the latest {{ entries|length }} of {{ n_match }} matching trades. {% endif %}Trades sync automatically from your MT5 terminal. Kora's note compares each entry with its analysis at the time. Click a card to tag and review it.</div>
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px">
     {% for j in entries %}
-    <div class="panel jcard" data-id="{{ j.id }}" style="display:flex;flex-direction:column;gap:10px">
+    <div class="panel jcard" data-id="{{ j.id }}" data-trade='{{ {"open_time": j.open_time, "close_time": j.close_time, "open_price": j.open_price, "close_price": j.close_price, "direction": j.direction, "pnl": j.pnl, "code": j.code, "symbol": j.symbol}|tojson }}' style="display:flex;flex-direction:column;gap:10px">
       <div style="display:flex;align-items:center;gap:10px">
         <span class="mono faint" style="font-size:11px">{{ D.parse_dt(j.close_time).strftime('%a %b %d') }}</span>
         <span class="mono" style="font-weight:600;font-size:13px;color:#fff" title="{{ j.symbol }}">{{ j.code }}</span>
@@ -40,9 +46,9 @@
         {% set cs = j.chart.candles %}
         {% set oi = namespace(o=-1, c=-1) %}
         {% for k in cs %}{% if oi.o < 0 and k.time >= j.open_time[:19] %}{% set oi.o = loop.index0 %}{% endif %}{% if k.time <= j.close_time[:19] or k.time[:13] <= j.close_time[:13] %}{% set oi.c = loop.index0 %}{% endif %}{% endfor %}
-        <svg data-candles='{{ cs|tojson }}' data-open-idx="{{ oi.o }}" data-close-idx="{{ oi.c }}" style="width:100%;height:74px;border-radius:11px;background:var(--bg-sunk);display:block"></svg>
+        <svg class="jsnap" title="Open the trade review" data-candles='{{ cs|tojson }}' data-open-idx="{{ oi.o }}" data-close-idx="{{ oi.c }}" style="width:100%;height:74px;border-radius:11px;background:var(--bg-sunk);display:block;cursor:zoom-in"></svg>
       {% else %}
-      <div style="height:74px;border-radius:11px;background:repeating-linear-gradient(115deg,rgba(255,255,255,.03),rgba(255,255,255,.03) 8px,rgba(255,255,255,.055) 8px,rgba(255,255,255,.055) 16px);border:1px dashed rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;font-size:10.5px;color:rgba(235,235,245,.4)">Chart snapshot pending — the Kora service captures it after close</div>
+      <div class="jsnap" style="cursor:zoom-in;height:74px;border-radius:11px;background:repeating-linear-gradient(115deg,rgba(255,255,255,.03),rgba(255,255,255,.03) 8px,rgba(255,255,255,.055) 8px,rgba(255,255,255,.055) 16px);border:1px dashed rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;font-size:10.5px;color:rgba(235,235,245,.4)">Chart snapshot pending — the Kora service captures it after close</div>
       {% endif %}
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         <span class="tag">{{ j.setup or 'Untagged setup' }}</span>
@@ -53,8 +59,12 @@
       </div>
       {% if j.kora_note %}<div style="font-size:12px;line-height:1.55;color:rgba(235,235,245,.68)"><span class="c-b" style="font-weight:600">Kora: </span>{{ j.kora_note }}</div>{% endif %}
       <div class="jview" style="font-size:12.5px;line-height:1.5;color:var(--muted);border-top:1px solid rgba(255,255,255,.06);padding-top:8px"><span class="c-g" style="font-weight:600">Lesson — </span><span class="jnotes">{{ j.notes or 'Not reviewed yet.' }}</span></div>
-      <div style="display:flex;gap:8px;align-items:center">
+      {% if j.kreview %}<details class="jkr"><summary><span class="c-b" style="font-weight:600">Kora's review</span> <span class="tint {{ 'g' if j.kreview.grade in ('A','B') else 'a' }}">{{ j.kreview.grade or '' }}</span> <span class="faint" style="font-size:11px">saved {{ (j.kreview.at or '')[:10] }}</span></summary>
+        <div class="jkr-body">{{ j.kreview.text }}</div></details>{% endif %}
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <button class="obtn jedit-btn" type="button"><i data-lucide="pencil"></i>Review</button>
+        <button class="obtn b jask" type="button"><i data-lucide="sparkles"></i>Ask Kora</button>
+        <a class="obtn" href="/charts?code={{ j.code }}&tf=M15&focus={{ j.open_time|urlencode }}&focus_end={{ j.close_time|urlencode }}" title="See this trade on the live chart"><i data-lucide="candlestick-chart"></i>Chart</a>
         <a href="/trades/{{ j.id }}" class="note" style="color:var(--b)">Details</a>
         {% if j.suggest and j.suggest != j.setup %}<button class="obtn g jsuggest" type="button" data-setup="{{ j.suggest }}" style="margin-left:auto" title="Kora had this plan live when you entered">Tag “{{ j.suggest }}”</button>{% endif %}
       </div>
@@ -74,13 +84,75 @@
   </div>
 </div>
 <datalist id="setup-tags">{% for s in setups if s != 'Untagged' %}<option value="{{ s }}">{% endfor %}{% for s in my_strategies %}<option value="{{ s.name }}">{% endfor %}{% for s in ['Trend pullback','Breakout & retest','Range reversion','Liquidity sweep','Asia-range breakout'] %}<option value="{{ s }}">{% endfor %}</datalist>
+<div class="jmodal" id="jmodal" style="display:none">
+  <div class="jm-box">
+    <div class="jm-head"><b id="jm-title">Trade review</b><span class="faint" id="jm-sub"></span>
+      <a class="obtn" id="jm-chart" style="margin-left:auto"><i data-lucide="candlestick-chart"></i>Open on live chart</a><button class="kp-x" id="jm-x" aria-label="Close">×</button></div>
+    <div class="jm-grid">
+      <div><canvas id="jm-canvas" style="width:100%;height:380px;display:block"></canvas><div class="note" id="jm-note" style="margin-top:6px"></div></div>
+      <div class="jm-kora">
+        <div style="display:flex;align-items:center;gap:8px"><b>Kora's feedback</b><span class="tint m" id="jm-mode"></span></div>
+        <div class="jm-text" id="jm-text"><div class="note">Ask Kora to review this trade: she checks your reasoning against what price did, the structure at entry and her analysis at the time.</div></div>
+        <div class="kp-chips" id="jm-chips"></div>
+        <div class="kp-input"><input class="field" id="jm-q" placeholder="Ask about this trade (stop, exit, entry, mindset…)"><button class="btn-pri" id="jm-ask">Ask</button></div>
+        <div style="display:flex;gap:8px"><button class="obtn b" id="jm-review"><i data-lucide="sparkles"></i>Full review</button><button class="obtn g" id="jm-save" disabled><i data-lucide="bookmark-plus"></i>Save to journal</button></div>
+      </div>
+    </div>
+  </div>
+</div>
 {% endblock %}
 {% block scripts %}
+<script src="{{ url_for('static', filename='chart.js') }}"></script>
 <script>
 (function(){
   const K = window.KORA;
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  // ---- trade review modal
+  const M = K.$('#jmodal'); let cur = null, last = null, hist = [], mchart = null;
+  function openModal(card, ask) {
+    const tr = JSON.parse(card.dataset.trade), snap = card.querySelector('svg.jsnap');
+    cur = { id: card.dataset.id, tr, card }; last = null; hist = [];
+    K.$('#jm-title').textContent = `${tr.code} ${tr.direction.toUpperCase()} · ${tr.pnl >= 0 ? '+' : ''}${tr.pnl.toFixed(2)}`;
+    K.$('#jm-sub').textContent = `${tr.open_time.slice(0, 16).replace('T', ' ')} → ${tr.close_time.slice(0, 16).replace('T', ' ')}`;
+    K.$('#jm-chart').href = `/charts?code=${tr.code}&tf=M15&focus=${encodeURIComponent(tr.open_time)}&focus_end=${encodeURIComponent(tr.close_time)}`;
+    K.$('#jm-text').innerHTML = '<div class="note">Ask Kora to review this trade: she checks your reasoning against what price did, the structure at entry and her analysis at the time.</div>';
+    K.$('#jm-save').disabled = true; K.$('#jm-mode').textContent = '';
+    K.$('#jm-chips').innerHTML = ['Was my stop in the right place?', 'Did I exit too early?', 'Was my entry good?', 'What about my mindset?'].map((t) => `<button class="fchip">${t}</button>`).join('');
+    K.$$('#jm-chips button').forEach((b) => b.onclick = () => askKora(b.textContent));
+    M.style.display = 'flex';
+    if (!mchart) mchart = new K.Chart(K.$('#jm-canvas'), { height: 380 });
+    const candles = snap ? JSON.parse(snap.dataset.candles) : null;
+    if (candles && candles.length) {
+      K.$('#jm-canvas').style.display = 'block'; K.$('#jm-note').textContent = 'Snapshot captured around the trade. Blue triangle = buy entry, red = sell; the ringed dot is the exit.';
+      mchart.set({ code: tr.code, tf: 'snap', digits: 5, candles: candles.map((k) => ({ ...k })), trades: [tr], overlays: [], levels: [] });
+      mchart.focusTrade = tr.open_time; mchart.focusRange(tr.open_time.slice(0, 19), tr.close_time.slice(0, 19), 0.6);
+    } else { K.$('#jm-canvas').style.display = 'none'; K.$('#jm-note').textContent = 'No snapshot stored yet - open it on the live chart instead.'; }
+    if (window.lucide) lucide.createIcons();
+    if (ask) askKora();
+  }
+  async function askKora(q) {
+    const box = K.$('#jm-text');
+    box.innerHTML = '<span class="kp-typing"><i></i><i></i><i></i></span>';
+    const r = await K.post('/api/trade-review', { trade_id: cur.id, question: q || '', history: hist.slice(-6) });
+    if (!r.ok) { box.textContent = r.message || 'Kora could not review this trade.'; return; }
+    if (q) hist.push({ role: 'user', text: q }); hist.push({ role: 'kora', text: r.text });
+    last = r; K.$('#jm-save').disabled = false;
+    K.$('#jm-mode').textContent = (r.llm ? 'Claude' : 'offline coach') + ' · grade ' + r.review.grade;
+    box.innerHTML = (q ? `<div class="kp-msg me" style="margin-bottom:8px">${esc(q)}</div>` : '') + esc(r.text).replace(/\n/g, '<br>');
+  }
+  K.$('#jm-review').onclick = () => askKora();
+  K.$('#jm-ask').onclick = () => { const q = K.$('#jm-q').value.trim(); if (!q) return; K.$('#jm-q').value = ''; askKora(q); };
+  K.$('#jm-q').addEventListener('keydown', (e) => { if (e.key === 'Enter') K.$('#jm-ask').click(); });
+  K.$('#jm-save').onclick = async () => { if (!last) return;
+    const r = await K.post('/api/trade-review/save', { trade_id: cur.id, text: last.text, review: last.review }); K.toast(r.message); if (r.ok) setTimeout(() => location.reload(), 900); };
+  const close = () => { M.style.display = 'none'; };
+  K.$('#jm-x').onclick = close; M.addEventListener('click', (e) => { if (e.target === M) close(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && M.style.display !== 'none') close(); });
+  K.$$('.jlx').forEach((b) => b.onclick = async () => { await K.post('/api/kora/memory', { remove: b.dataset.l }); b.parentElement.remove(); K.toast('Kora will forget that one'); });
   K.$$('.jcard').forEach((card) => {
     const form = card.querySelector('.jform'), id = card.dataset.id;
+    card.querySelectorAll('.jsnap').forEach((s) => s.addEventListener('click', () => openModal(card)));
+    card.querySelector('.jask').onclick = () => openModal(card, true);
     const open = (on) => { form.style.display = on ? 'flex' : 'none'; };
     card.querySelector('.jedit-btn').onclick = () => open(form.style.display === 'none');
     card.querySelector('.jcancel').onclick = () => open(false);

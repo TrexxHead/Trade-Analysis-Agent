@@ -76,3 +76,53 @@ def narrative(report: dict) -> str | None:
     except Exception as e:
         print(f"narrative failed for {report.get('code')}: {e}", file=sys.stderr)
         return None
+
+
+def _ask(system: str, user: str, history: list[dict] | None = None, effort: str = "medium", max_tokens: int = 2000) -> str | None:
+    msgs = [{"role": "user" if m["role"] == "user" else "assistant", "content": m["text"]} for m in (history or [])[-6:] if m.get("text")]
+    while msgs and msgs[0]["role"] != "user":
+        msgs.pop(0)
+    if msgs and msgs[-1]["role"] == "user":
+        msgs[-1] = {"role": "user", "content": msgs[-1]["content"] + "\n\n" + user}
+    else:
+        msgs.append({"role": "user", "content": user})
+    try:
+        return _create(model=MODEL, max_tokens=max_tokens, system=system, messages=msgs, output_config={"effort": effort})
+    except Exception as e:
+        print(f"claude call failed: {e}", file=sys.stderr)
+        return None
+
+
+def tutor(question: str, facts: dict, history: list[dict] | None = None) -> str | None:
+    """Chart assistant: explain/teach from Kora's computed facts (they are drawn on the user's chart)."""
+    system = (PERSONA + " You are on the user's chart as a tutor and analyst. Explain clearly for someone still learning, "
+              "but keep the technical precision. Use ONLY the facts provided (kora_draft is Kora's own offline answer, structure is "
+              "Kora's market-structure read, region is the area the user boxed); never invent prices. The chart already shows "
+              "the annotations Kora drew, so refer to them ('the green box I've marked'). Plain text, short paragraphs, under 170 words. "
+              "If memory lists lessons about this trader, connect to them when relevant.")
+    return _ask(system, f"Question: {question}\n\nFACTS: {json.dumps(facts, default=str)}", history, effort="low")
+
+
+def coach(review: dict, question: str | None, memory: list[dict], history: list[dict] | None = None) -> str | None:
+    """Trade review written from the coach engine's facts."""
+    system = (PERSONA + " You are reviewing one of the user's closed trades as their trading coach: honest, specific, kind, "
+              "never preachy. Judge the PROCESS (reasoning, entry location, risk, exit, emotion) separately from the outcome. "
+              "Use only the facts given (ATR-based MFE/MAE, exit efficiency, structure at entry, Kora's view at entry, the user's "
+              "notes, their record on similar trades, and lessons Kora remembers about them). Structure: 1) one-line verdict with "
+              "the process grade, 2) what was good, 3) what to improve (concrete rules, not platitudes), 4) one lesson to carry "
+              "forward. Under 230 words, plain text, no headings beyond short labels.")
+    user = (f"Trader's question: {question}\n\n" if question else "Review this trade.\n\n") + \
+        f"REVIEW FACTS: {json.dumps(review, default=str)}\n\nLESSONS KORA REMEMBERS: {json.dumps(memory, default=str)}"
+    return _ask(system, user, history, effort="medium")
+
+
+def distill(review: dict, memory: list[dict]) -> list[str]:
+    """1-3 short, durable lessons about this trader's habits (for Kora's memory)."""
+    system = ("Extract at most 3 short, durable lessons about this trader's habits from the trade review. Each lesson is one "
+              "imperative sentence under 20 words, specific enough to act on, not a platitude. If an existing lesson already "
+              "covers it, repeat that lesson's exact wording. Output one lesson per line and nothing else.")
+    text = _ask(system, f"REVIEW: {json.dumps(review, default=str)}\n\nEXISTING LESSONS: {json.dumps([m['text'] for m in memory])}",
+                effort="low", max_tokens=600)
+    if not text:
+        return []
+    return [ln.strip(" -•\t") for ln in text.splitlines() if 8 < len(ln.strip()) < 200][:3]

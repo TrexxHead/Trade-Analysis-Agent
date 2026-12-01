@@ -120,6 +120,7 @@
     text: { name: 'Text note', pts: 1, icon: 'type' },
     long: { name: 'Long position', pts: 2, icon: 'arrow-up-circle' },
     short: { name: 'Short position', pts: 2, icon: 'arrow-down-circle' },
+    askbox: { name: 'Ask Kora about this area', pts: 2, icon: 'scan-search', hidden: true },
   };
   K.CHART_TOOLS = TOOLS;
   const FIBS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618];
@@ -159,6 +160,11 @@
     resetView() { const n = this.data ? this.data.candles.length : 0; const cnt = Math.min(n, Math.max(60, Math.round((this.c.clientWidth || 900) / 8))); this.view = { end: n + cnt * 0.06, count: cnt }; this.y.auto = true; }
     setIndicators(list) { this.inds = list.map((x) => ({ ...x })); this.compute(); this.req(); }
     setMarks(m) { this.marks = m; this.req(); }
+    focusRange(t1, t2, pad = 0.35) {
+      if (!this.data) return; const i1 = this.timeToIdx(t1), i2 = this.timeToIdx(t2 || t1), span = Math.max(20, (i2 - i1) * (1 + 2 * pad));
+      this.view.count = Math.min(Math.max(span, 30), this.data.candles.length); this.view.end = i2 + Math.max(4, (i2 - i1) * pad + 4); this.y.auto = true; this.clampView(); this.req();
+    }
+    askBox(cb) { this._askCb = cb; this.setTool('askbox'); }
     addLayer(l) { this.layers.push(l); if (this.data && l.onData) l.onData(this.data.candles, this.data.tf); this.req(); }
     compute() { if (!this.data) return; for (const l of this.layers) if (l.onData) { try { l.onData(this.data.candles, this.data.tf); } catch (err) { console.error(err); } } for (const ind of this.inds) { const T = TYPES[ind.type]; try { ind.series = T ? T.calc(this.data.candles, { ...T.params, ...ind.params }) : []; } catch (e) { ind.series = []; } } }
     live(price) {
@@ -282,8 +288,13 @@
         if (this.tool === 'text') { const t = prompt('Note text'); if (!t) return; d.text = t; }
         this.drawings.push(d); this.sel = this.drawings.length - 1; this.changed(); this.setTool('cursor'); this.req(); return;
       }
-      if (!this.pending) { this.pending = { type: this.tool, pts: [pt], color: DEFAULT_COLOR[this.tool] }; this.req(); return; }
+      if (!this.pending) { this.pending = { type: this.tool, pts: [pt], color: DEFAULT_COLOR[this.tool] || '#5ac8fa' }; this.req(); return; }
       const d = this.pending; d.pts.push(pt);
+      if (d.type === 'askbox') {
+        this.pending = null; this.setTool('cursor');
+        const [a, b] = d.pts, box = { t1: a.t < b.t ? a.t : b.t, t2: a.t < b.t ? b.t : a.t, p1: Math.max(a.p, b.p), p2: Math.min(a.p, b.p) };
+        this.askRect = box; this.req(); if (this._askCb) this._askCb(box); return;
+      }
       if (d.type === 'long' || d.type === 'short') { const e0 = d.pts[0].p, s0 = d.pts[1].p; d.tp = e0 + 2 * (e0 - s0); d.pts[1] = { t: d.pts[1].t, p: s0 }; }
       this.drawings.push(d); this.pending = null; this.sel = this.drawings.length - 1; this.changed(); this.setTool('cursor'); this.req();
     }
@@ -370,7 +381,9 @@
       const c = this.c, d = this.data; if (!c || !d || !d.candles.length) return;
       const dpr = window.devicePixelRatio || 1, W = c.clientWidth || 900;
       const panes = this.inds.filter((i) => TYPES[i.type] && TYPES[i.type].pane);
-      const paneH = 104, H = (this.opts.height || 540) + panes.length * paneH, padR = 82, padB = 26, plotW = W - padR, mainH = H - padB - panes.length * paneH;
+      let paneH = 104, H = (this.opts.height || 540) + panes.length * paneH;
+      if (this.opts.fitHeight) { H = Math.max(320, Math.floor(this.opts.fitHeight())); paneH = panes.length ? Math.max(64, Math.min(104, (H - 26 - 220) / panes.length)) : 0; }
+      const padR = 82, padB = 26, plotW = W - padR, mainH = H - padB - panes.length * paneH;
       if (c.style.height !== H + 'px') c.style.height = H + 'px';
       if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
       const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
@@ -431,13 +444,22 @@
         if (sr.dots) { x.fillStyle = sr.color || ind.color; for (let i = s; i < e; i++) { const val = sr.v[i]; if (val == null) continue; x.beginPath(); x.arc(X(i), Y(val), Math.max(1.2, Math.min(2.4, cw * 0.18)), 0, Math.PI * 2); x.fill(); } }
         else line(sr.v, sr.color || ind.color, Y, sr); } }
       for (const l of this.layers) if (l.over) { x.save(); try { l.over(x, api); } catch (err) { console.error(err); } x.restore(); }
-      // your trades
+      // your trades: blue = buy, red = sell, white bezel so they never blend into the candles
       if (this.show.trades && d.trades) for (const tr of d.trades) {
         const io = this.timeToIdx(tr.open_time.slice(0, 19)), ic = this.timeToIdx(tr.close_time.slice(0, 19)); if (ic < s - 1 || io > e + 1) continue;
-        const buy = tr.direction === 'buy', yo = Y(tr.open_price), yc = Y(tr.close_price), win = tr.pnl >= 0;
-        x.save(); x.strokeStyle = win ? 'rgba(155,211,90,.6)' : 'rgba(255,107,97,.6)'; x.setLineDash([3, 3]); x.beginPath(); x.moveTo(X(io), yo); x.lineTo(X(ic), yc); x.stroke(); x.restore();
-        x.fillStyle = buy ? C.g : C.r; x.beginPath(); if (buy) { x.moveTo(X(io), yo + 3); x.lineTo(X(io) - 5, yo + 11); x.lineTo(X(io) + 5, yo + 11); } else { x.moveTo(X(io), yo - 3); x.lineTo(X(io) - 5, yo - 11); x.lineTo(X(io) + 5, yo - 11); } x.fill();
-        x.beginPath(); x.arc(X(ic), yc, 4, 0, Math.PI * 2); x.fillStyle = win ? C.g : C.r; x.fill(); x.fillStyle = C.text; x.fillText((tr.pnl >= 0 ? '+' : '') + tr.pnl.toFixed(2), X(ic) + 7, yc + 4); }
+        const buy = tr.direction === 'buy', col = buy ? '#2f8bff' : '#ff3b30', yo = Y(tr.open_price), yc = Y(tr.close_price), win = tr.pnl >= 0;
+        const focus = this.focusTrade && this.focusTrade === tr.open_time;
+        x.save(); x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = focus ? 2 : 1.3; x.setLineDash([4, 3]); x.beginPath(); x.moveTo(X(io), yo); x.lineTo(X(ic), yc); x.stroke(); x.restore();
+        const tri = (cx, cy, up, sz) => { x.beginPath(); if (up) { x.moveTo(cx, cy); x.lineTo(cx - sz, cy + sz * 1.7); x.lineTo(cx + sz, cy + sz * 1.7); } else { x.moveTo(cx, cy); x.lineTo(cx - sz, cy - sz * 1.7); x.lineTo(cx + sz, cy - sz * 1.7); } x.closePath(); };
+        const sz = focus ? 8 : 6.5;
+        tri(X(io), buy ? yo + 3 : yo - 3, buy, sz); x.fillStyle = col; x.fill(); x.lineWidth = 1.6; x.strokeStyle = '#ffffff'; x.stroke();
+        x.beginPath(); x.arc(X(ic), yc, focus ? 6 : 5, 0, Math.PI * 2); x.fillStyle = col; x.fill(); x.lineWidth = 1.6; x.strokeStyle = '#ffffff'; x.stroke();
+        x.beginPath(); x.arc(X(ic), yc, 1.6, 0, Math.PI * 2); x.fillStyle = '#ffffff'; x.fill();
+        const lab = `${buy ? 'BUY' : 'SELL'} ${(tr.pnl >= 0 ? '+' : '') + tr.pnl.toFixed(2)}`;
+        x.font = '600 10.5px -apple-system,Inter,sans-serif'; const w = x.measureText(lab).width + 12, lx = X(ic) + 9, ly = yc - 9;
+        x.fillStyle = 'rgba(12,14,13,.92)'; x.beginPath(); x.roundRect(lx, ly, w, 18, 6); x.fill(); x.strokeStyle = win ? '#9bd35a' : '#ff6b61'; x.lineWidth = 1.2; x.stroke();
+        x.fillStyle = win ? '#9bd35a' : '#ff6b61'; x.fillText(lab, lx + 6, ly + 12.5); x.font = FONT;
+      }
       // strategy signals
       if (this.show.marks && this.marks && this.marks.marks) for (const m of this.marks.marks) {
         const i0 = this.timeToIdx(m.t), i1 = this.timeToIdx(m.te); if (i1 < s - 1 || i0 > e + 1) continue;
@@ -456,7 +478,11 @@
       // drawings
       if (this.show.drawings) { this.drawings.forEach((dr, i) => { if (dr.type === 't' && dr.t1) { dr.pts = [{ t: dr.t1, p: dr.p1 }, { t: dr.t2, p: dr.p2 }]; dr.type = 'ray'; }
           if (dr.type === 'h' && !dr.pts) dr.pts = [{ t: all[n - 1].time, p: dr.price }]; if (dr.pts) this.drawDrawing(x, dr, i === this.sel, dd); });
+        if (this.askRect) { const r = this.askRect, ax1 = this.idxToX(this.timeToIdx(r.t1)), ax2 = this.idxToX(this.timeToIdx(r.t2)), ay1 = Y(r.p1), ay2 = Y(r.p2);
+          x.save(); x.fillStyle = 'rgba(90,200,250,.08)'; x.fillRect(ax1, ay1, ax2 - ax1, ay2 - ay1); x.strokeStyle = '#5ac8fa'; x.setLineDash([6, 4]); x.lineWidth = 1.5; x.strokeRect(ax1, ay1, ax2 - ax1, ay2 - ay1);
+          x.setLineDash([]); x.font = '600 10.5px -apple-system,Inter,sans-serif'; x.fillStyle = '#5ac8fa'; x.fillText('Asked Kora', ax1 + 4, ay1 - 5); x.restore(); }
         if (this.pending && this.mouse) { const pv = { ...this.pending, pts: [...this.pending.pts, this.pointAt(this.mouse.x, this.mouse.y)] };
+          if (pv.type === 'askbox') pv.type = 'rect';
           if (pv.type === 'long' || pv.type === 'short') pv.tp = pv.pts[0].p + 2 * (pv.pts[0].p - pv.pts[1].p); x.save(); x.globalAlpha = 0.8; this.drawDrawing(x, pv, false, dd); x.restore(); } }
       x.restore(); // end plot clip
       // last price tag

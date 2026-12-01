@@ -757,12 +757,19 @@ def journal():
         if fl:
             note = (note + " " if note else "") + "Flagged: " + "; ".join(f["detail"] or f["rule_id"] for f in fl) + "."
         r = t["pnl"] / t["risk_amount"] if t.get("risk_amount") else None
-        entries.append({**t, "code": code or t["symbol"], "flags": fl, "suggest": suggest, "chart": charts.get(t["id"]), "kora_note": note, "r": r,
+        kr = None
+        if t.get("kora_review"):
+            try:
+                kr = json.loads(t["kora_review"])
+            except (TypeError, ValueError):
+                kr = None
+        entries.append({**t, "code": code or t["symbol"], "flags": fl, "suggest": suggest, "chart": charts.get(t["id"]), "kora_note": note, "r": r, "kreview": kr,
                         "dur": D.duration(t["open_time"], D.parse_dt(t["close_time"])),
                         "reviewed": bool(t.get("notes"))})
     shown = entries[:120]
     summary = D.quant_stats([e for e in reversed(entries)], None) if entries else {}
-    return render_template("journal.html", active="journal", entries=shown, n_match=len(entries), f=flt, summary=summary,
+    from src.analyst import memory as KM
+    return render_template("journal.html", active="journal", entries=shown, n_match=len(entries), f=flt, summary=summary, lessons=KM.lessons(conn, 8),
                            symbols=sorted({t["symbol"] for t in all_trades}),
                            setups=sorted({t.get("setup") or "Untagged" for t in all_trades}),
                            args={"sym": fsym, "setup": fsetup, "align": falign, "q": request.args.get("q", ""),
@@ -1139,6 +1146,119 @@ def _chat_context(conn) -> dict:
                           for code, r in reps.items()},
         "recent_decisions": [f"{d['created_at'][:16]} {d['action']}: {d['explanation'][:220]}" for d in list_decisions(conn, 8)],
     }
+
+
+def _trade_context(conn, trade_id: str):
+    """Trade + its price path + Kora's view at entry + similar trades - the coach's raw material."""
+    t = next((x for x in get_trades(conn) if x["id"] == trade_id), None)
+    if not t:
+        return None, None, None, None, None
+    s2c = D.symbol_to_code()
+    code = s2c.get(t["symbol"])
+    chart = get_trade_charts(conn).get(trade_id)
+    candles = (chart or {}).get("candles")
+    if not candles and code:
+        try:   # no snapshot stored: use recent candles if the trade is inside them
+            candles = _chart_candles(conn, by_code()[code], "M15", 3000)
+            if not candles or candles[0]["time"] > t["open_time"][:19]:
+                candles = None
+        except Exception:
+            candles = None
+    note, align = None, None
+    if code:
+        opened = D.parse_dt(t["open_time"])
+        near = analyses_between(conn, code, (opened - timedelta(hours=6)).isoformat(), opened.isoformat())
+        if near:
+            rep = near[0]
+            want = "long" if t["direction"] == "buy" else "short"
+            cand = next((c for c in rep["candidates"] if c["direction"] == want), None)
+            if cand:
+                align, note = "aligned", f"{cand['setup_name']} {want} live ({cand['confidence']}%): {cand['levels_text']}"
+            elif rep["bias"] != "Neutral" and (rep["bias"] == "Bullish") != (want == "long"):
+                align, note = "against", f"Kora's bias was {rep['bias'].lower()} ({rep['confidence']}%), no {want} setup"
+            else:
+                align, note = "discretionary", f"No {want} setup; bias {rep['bias'].lower()}, regime {rep['regime']['primary'].lower()}"
+    similar = [x for x in get_trades(conn) if x["symbol"] == t["symbol"] and x["direction"] == t["direction"] and x["id"] != trade_id]
+    return t, candles, note, align, similar
+
+
+@app.route("/api/trade-review", methods=["POST"])
+def api_trade_review():
+    from src.analyst import coach, memory
+    conn = _conn()
+    body = request.get_json(force=True) or {}
+    t, candles, note, align, similar = _trade_context(conn, body.get("trade_id") or "")
+    if not t:
+        return jsonify({"ok": False, "message": "Trade not found"}), 404
+    mem = memory.lessons(conn)
+    rv = coach.review(t, candles, note, similar, mem, align)
+    q = (body.get("question") or "").strip()
+    text = coach.answer_question(rv, q) if q else coach.as_text(rv)
+    used_llm = False
+    if llm.available():
+        rich = llm.coach(rv, q or None, mem, body.get("history") or [])
+        if rich:
+            text, used_llm = rich, True
+    return jsonify({"ok": True, "review": rv, "text": text, "llm": used_llm,
+                    "chart": {"candles": candles, "code": D.symbol_to_code().get(t["symbol"])} if body.get("with_chart") else None})
+
+
+@app.route("/api/trade-review/save", methods=["POST"])
+def api_trade_review_save():
+    from src.analyst import memory
+    from src.store.db import save_kora_review
+    conn = _conn()
+    body = request.get_json(force=True) or {}
+    tid = body.get("trade_id") or ""
+    if body.get("delete"):
+        save_kora_review(conn, tid, None)
+        return jsonify({"ok": True, "message": "Kora's review removed from this entry"})
+    rv = body.get("review") or {}
+    text = (body.get("text") or "").strip()
+    if not text:
+        return jsonify({"ok": False, "message": "Nothing to save"}), 400
+    save_kora_review(conn, tid, json.dumps({"text": text[:6000], "grade": rv.get("grade"), "at": datetime.now(timezone.utc).isoformat(timespec="minutes"),
+                                            "lessons": rv.get("lessons") or []}))
+    new = list(rv.get("lessons") or [])
+    if llm.available():
+        new += llm.distill(rv, memory.lessons(conn, 30))
+    memory.add(conn, new, source=tid)
+    return jsonify({"ok": True, "message": "Saved to your journal" + (f" - Kora learned {len(set(new))} lesson(s)" if new else "")})
+
+
+@app.route("/api/kora/memory", methods=["GET", "POST"])
+def api_kora_memory():
+    from src.analyst import memory
+    conn = _conn()
+    if request.method == "POST":
+        body = request.get_json(force=True) or {}
+        if body.get("remove"):
+            memory.remove(conn, body["remove"])
+        if body.get("add"):
+            memory.add(conn, [body["add"]], source="you")
+    return jsonify({"lessons": memory.lessons(conn, 30)})
+
+
+@app.route("/api/kora/ask", methods=["POST"])
+def api_kora_ask():
+    """Kora on the chart: questions, boxed areas, concept lessons - with annotations to draw."""
+    from src.analyst import memory, tutor
+    conn = _conn()
+    body = request.get_json(force=True) or {}
+    code = (body.get("code") or "").upper()
+    meta = by_code().get(code)
+    if not meta:
+        return jsonify({"ok": False, "text": "Unknown instrument."}), 400
+    tf = body.get("tf") or "M15"
+    try:
+        candles = _chart_candles(conn, meta, tf, int(body.get("count") or 1500))
+    except Exception as e:
+        return jsonify({"ok": False, "text": f"I couldn't load candles: {e}"}), 502
+    rep = latest_analyses(conn).get(code)
+    out = tutor.answer(body.get("question") or "", code, tf, candles, rep, meta.get("digits", 2), body.get("region"),
+                       body.get("history") or [], memory.lessons(conn, 8))
+    out.pop("facts", None)
+    return jsonify({"ok": True, **out})
 
 
 @app.route("/api/chat", methods=["POST"])

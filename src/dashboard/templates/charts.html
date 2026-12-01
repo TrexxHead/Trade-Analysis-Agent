@@ -257,7 +257,7 @@
   chart.c.addEventListener('pointerup', () => setTimeout(showScale, 0)); chart.c.addEventListener('dblclick', () => setTimeout(showScale, 0));
   K.chart = chart;   // handy for debugging from the console
   // Kora on the chart
-  const kora = K.KoraAssist(chart, { host: K.$('#chart-host'), code, tf });
+  const kora = K.KoraAssist(chart, { host: K.$('#chart-host'), code, tf, dock: document.querySelector('.cside') });
   // opened from the journal: focus that trade
   const qs0 = new URLSearchParams(location.search), focusT = qs0.get('focus'), focusE = qs0.get('focus_end');
 

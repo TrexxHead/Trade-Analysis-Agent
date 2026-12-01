@@ -135,10 +135,18 @@
     box.innerHTML = '<span class="kp-typing"><i></i><i></i><i></i></span>';
     const r = await K.post('/api/trade-review', { trade_id: cur.id, question: q || '', history: hist.slice(-6) });
     if (!r.ok) { box.textContent = r.message || 'Kora could not review this trade.'; return; }
-    if (q) hist.push({ role: 'user', text: q }); hist.push({ role: 'kora', text: r.text });
+    if (q) hist.push({ role: 'user', text: q }); const entry = { role: 'kora', text: r.text }; hist.push(entry);
     last = r; K.$('#jm-save').disabled = false;
-    K.$('#jm-mode').textContent = (r.llm ? 'Claude' : 'offline coach') + ' · grade ' + r.review.grade;
-    box.innerHTML = (q ? `<div class="kp-msg me" style="margin-bottom:8px">${esc(q)}</div>` : '') + esc(r.text).replace(/\n/g, '<br>');
+    const head = q ? `<div class="kp-msg me" style="margin-bottom:8px">${esc(q)}</div>` : '';
+    K.$('#jm-mode').textContent = 'offline coach · grade ' + r.review.grade;
+    box.innerHTML = head + esc(r.text).replace(/\n/g, '<br>');
+    if (r.enrich) {   // Claude's version replaces the instant one when ready
+      box.insertAdjacentHTML('beforeend', '<div class="kp-more" id="jm-more"><span class="kp-typing"><i></i><i></i><i></i></span> Kora is writing a fuller review…</div>');
+      const r2 = await K.post('/api/trade-review', { trade_id: cur.id, question: q || '', history: hist.slice(-6), enrich: true });
+      if (r2 && r2.ok && r2.llm) { last = r2; entry.text = r2.text; box.innerHTML = head + esc(r2.text).replace(/\n/g, '<br>');
+        K.$('#jm-mode').textContent = (q ? 'Haiku' : 'Sonnet') + ' · grade ' + r2.review.grade; }
+      else { const m = K.$('#jm-more'); if (m) m.remove(); }
+    }
   }
   K.$('#jm-review').onclick = () => askKora();
   K.$('#jm-ask').onclick = () => { const q = K.$('#jm-q').value.trim(); if (!q) return; K.$('#jm-q').value = ''; askKora(q); };

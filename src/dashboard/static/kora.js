@@ -30,19 +30,19 @@
   };
 
   // ---- avatar moods (mouth path + eyebrow offset), overrides last 3.2s
-  const MOODS = {
-    content: { d: 'M18.5 31.5 Q24 35 29.5 31.5', f: 'none', b: '0px' },
-    joy: { d: 'M17.5 31 Q24 39 30.5 31 Q24 33.5 17.5 31', f: '#5b2c2c', b: '-1.5px' },
-    neutral: { d: 'M19 32.5 L29 32.5', f: 'none', b: '0px' },
-    concerned: { d: 'M18.5 33.5 Q24 30.8 29.5 33.5', f: 'none', b: '1px' },
-    sad: { d: 'M18.5 34.5 Q24 30.5 29.5 34.5', f: 'none', b: '1.4px' },
+  const MOODS = {   // mouth shapes in the 200-unit avatar space; b = brow lift
+    content: { d: 'M88 137 Q100 149 112 137 Q100 142 88 137 Z', b: '0px' },
+    joy: { d: 'M85 135 Q100 156 115 135 Q100 140 85 135 Z', b: '-4px' },
+    neutral: { d: 'M90 140 Q100 143 110 140 Q100 141.6 90 140 Z', b: '0px' },
+    concerned: { d: 'M90 142 Q100 137.5 110 142 Q100 139.8 90 142 Z', b: '3px' },
+    sad: { d: 'M89 144 Q100 136 111 144 Q100 139.5 89 144 Z', b: '4px' },
   };
   let baseMood = K.mood || 'content', moodT;
   const applyMood = (m) => {
     const av = $('#kora-avatar'); if (!av) return;
     const s = MOODS[m] || MOODS.content;
     const mouth = $('.av-mouth', av), brows = $('.av-brows', av);
-    mouth.setAttribute('d', s.d); mouth.setAttribute('fill', s.f);
+    mouth.setAttribute('d', s.d);
     brows.style.transform = `translateY(${s.b})`;
     av.classList.toggle('joy', m === 'joy');
   };
@@ -59,6 +59,7 @@
   K.quotes = {};
   K.onLive = [];
   async function poll() {
+    if (document.hidden) return;   // no polling while the tab is in the background
     try {
       const r = await fetch('/api/live', { cache: 'no-store' });
       if (!r.ok) return;
@@ -97,6 +98,19 @@
   }
   setInterval(poll, 2000);
   setTimeout(poll, 300);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+
+  // ---- snappy navigation: prefetch a page when you hover its link, show a progress bar on click
+  const pre = new Set();
+  const prefetch = (a) => { const u = a.getAttribute('href'); if (!u || !u.startsWith('/') || u.startsWith('/api') || pre.has(u) || a.target) return;
+    pre.add(u); const l = document.createElement('link'); l.rel = 'prefetch'; l.href = u; document.head.appendChild(l); };
+  document.addEventListener('mouseover', (e) => { const a = e.target.closest && e.target.closest('a[href]'); if (a) prefetch(a); }, { passive: true });
+  document.addEventListener('touchstart', (e) => { const a = e.target.closest && e.target.closest('a[href]'); if (a) prefetch(a); }, { passive: true });
+  const bar = document.createElement('div'); bar.className = 'navbar-progress'; document.body.appendChild(bar);
+  document.addEventListener('click', (e) => { const a = e.target.closest && e.target.closest('a[href]');
+    if (!a || e.ctrlKey || e.metaKey || a.target || !a.getAttribute('href').startsWith('/') || a.getAttribute('href').startsWith('/api')) return;
+    bar.classList.add('go'); });
+  window.addEventListener('pageshow', () => bar.classList.remove('go'));
 
   // ---- search (instruments + pages), keyboard navigable, "/" focuses
   const si = $('#search-input'), sr = $('#search-results');

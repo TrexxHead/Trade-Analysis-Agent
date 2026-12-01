@@ -140,6 +140,42 @@ def _conn():
     return kora_connection()
 
 
+app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 7 * 86400   # static files are versioned below, so cache them hard
+
+
+@app.url_defaults
+def _static_version(endpoint, values):
+    """?v=<mtime> on every static URL: browsers cache them for a week but pick up changes at once."""
+    if endpoint == "static" and "filename" in values:
+        try:
+            values["v"] = int(os.path.getmtime(os.path.join(app.static_folder, values["filename"])))
+        except OSError:
+            pass
+
+
+@app.after_request
+def _gzip(resp):
+    """Compress HTML/JSON/JS/CSS - matters most once the hub is reached over the internet."""
+    try:
+        if (resp.status_code != 200 or resp.direct_passthrough or "gzip" not in (request.headers.get("Accept-Encoding") or "")
+                or resp.headers.get("Content-Encoding")):
+            return resp
+        ctype = resp.headers.get("Content-Type", "")
+        if not any(t in ctype for t in ("text/", "json", "javascript", "svg")):
+            return resp
+        data = resp.get_data()
+        if len(data) < 1400:
+            return resp
+        import gzip as _gz
+        resp.set_data(_gz.compress(data, compresslevel=5))
+        resp.headers["Content-Encoding"] = "gzip"
+        resp.headers["Content-Length"] = str(len(resp.get_data()))
+        resp.headers.add("Vary", "Accept-Encoding")
+    except Exception:
+        pass
+    return resp
+
+
 def _my_strategy_names(settings: dict) -> list[dict]:
     try:
         from src.analyst import strategies as ST
@@ -993,9 +1029,26 @@ def api_live():
     })
 
 
+_CANDLE_CACHE: dict = {}
+
+
 def _chart_candles(conn, meta: dict, tf: str, count: int) -> list[dict]:
     """Candles exactly as the chart shows them (same source, same sim scaling),
-    so strategy signals line up with the candles on screen."""
+    so strategy signals line up with the candles on screen. Cached for a few
+    seconds: the chart, Kora's answers and strategy marks reuse one fetch."""
+    key = (meta["code"], tf, count)
+    hit = _CANDLE_CACHE.get(key)
+    ttl = 8 if tf in ("M1", "M5") else 15
+    if hit and time.time() - hit[0] < ttl:
+        return [dict(c) for c in hit[1]]
+    out = _fetch_chart_candles(conn, meta, tf, count)
+    if len(_CANDLE_CACHE) > 60:
+        _CANDLE_CACHE.clear()
+    _CANDLE_CACHE[key] = (time.time(), out)
+    return [dict(c) for c in out]
+
+
+def _fetch_chart_candles(conn, meta: dict, tf: str, count: int) -> list[dict]:
     from src.live.sources import fetch_candles_sync
     feed = D.feed_status(conn)
     candles = fetch_candles_sync(meta, tf, count, feed["source"] if feed["online"] else None)
@@ -1195,10 +1248,12 @@ def api_trade_review():
     q = (body.get("question") or "").strip()
     text = coach.answer_question(rv, q) if q else coach.as_text(rv)
     used_llm = False
-    if llm.available():
+    if body.get("enrich") and llm.available():      # phase 2: Claude writes it from the same facts
         rich = llm.coach(rv, q or None, mem, body.get("history") or [])
         if rich:
             text, used_llm = rich, True
+    if not body.get("enrich"):
+        return jsonify({"ok": True, "review": rv, "text": text, "llm": False, "enrich": llm.available()})
     return jsonify({"ok": True, "review": rv, "text": text, "llm": used_llm,
                     "chart": {"candles": candles, "code": D.symbol_to_code().get(t["symbol"])} if body.get("with_chart") else None})
 
@@ -1255,10 +1310,14 @@ def api_kora_ask():
     except Exception as e:
         return jsonify({"ok": False, "text": f"I couldn't load candles: {e}"}), 502
     rep = latest_analyses(conn).get(code)
+    enrich = bool(body.get("enrich"))
     out = tutor.answer(body.get("question") or "", code, tf, candles, rep, meta.get("digits", 2), body.get("region"),
-                       body.get("history") or [], memory.lessons(conn, 8))
+                       body.get("history") or [], memory.lessons(conn, 8), use_llm=enrich)
     out.pop("facts", None)
-    return jsonify({"ok": True, **out})
+    if enrich:   # phase 2: only the richer text
+        return jsonify({"ok": True, "text": out["text"], "llm": bool(out.get("llm"))})
+    # phase 1: Kora's instant offline answer; the page then asks for the Claude version
+    return jsonify({"ok": True, **out, "enrich": llm.available()})
 
 
 @app.route("/api/chat", methods=["POST"])

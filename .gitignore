@@ -8,3 +8,5 @@ reports_out/*.json
 backtests_out/*.json
 !backtests_out/.gitkeep
 *.log
+data/*.db-shm
+data/*.db-wal

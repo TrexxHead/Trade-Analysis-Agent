@@ -204,7 +204,7 @@ def _intent(q: str) -> str:
 
 
 def answer(question: str, code: str, tf: str, candles: list[dict], rep: dict | None, digits: int = 2,
-           region: dict | None = None, history: list | None = None, memory: list | None = None) -> dict:
+           region: dict | None = None, history: list | None = None, memory: list | None = None, use_llm: bool = False) -> dict:
     q = (question or "").strip()
     c = candles
     R = SM.analyse(c) if len(c) >= 30 else {"breaks": [], "fvgs": [], "obs": [], "sd": [], "sweeps": [], "state": {}}
@@ -268,8 +268,8 @@ def answer(question: str, code: str, tf: str, candles: list[dict], rep: dict | N
     out["facts"] = facts
     # Claude layer: a fuller, conversational explanation of the same facts
     from src.analyst import llm
-    if llm.available() and q:
-        rich = llm.tutor(question=q, facts={**facts, "kora_draft": out["text"], "memory": memory or []}, history=history or [])
+    if use_llm and llm.available() and (q or region):
+        rich = llm.tutor(question=q or "Explain what happened in the area I boxed.", facts={**facts, "kora_draft": out["text"], "memory": memory or []}, history=history or [])
         if rich:
             out["text"] = rich
             out["llm"] = True

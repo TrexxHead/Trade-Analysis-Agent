@@ -8,7 +8,11 @@ import json
 import os
 import sys
 
-MODEL = os.environ.get("KORA_MODEL", "claude-opus-5-5")
+# Cost-aware routing: Haiku for everyday answers (cheapest, fastest), Sonnet for the
+# heavier assessments (full trade reviews). Override either in .env.
+FAST_MODEL = os.environ.get("KORA_MODEL_FAST", "claude-haiku-5-5")
+DEEP_MODEL = os.environ.get("KORA_MODEL_DEEP", "claude-sonnet-5-5")
+MODEL = FAST_MODEL  # backwards compatibility
 
 PERSONA = (
     "You are Kora, the user's market-analysis agent inside the Kora Terminal (Deriv MT5: synthetic indices, "
@@ -22,24 +26,54 @@ PERSONA = (
 
 
 def available() -> bool:
+    """Cheap check (no SDK import): a key in the environment, or an `ant auth login` profile."""
     if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"):
         return True
-    try:
-        import anthropic  # noqa: F401  - a stored `ant auth login` profile also works
-        return bool(os.environ.get("ANTHROPIC_PROFILE")) or os.path.exists(
-            os.path.expanduser("~/.config/anthropic"))
-    except ImportError:
+    import importlib.util
+    if importlib.util.find_spec("anthropic") is None:
         return False
+    return bool(os.environ.get("ANTHROPIC_PROFILE")) or os.path.exists(os.path.expanduser("~/.config/anthropic"))
+
+
+_CLIENT = None
+
+
+def _client():
+    """One client for the life of the process: the SDK import is slow (~1.5s) and
+    reusing the client keeps the HTTPS connection warm between questions."""
+    global _CLIENT
+    if _CLIENT is None:
+        import anthropic
+        _CLIENT = anthropic.Anthropic(timeout=45.0, max_retries=1)
+    return _CLIENT
+
+
+def warm_up():
+    """Import the SDK and build the client in the background at startup."""
+    if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")):
+        return
+    import threading
+    threading.Thread(target=lambda: _safe(_client), daemon=True).start()
+
+
+def _safe(fn):
+    try:
+        fn()
+    except Exception as e:
+        print(f"claude warm-up failed: {e}", file=sys.stderr)
 
 
 def _create(**kwargs):
     import anthropic
-    client = anthropic.Anthropic()
-    try:
-        # Server-side fallback: if the primary model declines, the API re-runs on a fallback model.
-        resp = client.beta.messages.create(betas=["server-side-fallback-2026-07-01"], fallbacks="default", **kwargs)
-    except (TypeError, anthropic.BadRequestError):
-        resp = client.messages.create(**kwargs)
+    client = _client()
+    if kwargs.get("model", "").startswith("claude-haiku"):
+        resp = client.messages.create(**kwargs)          # Haiku has no server-side fallback
+    else:
+        try:
+            # Server-side fallback: if the primary model declines, the API re-runs on a fallback model.
+            resp = client.beta.messages.create(betas=["server-side-fallback-2026-07-01"], fallbacks="default", **kwargs)
+        except (TypeError, anthropic.BadRequestError):
+            resp = client.messages.create(**kwargs)
     if resp.stop_reason == "refusal":
         return None
     return "".join(b.text for b in resp.content if b.type == "text").strip()
@@ -55,8 +89,8 @@ def chat(context: dict, history: list[dict]) -> str:
               "compact list only when listing levels. Under 180 words unless the user asks for a full breakdown "
               "or report.\n\nCONTEXT: " + json.dumps(context, default=str))
     try:
-        text = _create(model=MODEL, max_tokens=1500, system=system, messages=msgs,
-                       output_config={"effort": "medium"})
+        text = _create(model=FAST_MODEL, max_tokens=1200, system=system, messages=msgs,
+                       output_config={"effort": "low"})
         return text or "I can't help with that one - try rephrasing it around the markets or your trades."
     except Exception as e:
         print(f"chat failed: {e}", file=sys.stderr)
@@ -71,14 +105,15 @@ def narrative(report: dict) -> str | None:
               "best plan if any (exact entry/stop/targets and why), what would invalidate it, and any event "
               "risk. If there is no setup, say what you'd wait for.\n\nANALYSIS: " + json.dumps(slim, default=str))
     try:
-        return _create(model=MODEL, max_tokens=1200, system=PERSONA,
+        return _create(model=FAST_MODEL, max_tokens=1000, system=PERSONA,
                        messages=[{"role": "user", "content": prompt}], output_config={"effort": "low"})
     except Exception as e:
         print(f"narrative failed for {report.get('code')}: {e}", file=sys.stderr)
         return None
 
 
-def _ask(system: str, user: str, history: list[dict] | None = None, effort: str = "medium", max_tokens: int = 2000) -> str | None:
+def _ask(system: str, user: str, history: list[dict] | None = None, effort: str = "low", max_tokens: int = 1200,
+         model: str | None = None) -> str | None:
     msgs = [{"role": "user" if m["role"] == "user" else "assistant", "content": m["text"]} for m in (history or [])[-6:] if m.get("text")]
     while msgs and msgs[0]["role"] != "user":
         msgs.pop(0)
@@ -87,7 +122,7 @@ def _ask(system: str, user: str, history: list[dict] | None = None, effort: str 
     else:
         msgs.append({"role": "user", "content": user})
     try:
-        return _create(model=MODEL, max_tokens=max_tokens, system=system, messages=msgs, output_config={"effort": effort})
+        return _create(model=model or FAST_MODEL, max_tokens=max_tokens, system=system, messages=msgs, output_config={"effort": effort})
     except Exception as e:
         print(f"claude call failed: {e}", file=sys.stderr)
         return None
@@ -100,7 +135,7 @@ def tutor(question: str, facts: dict, history: list[dict] | None = None) -> str 
               "Kora's market-structure read, region is the area the user boxed); never invent prices. The chart already shows "
               "the annotations Kora drew, so refer to them ('the green box I've marked'). Plain text, short paragraphs, under 170 words. "
               "If memory lists lessons about this trader, connect to them when relevant.")
-    return _ask(system, f"Question: {question}\n\nFACTS: {json.dumps(facts, default=str)}", history, effort="low")
+    return _ask(system, f"Question: {question}\n\nFACTS: {json.dumps(facts, default=str)}", history, effort="low", max_tokens=800)
 
 
 def coach(review: dict, question: str | None, memory: list[dict], history: list[dict] | None = None) -> str | None:
@@ -113,7 +148,8 @@ def coach(review: dict, question: str | None, memory: list[dict], history: list[
               "forward. Under 230 words, plain text, no headings beyond short labels.")
     user = (f"Trader's question: {question}\n\n" if question else "Review this trade.\n\n") + \
         f"REVIEW FACTS: {json.dumps(review, default=str)}\n\nLESSONS KORA REMEMBERS: {json.dumps(memory, default=str)}"
-    return _ask(system, user, history, effort="medium")
+    # a full review is the heavier assessment -> Sonnet; a quick follow-up question -> Haiku
+    return _ask(system, user, history, effort="low", max_tokens=1400, model=FAST_MODEL if question else DEEP_MODEL)
 
 
 def distill(review: dict, memory: list[dict]) -> list[str]:

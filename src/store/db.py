@@ -67,15 +67,27 @@ CREATE INDEX IF NOT EXISTS idx_proposals_status ON trade_proposals(status);
 """
 
 
+_SCHEMA_DONE: set = set()
+
+
 def get_connection(db_path: Path = DEFAULT_DB_PATH) -> sqlite3.Connection:
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(db_path)
+    conn = sqlite3.connect(db_path, timeout=15)
     conn.row_factory = sqlite3.Row
+    key = str(Path(db_path).resolve())
+    if key in _SCHEMA_DONE:          # schema + migrations once per process, not on every request
+        return conn
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")   # readers (dashboard) don't block the writer (Kora service)
+    except sqlite3.DatabaseError:
+        pass
     conn.executescript(SCHEMA)
     cols = {r[1] for r in conn.execute("PRAGMA table_info(trade_annotations)")}
     if "kora_review" not in cols:   # Kora's saved coaching review per trade (JSON)
         conn.execute("ALTER TABLE trade_annotations ADD COLUMN kora_review TEXT")
         conn.commit()
+    conn.executescript(KORA_SCHEMA)
+    _SCHEMA_DONE.add(key)
     return conn
 
 
@@ -358,9 +370,7 @@ def _now() -> str:
 
 
 def kora_connection(db_path: Path = DEFAULT_DB_PATH) -> sqlite3.Connection:
-    conn = get_connection(db_path)
-    conn.executescript(KORA_SCHEMA)
-    return conn
+    return get_connection(db_path)
 
 
 def kv_get(conn, key: str, default=None):

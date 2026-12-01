@@ -7,3 +7,4 @@ flask>=3.0
 pytest>=8.0              # dev: python -m pytest tests -q
 MetaTrader5>=5.0.45; sys_platform == "win32"   # free: read your own MT5 terminal directly
 tzdata>=2024.1  # time zones for the NY session box on Windows
+waitress>=3.0             # fast multi-threaded web server for the hub

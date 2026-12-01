@@ -130,6 +130,7 @@
     constructor(canvas, opts = {}) {
       this.c = canvas; this.opts = opts; this.data = null; this.inds = []; this.drawings = []; this.marks = null;
       this.show = { levels: true, kora: true, trades: true, drawings: true, marks: true };
+      this.layers = []; /* pluggable overlay layers: { under(x, api), over(x, api), onData(candles, tf) } */
       this.view = null; this.y = { auto: true, min: 0, max: 1 }; this.tool = 'cursor'; this.pending = null; this.sel = -1; this.magnet = true;
       this.mouse = null; this.ptrs = new Map(); this.drag = null; this.vel = 0; this.raf = 0; this.loadingMore = false;
       canvas.style.touchAction = 'none'; canvas.tabIndex = 0; canvas.style.outline = 'none';
@@ -158,7 +159,8 @@
     resetView() { const n = this.data ? this.data.candles.length : 0; const cnt = Math.min(n, Math.max(60, Math.round((this.c.clientWidth || 900) / 8))); this.view = { end: n + cnt * 0.06, count: cnt }; this.y.auto = true; }
     setIndicators(list) { this.inds = list.map((x) => ({ ...x })); this.compute(); this.req(); }
     setMarks(m) { this.marks = m; this.req(); }
-    compute() { if (!this.data) return; for (const ind of this.inds) { const T = TYPES[ind.type]; try { ind.series = T ? T.calc(this.data.candles, { ...T.params, ...ind.params }) : []; } catch (e) { ind.series = []; } } }
+    addLayer(l) { this.layers.push(l); if (this.data && l.onData) l.onData(this.data.candles, this.data.tf); this.req(); }
+    compute() { if (!this.data) return; for (const l of this.layers) if (l.onData) { try { l.onData(this.data.candles, this.data.tf); } catch (err) { console.error(err); } } for (const ind of this.inds) { const T = TYPES[ind.type]; try { ind.series = T ? T.calc(this.data.candles, { ...T.params, ...ind.params }) : []; } catch (e) { ind.series = []; } } }
     live(price) {
       if (!this.data || !price) return; const k = this.data.candles[this.data.candles.length - 1];
       k.close = price; k.high = Math.max(k.high, price); k.low = Math.min(k.low, price); this.compute(); this.req();
@@ -418,6 +420,8 @@
             x.fillStyle = sr.fillColor === 'cloud' ? (a1 >= b1 ? 'rgba(48,209,88,.10)' : 'rgba(255,69,58,.10)') : (ind.color + '14');
             x.beginPath(); x.moveTo(X(i - 1), Y(a0)); x.lineTo(X(i), Y(a1)); x.lineTo(X(i), Y(b1)); x.lineTo(X(i - 1), Y(b0)); x.closePath(); x.fill(); }
           x.restore(); }); }
+      const api = { X, Y, s, e, start, cw, plotW, mainH, all, n, dd, tfms: this.tfms, chart: this, font: FONT };
+      for (const l of this.layers) if (l.under) { x.save(); try { l.under(x, api); } catch (err) { console.error(err); } x.restore(); }
       // candles
       const bw = Math.max(1, Math.min(cw * 0.7, cw - 1));
       for (let i = s; i < e; i++) { const k = all[i], cx = X(i), up = k.close >= k.open, col = up ? C.g : C.r;
@@ -426,6 +430,7 @@
       for (const ind of this.inds) { if (TYPES[ind.type]?.pane) continue; for (const sr of ind.series || []) {
         if (sr.dots) { x.fillStyle = sr.color || ind.color; for (let i = s; i < e; i++) { const val = sr.v[i]; if (val == null) continue; x.beginPath(); x.arc(X(i), Y(val), Math.max(1.2, Math.min(2.4, cw * 0.18)), 0, Math.PI * 2); x.fill(); } }
         else line(sr.v, sr.color || ind.color, Y, sr); } }
+      for (const l of this.layers) if (l.over) { x.save(); try { l.over(x, api); } catch (err) { console.error(err); } x.restore(); }
       // your trades
       if (this.show.trades && d.trades) for (const tr of d.trades) {
         const io = this.timeToIdx(tr.open_time.slice(0, 19)), ic = this.timeToIdx(tr.close_time.slice(0, 19)); if (ic < s - 1 || io > e + 1) continue;

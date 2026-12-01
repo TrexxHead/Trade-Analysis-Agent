@@ -24,6 +24,7 @@
       </div>
       <div class="cbar">
         <button class="obtn" id="btn-ind"><i data-lucide="activity"></i>Indicators</button>
+        <button class="obtn" id="btn-struct" title="Auto-draw supply & demand, BOS/CHoCH, FVGs, order blocks, liquidity…"><i data-lucide="shapes"></i>Structure <span class="sbadge" id="struct-n"></span></button>
         <div class="mixes" id="mixes"></div>
         <button class="obtn" id="mix-save" title="Save the current indicators as a reusable mix"><i data-lucide="bookmark-plus"></i>Save mix</button>
         <span class="vsep2"></span>
@@ -41,6 +42,13 @@
         <button class="obtn" id="btn-full" title="Full screen (F)"><i data-lucide="maximize-2"></i></button>
       </div>
 
+      <div id="struct-panel" class="panel sunk" style="display:none;margin-bottom:10px;padding:14px 16px;box-shadow:none">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+          <span class="note">Presets:</span><span id="struct-presets" style="display:flex;gap:6px;flex-wrap:wrap"></span>
+          <span class="note" style="margin-left:auto">Drawn from this chart's candles: changes with symbol and timeframe. Toggle as many as you like.</span>
+        </div>
+        <div id="struct-groups" class="sgrid"></div>
+      </div>
       <div id="ind-panel" class="panel sunk" style="display:none;margin-bottom:10px;padding:14px 16px;box-shadow:none">
         <div class="grid" style="grid-template-columns:minmax(0,1fr) 260px;gap:16px">
           <div><div class="note" style="margin-bottom:8px">On the chart</div><div id="ind-list" style="display:flex;flex-direction:column;gap:8px"></div></div>
@@ -82,6 +90,7 @@
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='chart.js') }}"></script>
+<script src="{{ url_for('static', filename='structure.js') }}"></script>
 <script>
 (function(){
   const K = window.KORA, code = {{ code|tojson }}, tf = {{ tf|tojson }}, T = K.INDICATOR_TYPES, TOOLS = K.CHART_TOOLS;
@@ -98,6 +107,26 @@
     onSelect: (d) => showSel(d),
     onNeedMore: async (done) => { if (count >= 5000) return done(); count = Math.min(5000, count * 2); await load(true); done(); },
   });
+
+  // ---------------------------------------------------------------- market structure layer
+  const SKEY = 'kora-structure', SE = K.Structure.ELEMENTS;
+  let son; try { son = JSON.parse(localStorage.getItem(SKEY)); } catch (e) { son = null; }
+  const slayer = new K.Structure.Layer(Array.isArray(son) ? son : []);
+  chart.addLayer(slayer);
+  function sapply() { try { localStorage.setItem(SKEY, JSON.stringify([...slayer.on])); } catch (e) {} slayer._key = ''; chart.compute(); chart.req(); sdraw(); }
+  function stoggle(k) { const next = new Set(slayer.on); if (next.has(k)) next['delete'](k); else next.add(k); slayer.on = next; sapply(); }
+  function sdraw() {
+    const groups = {}; for (const [k, v] of Object.entries(SE)) (groups[v.group] ||= []).push([k, v]);
+    K.$('#struct-groups').innerHTML = Object.entries(groups).map(([g, items]) => `<div><div class="note" style="margin-bottom:6px">${esc(g)}</div><div style="display:flex;gap:6px;flex-wrap:wrap">
+      ${items.map(([k, v]) => `<button class="fchip ${slayer.on.has(k) ? 'on' : ''}" data-se="${k}">${esc(v.name)}</button>`).join('')}</div></div>`).join('');
+    K.$$('#struct-groups [data-se]').forEach((b) => b.onclick = () => stoggle(b.dataset.se));
+    const cur = [...slayer.on].sort().join();
+    K.$('#struct-presets').innerHTML = Object.entries(K.Structure.PRESETS).map(([n, list]) => `<button class="fchip ${[...list].sort().join() === cur ? 'on' : ''}" data-sp="${esc(n)}">${esc(n)}</button>`).join('');
+    K.$$('#struct-presets [data-sp]').forEach((b) => b.onclick = () => { slayer.on = new Set(K.Structure.PRESETS[b.dataset.sp]); sapply(); K.toast(`Structure: ${b.dataset.sp}`); });
+    K.$('#struct-n').textContent = slayer.on.size ? slayer.on.size : '';
+  }
+  K.$('#btn-struct').onclick = () => { const p = K.$('#struct-panel'); p.style.display = p.style.display === 'none' ? 'block' : 'none'; };
+  sdraw();
 
   // ---------------------------------------------------------------- tool rail
   const groups = [['cursor'], ['seg', 'ray', 'ext'], ['h', 'hray', 'v'], ['rect', 'fib', 'measure', 'text'], ['long', 'short']];

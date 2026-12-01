@@ -363,3 +363,7 @@ fieldset:disabled .bx,fieldset:disabled [data-add]{display:none}
   .sbar{gap:6px}.bcond{padding:6px}
 }
 .cgrid>*,.lab-grid>*,.cwrap>*{min-width:0}
+
+.sgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.sbadge{font-size:10.5px;font-weight:700;background:rgba(155,211,90,.18);color:var(--g);border-radius:999px;padding:0 6px;min-width:16px;text-align:center}
+.sbadge:empty{display:none}

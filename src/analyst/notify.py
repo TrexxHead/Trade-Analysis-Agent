@@ -174,10 +174,56 @@ def send(text: str, title: str = "Kora", html: str | None = None, photo=None) ->
     return ok
 
 
-def notify_once(conn, key: str, text: str, within_hours: float = 6, html: str | None = None, photo=None) -> bool:
-    if not channels() or alert_already_sent(conn, key, within_hours):
+# ---------------------------------------------------------------- when NOT to message you
+def muted_until(conn):
+    from datetime import datetime, timezone
+    from src.store.db import kv_get
+    m = kv_get(conn, "notify_mute")
+    try:
+        t = datetime.fromisoformat(m) if m else None
+    except ValueError:
+        return None
+    return t if t and t > datetime.now(timezone.utc) else None
+
+
+def in_quiet_hours(n: dict, now=None) -> bool:
+    from datetime import datetime
+    if not n.get("quiet", True):
         return False
-    if send(text, text.split("\n", 1)[0], html=html, photo=photo):
+    now = now or datetime.now().astimezone()
+    try:
+        a = [int(x) for x in str(n.get("quiet_start", "22:00")).split(":")]
+        b = [int(x) for x in str(n.get("quiet_end", "07:00")).split(":")]
+    except ValueError:
+        return False
+    cur, s, e = now.hour * 60 + now.minute, a[0] * 60 + a[1], b[0] * 60 + b[1]
+    return (s <= cur < e) if s < e else (cur >= s or cur < e)
+
+
+def allowed(conn, priority: str = "normal") -> bool:
+    """critical (close-now position calls) always goes through; everything else respects mute and quiet hours."""
+    if priority == "critical":
+        return True
+    if muted_until(conn):
+        return False
+    from src.analyst.config import get_settings
+    return not in_quiet_hours(get_settings(conn).get("notify") or {})
+
+
+def sent_since(conn, like: str, hours: float) -> int:
+    from datetime import datetime, timedelta, timezone
+    since = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
+    try:
+        return conn.execute("SELECT COUNT(*) FROM alerts_sent WHERE dedupe_key LIKE ? AND sent_at >= ?", (like, since)).fetchone()[0]
+    except Exception:
+        return 0
+
+
+def notify_once(conn, key: str, text: str, within_hours: float = 6, html: str | None = None, photo=None,
+                priority: str = "normal") -> bool:
+    if not channels() or alert_already_sent(conn, key, within_hours) or not allowed(conn, priority):
+        return False
+    if send(text, text.split("\n", 1)[0], html=html or text_to_html(text), photo=photo):
         mark_alert_sent(conn, key)
         return True
     return False

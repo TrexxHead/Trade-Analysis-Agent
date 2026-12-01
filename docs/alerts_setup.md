@@ -56,6 +56,56 @@ If the EA isn't running, alerts still arrive with Kora's chart only. Kora
 waits up to 9 seconds for the EA, then stops asking for 10 minutes. Turn the
 MT5 picture off with **Settings → Notifications → MT5 chart snapshots**.
 
+## Talk to Kora on Telegram
+
+Once Telegram alerts work, your bot is also a two-way assistant. Message it
+like a person ("should I hold my gold buy?", "what's the play on V75 today?")
+or use the menu commands:
+
+| Command | What you get |
+|---|---|
+| `/positions` | each open trade with Kora's next step (hold / protect / partial / tighten / close) |
+| `/setups` | the best setups now, with style, levels and her call |
+| `/brief` | the full brief, right now |
+| `/focus` | today's 1% focus, your streak, what she's learned |
+| `/chart XAUUSD` | chart snapshot (MT5 + Kora) |
+| `/mute 2` / `/unmute` | pause alerts for 2 hours (close-now calls still come) |
+
+She only answers **your** chat (`TELEGRAM_CHAT_ID`). Messages from anyone
+else who finds the bot are ignored. Free-text answers use Claude (Haiku)
+when `ANTHROPIC_API_KEY` is set; without it she answers from her own
+analysis. It runs inside `run_kora`, so Kora must be running. If Kora runs on
+both the PC and the cloud server, add `KORA_TELEGRAM_CHAT=0` to one `.env`
+so only one copy answers.
+
+## Position manager
+
+While you have trades open, Kora checks them every minute: R multiple,
+profit given back, her current read of the market, structure breaks against
+you, levels in the way of your target, news in the next 45 minutes, and
+Boom/Crash spike risk. She messages **only when the next step changes**:
+
+- 👀 once when she spots a new position (whether it agrees with her read, stop or no stop)
+- 🟡 **Protect**: +1R with the full loss still at risk → stop to breakeven
+- 🟠 **Take partial / Tighten**: profit running into a level, news coming, or a turn in the market
+- 🔴 **Close**: losing and the market has turned, or a winner giving it all back
+
+No message means hold. Close-now calls come through even in quiet hours.
+
+## Fewer, better alerts (default)
+
+**Settings → Notifications** now starts in **Focused mode**:
+- At most **one setup alert per scan**: the best A-grade one. Others forming
+  are listed in one line underneath.
+- The **same market and direction won't alert again for 6 hours**.
+- **Max 4 setup alerts a day.**
+- **Quiet hours 22:00–07:00.** Only urgent position calls get through.
+- Market-structure and watch-list alerts are **off** (they were the noisiest).
+  Turn them back on if you want them.
+
+Every message starts with what it is: 🟢 setup, 🟡🟠🔴 your position,
+📰 news, ☀️ brief. All the limits can be changed in Settings.
+
 ## Keeping Kora working while you're away
 
 **Kora can't run while the laptop is asleep.** Sleep pauses every program: MT5

@@ -39,6 +39,17 @@ def now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+ACT_SEV = {"HOLD": 0, "PROTECT": 1, "TIGHTEN": 2, "TAKE_PARTIAL": 2, "CLOSE": 3}
+
+
+def by_code_safe() -> dict:
+    try:
+        from src.analyst.config import by_code
+        return by_code()
+    except Exception:
+        return {}
+
+
 class KoraService:
     def __init__(self):
         self.conn = kora_connection()
@@ -221,6 +232,7 @@ class KoraService:
         previous = latest_analyses(self.conn)
         last_dec = {d["code"]: d for d in reversed(list_decisions(self.conn, limit=200)) if d["code"]}
         reports, n_setups, errors = {}, 0, []
+        self._pending_alerts = []
         setups_off = settings.get("setups_off") or {}
         for m in active:
             code = m["code"]
@@ -269,6 +281,7 @@ class KoraService:
                 self.source.errors[code] = str(e)
                 traceback.print_exc()
 
+        self.flush_setup_alerts(settings)
         self.update_correlations(candles)
         await self.resolve_plans(candles)
         self.paper_rules(candles, active)
@@ -395,6 +408,11 @@ class KoraService:
     def maybe_alert(self, rep: dict, best: dict, settings: dict, candles: dict | None = None):
         thr = settings["alert_threshold"]
         n = settings["notify"]
+        if best["confidence"] >= thr and n.get("setups") and n.get("focused", True):
+            # focused mode: collect this cycle's candidates, send only the best one afterwards
+            if best.get("grade") == "A" or (best.get("rating") or 0) >= 7:
+                getattr(self, "_pending_alerts", []).append((rep, best, candles))
+            return
         if best["confidence"] >= thr and n.get("setups"):
             key = f"setup:{rep['code']}:{best['setup']}:{best['direction']}:{round(best['entry'] / (rep['atr'] or 1))}"
             photo = None
@@ -407,6 +425,83 @@ class KoraService:
             key = f"watch:{rep['code']}:{best['setup']}:{best['direction']}"
             notify.notify_once(self.conn, key, f"KORA · watch · {rep['code']} {best['direction']} "
                                                f"({best['setup_name']}, {best['confidence']}%) — {best['levels_text']}")
+
+    def flush_setup_alerts(self, settings: dict):
+        """Focused mode: one message per scan at most - the best fresh A-grade setup - with a cooldown
+        per market+direction and a daily cap, so you always know which one matters."""
+        pend = getattr(self, "_pending_alerts", [])
+        self._pending_alerts = []
+        if not pend:
+            return
+        n = settings["notify"]
+        cool = n.get("cooldown_hours", 6)
+        fresh = [(r, c, cd) for r, c, cd in pend if not notify.sent_since(self.conn, f"setup:{r['code']}:%:{c['direction']}", cool)]
+        if not fresh or notify.sent_since(self.conn, "setup:%", 24) >= n.get("max_setups_day", 4):
+            return
+        fresh.sort(key=lambda x: (-(x[1].get("rating") or 0), -x[1]["confidence"]))
+        rep, best, candles = fresh[0]
+        others = [f"{r['code']} {c['direction']} ({c['grade']}, {c['confidence']}%)" for r, c, _ in fresh[1:4]]
+        key = f"setup:{rep['code']}:{best['setup']}:{best['direction']}"
+        html = notify.setup_message_html(rep, best)
+        if others:
+            html += "\n\n<i>Also forming (not alerting): " + notify.esc(", ".join(others)) + " - details in the hub.</i>"
+        photo = None
+        if n.get("snapshots", True):
+            from src.analyst import snapshot
+            photo = lambda: snapshot.photos_for(rep, best, candles, settings)   # noqa: E731
+        notify.notify_once(self.conn, key, notify.setup_message(rep, best), within_hours=cool, html=html, photo=photo)
+
+    def watch_positions(self):
+        """Message about open positions only when the recommended next step changes."""
+        from src.analyst import position_watch as PW
+        from src.analyst import structure as SM
+        settings = get_settings(self.conn)
+        if not settings["notify"].get("positions", True) or self.control()["state"] == "STOPPED":
+            return
+        positions = kv_get(self.conn, "positions", []) or []
+        st_all = kv_get(self.conn, "position_watch", {}) or {}
+        live_ids = {str(p["id"]) for p in positions}
+        st_all = {k: v for k, v in st_all.items() if k in live_ids}
+        reps = latest_analyses(self.conn)
+        cat = by_code_safe()
+        cal = [e for e in (kv_get(self.conn, "calendar", []) or []) if e.get("impact") == "High"]
+        for p in positions:
+            pid = str(p["id"])
+            st = st_all.get(pid, {})
+            rep = reps.get(p.get("code"))
+            struct = None
+            cand = ((getattr(self, "last_candles", None) or {}).get(p.get("code")) or {})
+            tf = (rep or {}).get("exec_tf") or "H1"
+            if cand.get(tf) and len(cand[tf]) >= 60:
+                try:
+                    struct = SM.analyse(cand[tf])["state"]
+                except Exception:
+                    struct = None
+            ccys = set((cat.get(p.get("code")) or {}).get("currencies", []))
+            events = [e for e in cal if e.get("currency") in ccys]
+            a = PW.assess(p, rep, struct, events, st)
+            st["mfe_r"] = a["mfe_r"]
+            if not st.get("intro"):
+                st["intro"] = True
+                if notify.channels() and notify.allowed(self.conn):
+                    notify.send(PW.intro(p, a, rep, html=False), "Kora", html=PW.intro(p, a, rep))
+            last, last_at = st.get("action", "HOLD"), st.get("sent_at")
+            recent = last_at and (now() - datetime.fromisoformat(last_at)) < timedelta(minutes=30)
+            changed = a["action"] != last and a["severity"] > 0
+            escalated = a["severity"] > ACT_SEV.get(last, 0)
+            if changed and (escalated or not recent):
+                prio = "critical" if a["action"] == "CLOSE" else "normal"
+                if notify.channels() and notify.allowed(self.conn, prio):
+                    if notify.send(PW.message(p, a, html=False), f"Kora · {p['code']}", html=PW.message(p, a)):
+                        st["sent_at"] = now().isoformat()
+                        add_decision(self.conn, f"POSITION — {p['code']} {p['direction']}: {a['headline']}", "a" if a["severity"] < 3 else "r",
+                                     " ".join(a["reasons"][:3]), code=p.get("code"))
+                st["action"] = a["action"]
+            elif a["action"] == "HOLD":
+                st["action"] = "HOLD"     # back to calm: a later warning is news again
+            st["last"] = {k: a[k] for k in ("action", "r", "reasons")}
+            st_all[pid] = st
+        kv_set(self.conn, "position_watch", st_all)
 
     async def resolve_plans(self, candles):
         """Forward-test every open Kora plan against the H1 candles printed since
@@ -562,8 +657,9 @@ class KoraService:
         if self.source.name == "deriv":
             print("  Using Deriv's free public feed: prices and candles only, no account data. Open your MT5 "
                   "terminal and restart Kora to mirror your account (run scripts/doctor.py if MT5 is open).")
-        from src.analyst import keepawake
+        from src.analyst import keepawake, telegram_bot
         keepawake.enable()
+        telegram_bot.start_in_background()
         await self.source.start()
         self.purge_simulation()
         self.sync_history(days=365)
@@ -588,6 +684,7 @@ class KoraService:
                     if tick % 30 == 0:  # ~every minute
                         self.news_alerts()
                         self.risk_alerts()
+                        self.watch_positions()
                         self.send_brief_if_due()
                     if tick % 150 == 0 and tick:  # ~every 5 min
                         self.sync_history(days=7)

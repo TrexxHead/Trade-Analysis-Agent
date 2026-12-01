@@ -155,7 +155,8 @@ Then:
    `run_sync_agent.bat`.
 4. **Stop running the local Kora service on the PC** (`run_kora.bat`, and any
    Task Scheduler entry for it). The cloud sends alerts and briefs now, and
-   running both would send each alert twice. The local dashboard is no longer
+   running both would send each alert twice, and only one copy can answer your
+   Telegram messages. The local dashboard is no longer
    needed either; use the cloud address everywhere.
 
 ## 7. Install it on your phone

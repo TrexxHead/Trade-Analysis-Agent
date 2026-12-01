@@ -1454,7 +1454,14 @@ def api_settings():
             cur["brief"] = {"enabled": bool(v.get("enabled", True)), "times": sorted(set(times))[:6],
                             "weekdays_only": bool(v.get("weekdays_only"))}
         elif k == "notify" and isinstance(v, dict):
-            cur.setdefault("notify", {}).update({kk: bool(vv) for kk, vv in v.items()})
+            nn = cur.setdefault("notify", {})
+            for kk, vv in v.items():
+                if kk in ("quiet_start", "quiet_end") and re.fullmatch(r"\d{1,2}:\d{2}", str(vv)):
+                    nn[kk] = str(vv)
+                elif kk in ("max_setups_day", "cooldown_hours"):
+                    nn[kk] = max(1, min(48, int(vv)))
+                else:
+                    nn[kk] = bool(vv)
         elif k == "research_live":
             cur[k] = bool(v)
         elif k == "auto_tune":

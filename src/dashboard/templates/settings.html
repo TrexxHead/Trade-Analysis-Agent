@@ -126,13 +126,20 @@
 
   <div class="panel">
     <div class="ph"><h3 class="h3 lg">Notifications</h3><span class="r">{% if channels %}Delivering via {{ channels|join(' + ') }}{% else %}No channel configured{% endif %}</span></div>
-    {% for k, l, d in [('setups','Kora setups','A- and B-grade entry plans at or above your alert threshold'),('snapshots','Chart snapshots','Attach a chart of the setup (entry, stop, targets, key levels) to setup alerts and the brief'),('mt5_snapshots','MT5 chart snapshots','Also send your real MT5 chart with Kora\'s plan drawn on it, next to Kora\'s chart (needs MT5 open with the KoraSnap EA - see docs/alerts_setup.md)'),('watch','Watch-list setups','Setups between 55% and your threshold'),('risk','Risk warnings','Positions without a stop-loss'),('news','High-impact news','15 minutes before red events on your currencies'),('structure','Market structure','Change of character, liquidity sweeps and first touches of fresh supply/demand on your instruments (M15 & H1)')] %}
+    {% for k, l, d in [('focused','Focused mode (recommended)','Only the single best A-grade setup per scan, no repeats of the same market for a few hours, and a daily cap. Turn off to get every setup above your threshold'),('positions','Position manager','Messages about your open trades only when the next step changes: protect, take partial, tighten or close'),('quiet','Quiet hours','Nothing between the times below except urgent close-now calls on open positions'),('setups','Kora setups','A- and B-grade entry plans at or above your alert threshold'),('snapshots','Chart snapshots','Attach a chart of the setup (entry, stop, targets, key levels) to setup alerts and the brief'),('mt5_snapshots','MT5 chart snapshots','Also send your real MT5 chart with Kora\'s plan drawn on it, next to Kora\'s chart (needs MT5 open with the KoraSnap EA - see docs/alerts_setup.md)'),('watch','Watch-list setups','Setups between 55% and your threshold'),('risk','Risk warnings','Positions without a stop-loss'),('news','High-impact news','15 minutes before red events on your currencies'),('structure','Market structure','Change of character, liquidity sweeps and first touches of fresh supply/demand on your instruments (M15 & H1)')] %}
     <div style="display:flex;align-items:center;gap:13px;padding:9px 4px">
       <div><div style="font-family:var(--font-display);font-weight:600;font-size:12.5px">{{ l }}</div><div class="note">{{ d }}</div></div>
       <button class="switch {{ 'on' if settings.notify[k] }}" data-notify="{{ k }}"><span></span></button>
     </div>
     {% endfor %}
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:6px">
+      <div><label class="fl">Quiet from</label><input class="field" type="time" id="n-qs" value="{{ settings.notify.get('quiet_start','22:00') }}"></div>
+      <div><label class="fl">Quiet until</label><input class="field" type="time" id="n-qe" value="{{ settings.notify.get('quiet_end','07:00') }}"></div>
+      <div><label class="fl">Max setup alerts a day</label><input class="field" type="number" min="1" max="48" id="n-max" value="{{ settings.notify.get('max_setups_day', 4) }}"></div>
+      <div><label class="fl">Same market again after (h)</label><input class="field" type="number" min="1" max="48" id="n-cool" value="{{ settings.notify.get('cooldown_hours', 6) }}"></div>
+    </div>
     <div style="display:flex;align-items:center;gap:10px;margin-top:8px">
+      <button class="obtn" id="n-save">Save alert limits</button>
       <button class="obtn b" id="n-test">Send test alert</button>
       {% if not channels %}<span class="note">No channel yet. Free options: Telegram, the ntfy app, email or a Discord webhook. Setup steps are in <span class="mono">docs/alerts_setup.md</span>.</span>{% endif %}
     </div>
@@ -143,6 +150,11 @@
 <script>
 (function(){
   const K = window.KORA;
+  K.$('#n-save').onclick = async () => {
+    const r = await K.post('/api/settings', { notify: { quiet_start: K.$('#n-qs').value, quiet_end: K.$('#n-qe').value,
+      max_setups_day: K.$('#n-max').value, cooldown_hours: K.$('#n-cool').value } });
+    K.toast(r.ok ? 'Alert limits saved' : 'Save failed');
+  };
   K.$$('[data-notify]').forEach((b) => b.onclick = async () => {
     b.classList.toggle('on'); await K.post('/api/settings', { notify: { [b.dataset.notify]: b.classList.contains('on') } }); K.toast('Notifications updated');
   });

@@ -112,7 +112,7 @@ def test_brief_schedule_and_text(tmp_path):
     briefing.mark_sent(conn, "07:00", at)
     assert briefing.due(conn, at) is None  # only once a day
     text = briefing.build(conn, at)
-    assert text.startswith("KORA · Morning brief") and "TODAY'S FOCUS" in text and "APPROACHES FOR TODAY" in text
+    assert "KORA · Morning brief" in text.splitlines()[0] and "🎯 SETUPS" in text and "🧭 GAME PLAN" in text and "1% BETTER TODAY" in text
 
 
 def test_sizing_small_account_and_rating():

@@ -211,21 +211,31 @@ def esc(s) -> str:
 
 def setup_message_html(report: dict, cand: dict) -> str:
     """The setup alert with the numbers that matter in bold."""
+    from src.analyst import style as SY
     d = report["digits"]
     f = lambda v: f"{v:,.{d}f}"   # noqa: E731
+    try:
+        from src.analyst.config import get_settings
+        from src.store.db import kora_connection
+        st = get_settings(kora_connection())
+    except Exception:
+        st = {}
+    min_rr, appetite = st.get("min_rr", 2.0), st.get("appetite", "bold")
     side = "BUY" if cand["direction"] in ("long", "buy") else "SELL"
     dot = "🟢" if side == "BUY" else "🔴"
     lines = [
         f"{dot} <b>{esc(report['code'])} {side}</b> · <b>{esc(cand['grade'])}-grade</b> · confidence <b>{cand['confidence']}%</b>",
-        f"{esc(cand['setup_name'])} on {esc(cand['timeframe'])}" + (f" · rated <b>{cand['rating']}/10</b>" if cand.get("rating") is not None else ""),
+        f"<b>{SY.style_of(cand)}</b> ({esc(cand['timeframe'])}) · {esc(cand['setup_name'])}" + (f" · rated <b>{cand['rating']}/10</b>" if cand.get("rating") is not None else ""),
         "",
         f"Entry <b>{f(cand['entry'])}</b> ({esc(cand['entry_type'])})",
         f"Stop <b>{f(cand['stop'])}</b>",
-        f"TP1 <b>{f(cand['tp1'])}</b> ({cand['rr1']}R) · TP2 <b>{f(cand['tp2'])}</b> ({cand['rr2']}R)",
+        f"TP1 <b>{f(cand['tp1'])}</b> ({cand['rr1']}R) · TP2 <b>{f(cand['tp2'])}</b> ({cand['rr2']}R)"
+        + ("" if SY.best_rr(cand) >= min_rr else f" · {min_rr:g}R <b>{f(SY.rr_target(cand, min_rr))}</b>"),
     ]
     sz = cand.get("sizing") or {}
     if sz.get("lots"):
         lines.append(f"Size <b>{sz['lots']} lots</b> risks <b>${sz['risk_usd']:,.2f}</b> ({sz['risk_pct']:.1f}%)")
+    lines += ["", f"<b>Kora's call:</b> {esc(SY.call(cand, min_rr, appetite))}"]
     lines += ["", f"Bias {esc(report['bias'])} · {esc(report['regime']['primary'])} · {esc(report['alignment'])} TFs aligned",
               "<b>Why:</b> " + esc("; ".join(cand["confluence"][:3]))]
     if cand.get("against"):
@@ -256,9 +266,12 @@ def text_to_html(text: str) -> str:
         line = re.sub(r"\b(Entry|SL|Stop|TP1|TP2) (" + _NUM + ")", r"\1 <b>\2</b>", line)
         line = re.sub(r"\b(equity|balance) (\$" + _NUM + ")", r"\1 <b>\2</b>", line)
         line = re.sub(r"\b([A-E])-grade\b", r"<b>\1-grade</b>", line)
+        line = re.sub(r"Size (" + _NUM + r" lots) · risk (\$" + _NUM + ")", r"Size <b>\1</b> · risk <b>\2</b>", line)
+        line = re.sub(r"(<b>[A-E]-grade</b>) (\d+%)", r"\1 <b>\2</b>", line)
         line = re.sub(r"rated (" + _NUM + r"/10)", r"rated <b>\1</b>", line)
         line = re.sub(r"(" + _NUM + r" lots) risks (\$" + _NUM + ")", r"<b>\1</b> risks <b>\2</b>", line)
         line = re.sub(r"^(•\s*)([A-Z0-9]{2,12}):", r"\1<b>\2</b>:", line)
-        line = re.sub(r"^(Why|Against|Invalidation):", r"<b>\1:</b>", line.lstrip()) if line.lstrip().startswith(("Why:", "Against:", "Invalidation:")) else line
+        line = re.sub(r"^(\s*)(Why|Against|Invalidation|Kora's call|Focus|Exit|Strength|Also watching):", r"\1<b>\2:</b>", line)
+        line = re.sub(r"^(\s*)(🎯|▫️) ([A-Z0-9]{2,12} (?:BUY|SELL))", r"\1\2 <b>\3</b>", line)
         out.append(line)
     return "\n".join(out)

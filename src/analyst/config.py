@@ -24,6 +24,8 @@ DEFAULT_SETTINGS = {
     "custom_instruments": [],     # user-added instruments (same fields as the catalog)
     "setups_off": {},
     "risk_pct": 1.0,              # % of equity to risk per trade when Kora sizes a plan
+    "min_rr": 2.0,                # Kora aims for at least this reward:risk and says skip below it
+    "appetite": "bold",           # bold | balanced | careful - how hard Kora pushes on strong setups
     "max_risk_pct": 3.0,
     "auto_tune": True,
     "strategies": None,           # your saved strategies (None = the built-in Boom/Crash ones)

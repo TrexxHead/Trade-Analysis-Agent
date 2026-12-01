@@ -6,6 +6,16 @@
   <div class="warn"><i data-lucide="plug-zap"></i><span>Nothing to show yet. Start the Kora service (<span class="mono">python scripts/run_kora.py</span>) for live account data and analysis, and run <span class="mono">scripts/run_ingest.py</span> to pull your trade history. To preview the hub without a broker connection, run the service with <span class="mono">KORA_DATA_SOURCE=sim</span>.</span></div>
   {% endif %}
 
+  {% if kz and kz.today %}
+  <a class="panel kz-card" href="/growth">
+    <div style="flex:1;min-width:0">
+      <div class="kz-eyebrow"><i data-lucide="sprout"></i> 1% better today</div>
+      <div class="kz-focus">{{ kz.today.rule }}</div>
+    </div>
+    <div class="kz-stats sm" style="margin:0"><div><div class="l">Streak</div><div class="v">{{ kz.streak }}<span>d</span></div></div>
+      <div><div class="l">Compounded</div><div class="v c-g">{{ '%+.1f'|format(kz.compound) }}%</div></div></div>
+  </a>
+  {% endif %}
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:13px">
     <div class="stat"><div class="lbl-up">Equity</div><div class="v" data-live="equity">{{ D.money(acct.equity) }}</div><div class="s" data-live="balance">Balance {{ D.money(acct.balance) }}</div></div>
     <div class="stat"><div class="lbl-up">Daily P/L</div><div class="v c-{{ D.tone(acct.day_pl) }}" data-live="daypl">{{ D.smoney(acct.day_pl) }}</div><div class="s">{% if acct.sod %}vs start-of-day equity {{ D.money(acct.sod) }}{% else %}realized today + open{% endif %}</div></div>

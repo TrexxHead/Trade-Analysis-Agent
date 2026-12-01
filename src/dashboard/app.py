@@ -13,6 +13,7 @@ from __future__ import annotations
 import calendar as calendar_module
 import json
 import os
+import re
 import secrets
 import sys
 from collections import defaultdict
@@ -76,6 +77,7 @@ PAGES = {
     "risk": ("Risk", "Exposure, limits & stress", "/risk", "shield"),
     "analytics": ("Analytics", "Quant performance review", "/analytics", "bar-chart-3"),
     "journal": ("Journal", "Auto-journaled trades", "/journal", "notebook-pen"),
+    "growth": ("Growth", "Kaizen: 1% better every day - your habits, Kora's lessons", "/growth", "sprout"),
     "insights": ("AI Insights", "Ask Kora anything", "/insights", "sparkles"),
     "settings": ("Settings", "Data, alerts & Kora", "/settings", "settings"),
 }
@@ -85,7 +87,7 @@ NAV_GROUPS = [
     ("", ["dashboard"]),
     ("Markets", ["charts", "kora", "scanner", "calendar"]),
     ("Strategy Lab", ["strategies", "research", "lab", "backtests"]),
-    ("Portfolio", ["positions", "risk", "analytics", "journal"]),
+    ("Portfolio", ["positions", "risk", "analytics", "journal", "growth"]),
     ("", ["insights", "settings"]),
 ]
 TABBED = {"Strategy Lab", "Portfolio"}
@@ -254,6 +256,18 @@ def service_worker():
 
 
 # =================================================================== screens
+@app.route("/growth")
+def growth_page():
+    from src.analyst import growth, memory
+    conn = _conn()
+    trades = get_trades(conn)
+    k = growth.daily(conn, trades=trades)
+    now = datetime.now().astimezone()
+    return render_template("growth.html", active="growth", k=k, prof=growth.profile(conn, trades), kp=growth.kora_progress(conn),
+                           fol=growth.alert_follow_through(conn, trades), topics=growth.interests(conn), lessons=memory.lessons(conn, 6),
+                           today_label=f"{now.strftime('%A')} {now.day} {now.strftime('%B')}")
+
+
 @app.route("/")
 def dashboard():
     conn = _conn()
@@ -287,7 +301,16 @@ def dashboard():
     return render_template("dashboard.html", active="dashboard", acct=acct, q=q, curve=curve, board=board, recent=recent,
                            sparks=sparks, rows=D.instrument_rows(conn), pstats=D.plan_stats(list_plans(conn)),
                            curve_label=curve_label, top=top, reps=reps, positions=positions, risk=risk,
-                           sessions=sessions(), decisions=list_decisions(conn, 1), n_trades=len(trades))
+                           sessions=sessions(), decisions=list_decisions(conn, 1), n_trades=len(trades), kz=_kaizen_card(conn, trades))
+
+
+def _kaizen_card(conn, trades):
+    from src.analyst import growth
+    try:
+        return growth.daily(conn, trades=trades)
+    except Exception as e:
+        print(f"kaizen failed: {e}", file=sys.stderr)
+        return None
 
 
 @app.route("/charts")
@@ -1208,6 +1231,15 @@ def api_chart_templates():
     return jsonify(store)
 
 
+def _growth_ctx(conn) -> dict:
+    from src.analyst import growth
+    try:
+        return growth.context_for_llm(conn)
+    except Exception as e:
+        print(f"growth context failed: {e}", file=sys.stderr)
+        return {}
+
+
 def _chat_context(conn) -> dict:
     trades = get_trades(conn)
     acct = D.account_state(conn, trades)
@@ -1243,6 +1275,7 @@ def _chat_context(conn) -> dict:
                                  "analysed_at": r["_created_at"]}
                           for code, r in reps.items()},
         "recent_decisions": [f"{d['created_at'][:16]} {d['action']}: {d['explanation'][:220]}" for d in list_decisions(conn, 8)],
+        **_growth_ctx(conn),
     }
 
 
@@ -1290,6 +1323,11 @@ def api_trade_review():
         return jsonify({"ok": False, "message": "Trade not found"}), 404
     mem = memory.lessons(conn)
     rv = coach.review(t, candles, note, similar, mem, align)
+    from src.analyst import growth
+    flags = growth.trade_flags(t, get_trades(conn))
+    if flags:
+        rv["habits"] = flags
+        rv["improve"] = [f"Habit: {f}" for f in flags] + list(rv.get("improve") or [])
     q = (body.get("question") or "").strip()
     text = coach.answer_question(rv, q) if q else coach.as_text(rv)
     used_llm = False
@@ -1356,6 +1394,17 @@ def api_kora_ask():
         return jsonify({"ok": False, "text": f"I couldn't load candles: {e}"}), 502
     rep = latest_analyses(conn).get(code)
     enrich = bool(body.get("enrich"))
+    from src.analyst import growth
+    q = body.get("question") or ""
+    if not enrich and q:
+        growth.log_question(conn, q, growth.topic_of(q))
+    if re.search(r"\b(habit|how am i doing|improv|kaizen|better|weakness|mistake|my trading|focus today|advice|advise)", q.lower()) and not body.get("region"):
+        text = _habits_answer(conn)
+        if enrich and llm.available():
+            rich = llm.tutor(q, {"kora_draft": text, **_growth_ctx(conn)}, body.get("history") or [])
+            return jsonify({"ok": True, "text": rich or text, "llm": bool(rich)})
+        return jsonify({"ok": True, "text": text, "annotations": [], "followups": ["What should I focus on today?", "What's my best session?", "Show me your plan"],
+                        "plan": False, "enrich": llm.available()})
     out = tutor.answer(body.get("question") or "", code, tf, candles, rep, meta.get("digits", 2), body.get("region"),
                        body.get("history") or [], memory.lessons(conn, 8), use_llm=enrich)
     out.pop("facts", None)
@@ -1363,6 +1412,22 @@ def api_kora_ask():
         return jsonify({"ok": True, "text": out["text"], "llm": bool(out.get("llm"))})
     # phase 1: Kora's instant offline answer; the page then asks for the Claude version
     return jsonify({"ok": True, **out, "enrich": llm.available()})
+
+
+def _habits_answer(conn) -> str:
+    from src.analyst import growth
+    trades = get_trades(conn)
+    adv = growth.advice_lines(conn, trades)
+    prof = growth.profile(conn, trades)
+    parts = []
+    if adv["focus"]:
+        parts.append(f"Today's 1% focus: {adv['focus']}")
+    if adv["yesterday"]:
+        parts.append(adv["yesterday"] + ".")
+    if prof["leaks"]:
+        parts.append("Straight talk - your biggest leak: " + prof["leaks"][0]["text"])
+    parts += adv["learned"][:2]
+    return " ".join(parts) or "Not enough history yet to judge your habits honestly - keep journaling and I'll start calling them out."
 
 
 @app.route("/api/chat", methods=["POST"])
@@ -1396,6 +1461,10 @@ def api_settings():
             cur[k] = bool(v)
         elif k in ("risk_pct", "max_risk_pct"):
             cur[k] = max(0.05, min(20.0, float(v)))
+        elif k == "min_rr":
+            cur[k] = max(1.0, min(5.0, float(v)))
+        elif k == "appetite" and v in ("bold", "balanced", "careful"):
+            cur[k] = v
         elif k in ("interval_minutes", "alert_threshold"):
             cur[k] = max(1 if k == "interval_minutes" else 0, min(240 if k == "interval_minutes" else 100, int(v)))
         elif k == "setups_off" and isinstance(v, dict):

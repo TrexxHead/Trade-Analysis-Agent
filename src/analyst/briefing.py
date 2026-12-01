@@ -7,6 +7,7 @@ time) to every configured channel (Telegram, ntfy, email, webhook).
 from __future__ import annotations
 
 import os
+import re
 from datetime import datetime, timedelta, timezone
 
 from src.analyst.config import by_code, get_settings, watchlist_codes
@@ -127,7 +128,65 @@ def _approaches(entries: list[tuple[dict, dict]], corr: dict, equity: float | No
     return out
 
 
+def _f(v, d):
+    return f"{v:,.{d}f}"
+
+
+def _setup_block(r: dict, c: dict, settings: dict, prof: dict, free_margin, first: bool) -> list[str]:
+    """One setup, compact: header, levels, size, the call, why/against."""
+    from src.analyst import style as SY
+    d = r.get("digits", 2)
+    min_rr, appetite = settings.get("min_rr", 2.0), settings.get("appetite", "bold")
+    sty = SY.style_of(c)
+    side = "BUY" if c["direction"] in ("long", "buy") else "SELL"
+    weak = any(l.get("id") == "sym_worst" and l.get("symbol") in ((by_code().get(r["code"]) or {}).get("symbol"), r["code"])
+               for l in prof.get("leaks", []))
+    out = [f"{'🎯' if first else '▫️'} {r['code']} {side} · {sty} ({c['timeframe']}) · {c['grade']}-grade {c['confidence']}% · {c.get('rating', round(c['confidence'] / 10, 1))}/10",
+           f"   {c['setup_name']} · hold {SY.HOLD[sty]}",
+           f"   Entry {_f(c['entry'], d)} {c['entry_type']} · SL {_f(c['stop'], d)}",
+           f"   TP1 {_f(c['tp1'], d)} ({c['rr1']}R) · TP2 {_f(c['tp2'], d)} ({c['rr2']}R)"
+           + ("" if SY.best_rr(c) >= min_rr else f" · {min_rr:g}R {_f(SY.rr_target(c, min_rr), d)}")]
+    sz = c.get("sizing") or {}
+    if sz.get("lots") is not None:
+        room = ""
+        if sz.get("tradable") and sz.get("risk_pct"):
+            by_heat = int(HEAT_CAP_PCT // max(sz["risk_pct"], 1e-9))
+            by_margin = int((free_margin or 0) * 0.5 // sz["margin"]) if sz.get("margin") else by_heat
+            room = f" · room for {max(min(by_heat, by_margin), 0)}"
+        out.append(f"   Size {sz['lots']:g} lots · risk {_money(sz['risk_usd'])} ({sz['risk_pct']:.1f}%) · TP1 pays {_money(sz['reward_usd'])}{room}")
+    if sz.get("reason"):
+        out.append(f"   {'⛔' if sz.get('tradable') is False else '⚠'} {sz['reason']}")
+    out.append(f"   Kora's call: {SY.call(c, min_rr, appetite, weak)}")
+    out.append(f"   Why: {'; '.join(c['confluence'][:2])}")
+    if c.get("against"):
+        out.append(f"   Against: {c['against'][0]}")
+    if c.get("exit_rule"):
+        out.append(f"   Exit: {c['exit_rule']}")
+    ev = (r.get("fundamentals") or {}).get("event_risk")
+    if ev:
+        out.append(f"   ⚠ {ev['text']}")
+    return out
+
+
+def _corr_lines(entries, corr) -> list[str]:
+    out = []
+    for i, (r1, c1) in enumerate(entries):
+        for r2, c2 in entries[i + 1:]:
+            v = ((corr.get("matrix") or {}).get(r1["code"]) or {}).get(r2["code"])
+            same = c1["direction"] == c2["direction"]
+            if v is None:
+                continue
+            if (v >= 0.6 and same) or (v <= -0.6 and not same):
+                out.append(f"• {r1['code']} + {r2['code']}: correlated ({v:+.2f}), effectively one bet. Take the better one or halve both.")
+            elif abs(v) >= 0.3:
+                out.append(f"• {r1['code']} + {r2['code']}: partly related ({v:+.2f}), fine together at reduced size.")
+    if any(r["code"].startswith(("BOOM", "CRASH")) for r, _ in entries):
+        out.append("• Boom/Crash: longs on Boom and shorts on Crash ride the spikes; the other side can gap through a stop.")
+    return out
+
+
 def build(conn, now: datetime | None = None) -> str:
+    from src.analyst import growth
     now = now or datetime.now().astimezone()
     now_utc = now.astimezone(timezone.utc)
     settings = get_settings(conn)
@@ -140,87 +199,70 @@ def build(conn, now: datetime | None = None) -> str:
     corr = kv_get(conn, "correlations", {}) or {}
     risk_pct, max_risk = settings.get("risk_pct", 1.0), settings.get("max_risk_pct", 3.0)
     equity, free_margin = acct.get("equity"), acct.get("free_margin")
+    trades = get_trades(conn)
+    prof = growth.profile(conn, trades)
     hour = now.hour
-    title = "Morning brief" if hour < 12 else "Afternoon brief" if hour < 18 else "Evening brief"
-    lines = [f"KORA · {title} · {now.strftime('%a %d %b, %H:%M')}"]
+    title, icon = ("Morning brief", "☀️") if hour < 12 else ("Afternoon brief", "🌤") if hour < 18 else ("Evening brief", "🌙")
+    lines = [f"{icon} KORA · {title}", f"{now.strftime('%A')} {now.day} {now.strftime('%B %Y')} · {now.strftime('%H:%M')}"]
 
+    # ---- account
+    lines += ["", "💼 ACCOUNT"]
     if acct.get("login"):
         open_pl = sum(p.get("profit", 0) + p.get("swap", 0) for p in positions)
-        lines.append(f"Account {acct['login']} ({(acct.get('type') or '').title()}): equity {_money(equity)}, free margin "
-                     f"{_money(free_margin)}, {len(positions)} open ({_signed(open_pl)}). Sizing at {risk_pct:g}% risk "
-                     f"({_money(equity * risk_pct / 100 if equity else None)} per trade).")
+        lines.append(f"Equity {_money(equity)} · free margin {_money(free_margin)} · {len(positions)} open ({_signed(open_pl)})")
+        lines.append(f"Risk {risk_pct:g}% = {_money(equity * risk_pct / 100 if equity else None)} per trade · {settings.get('min_rr', 2.0):g}:1 minimum")
     else:
-        lines.append("No MT5 account connected - entries are rated but not sized.")
+        lines.append("No MT5 account connected - setups are rated but not sized.")
     yday = (now_utc - timedelta(days=1)).date().isoformat()
-    closed = [t for t in get_trades(conn) if t["close_time"][:10] in (yday, now_utc.date().isoformat())]
+    closed = [t for t in trades if t["close_time"][:10] in (yday, now_utc.date().isoformat())]
     if closed:
-        lines.append(f"Last 24h: {len(closed)} closed, {sum(1 for t in closed if t['pnl'] > 0)} won, {_signed(sum(t['pnl'] for t in closed))}")
+        lines.append(f"Last 24h: {len(closed)} closed · {sum(1 for t in closed if t['pnl'] > 0)} won · {_signed(sum(t['pnl'] for t in closed))}")
 
+    # ---- setups
     ranked = focus_ranking(reps, wl, cat, now_utc)
-    focus = ranked[:3]
-    lines += ["", "TODAY'S FOCUS"]
-    for i, (score, r, why) in enumerate(focus, 1):
-        d = r.get("digits", 2)
-        chg = f" ({r['day_change_pct']:+.2f}%)" if r.get("day_change_pct") is not None else ""
-        lines.append(f"{i}. {r['code']} {r['price']:,.{d}f}{chg} — {r['bias']} {r['confidence']}%, {r['regime']['primary'].lower()}"
-                     + (f" · {', '.join(why)}" if why else ""))
-        st = (r.get("structure") or {}).get(r.get("exec_tf") or "H1") or {}
-        if st.get("summary"):
-            lines.append(f"  Structure ({r.get('exec_tf') or 'H1'}): {st['summary']}")
-        rated = [c for c in r.get("candidates", []) if c["confidence"] >= 45]
-        if rated:
-            for c in rated[:2]:
-                lines += _entry_lines(r, c, d)
-        else:
-            lines.append(f"  {r.get('headline') or r['verdict']}")
-        ev = (r.get("fundamentals") or {}).get("event_risk")
-        if ev:
-            lines.append(f"  ⚠ {ev['text']}")
-
-    entries = sorted([(r, r["candidates"][0]) for _, r, _ in ranked if r.get("candidates") and r["candidates"][0]["confidence"] >= 45],
+    entries = sorted([(r, c) for _, r, _ in ranked for c in (r.get("candidates") or [])[:2] if c["confidence"] >= 45],
                      key=lambda rc: -rc[1].get("rating", 0))
-    if len(entries) > 1:
-        lines += ["", "TAKING SEVERAL AT ONCE?"]
-        tot = sum((c.get("sizing") or {}).get("risk_pct") or 0 for _, c in entries if (c.get("sizing") or {}).get("tradable"))
-        for i, (r1, c1) in enumerate(entries):
-            for r2, c2 in entries[i + 1:]:
-                v = ((corr.get("matrix") or {}).get(r1["code"]) or {}).get(r2["code"])
-                same = c1["direction"] == c2["direction"]
-                if v is None:
-                    verdict = "no correlation data yet"
-                elif (v >= 0.6 and same) or (v <= -0.6 and not same):
-                    verdict = f"correlated ({v:+.2f}) - effectively one bet; take the better-rated one or halve both"
-                elif abs(v) < 0.3:
-                    verdict = f"independent ({v:+.2f}) - fine to hold together"
-                else:
-                    verdict = f"partly related ({v:+.2f}) - ok together at reduced size"
-                lines.append(f"• {r1['code']} {c1['direction']} + {r2['code']} {c2['direction']}: {verdict}")
-        if any(r["code"].startswith(("BOOM", "CRASH")) for r, _ in entries):
-            lines.append("• Boom/Crash run on separate generators, so they don't move together. Each can spike against you: "
-                         "longs on Boom and shorts on Crash ride the spike; the opposite side can gap through a stop.")
-        lines.append(f"• All tradable entries together risk {tot:.1f}% of equity (heat cap {HEAT_CAP_PCT:g}%)."
-                     + (" Over the cap - pick from the approaches below." if tot > HEAT_CAP_PCT else ""))
-        for r, c in entries[:3]:
-            sz = c.get("sizing") or {}
-            if sz.get("lots") and sz.get("tradable"):
-                by_heat = int(HEAT_CAP_PCT // max(sz["risk_pct"], 1e-9))
-                by_margin = int((free_margin or 0) * 0.5 // sz["margin"]) if sz.get("margin") else None
-                cap = min(by_heat, by_margin) if by_margin is not None else by_heat
-                lines.append(f"• {r['code']}: room for up to {max(cap, 0)} position(s) at this size"
-                             f" ({'heat' if by_margin is None or by_heat <= by_margin else 'margin'}-limited). Kora suggests one per setup.")
+    lines += ["", "🎯 SETUPS"]
+    if entries:
+        for i, (r, c) in enumerate(entries[:4]):
+            if i:
+                lines.append("")
+            lines += _setup_block(r, c, settings, prof, free_margin, i == 0)
+    else:
+        lines.append("Nothing worth trading yet. Waiting is a position; I'll alert you the moment one lines up.")
 
-    lines += ["", "APPROACHES FOR TODAY"]
-    lines += _approaches(entries, corr, equity, free_margin, specs, risk_pct, max_risk)
-
-    rest = [r for _, r, _ in ranked[3:]]
-    if rest:
-        lines += ["", "REST OF THE BOARD"]
-        for r in rest:
-            lines.append(f"• {r['code']}: {r['bias']} {r['confidence']}% — {r.get('headline') or r['verdict']}")
+    # ---- the rest of the board, one line each
+    with_setup = {r["code"] for r, _ in entries[:4]}
+    board = [(r, why) for _, r, why in ranked if r["code"] not in with_setup]
+    if board:
+        lines += ["", "👀 WATCHLIST"]
+        for r, why in board:
+            d = r.get("digits", 2)
+            chg = f" ({r['day_change_pct']:+.2f}%)" if r.get("day_change_pct") is not None else ""
+            note = (r.get("headline") or r["verdict"]).replace("No setup · ", "")
+            note = re.sub(r"\((support|resistance), ([+-][\d.]+ ATR)\)", r"\1 (\2)", note)
+            flags = [w for w in why if w not in ("trending",) and "live" not in w]
+            lines.append(f"• {r['code']} {_f(r['price'], d)}{chg} · {r['bias']} {r['confidence']}% · {note}"
+                         + (f" · {', '.join(flags)}" if flags else ""))
     missing = [c for c in wl if c not in reps]
     if missing:
         lines.append(f"• Not analysed yet: {', '.join(missing)} (is the Kora service running?)")
 
+    # ---- how to play it
+    lines += ["", "🧭 GAME PLAN"]
+    lines += _approaches(entries, corr, equity, free_margin, specs, risk_pct, max_risk)
+    if settings.get("appetite", "bold") == "bold":
+        top = next(((r, c) for r, c in entries if (c.get("sizing") or {}).get("tradable") and c.get("grade") == "A" and c["confidence"] >= 70), None)
+        if top:
+            bold_pct = min(risk_pct * 2, max_risk)
+            lines.append(f"• Bold: {top[0]['code']} {top[1]['direction']} at {bold_pct:g}% risk, A-grade only, stop never moves against you. "
+                         f"That's the one I'd press today.")
+    if len(entries) > 1:
+        tot = sum((c.get("sizing") or {}).get("risk_pct") or 0 for _, c in entries if (c.get("sizing") or {}).get("tradable"))
+        lines += _corr_lines(entries[:4], corr)
+        lines.append(f"• Everything at once = {tot:.1f}% risk (cap {HEAT_CAP_PCT:g}%)." + (" Over the cap, so choose." if tot > HEAT_CAP_PCT else ""))
+
+    # ---- news
     ccys = {x for c in wl for x in (cat.get(c) or {}).get("currencies", [])}
     upcoming = []
     for e in kv_get(conn, "calendar", []) or []:
@@ -230,45 +272,45 @@ def build(conn, now: datetime | None = None) -> str:
             continue
         if e.get("impact") == "High" and e.get("currency") in ccys and timedelta(0) <= t - now_utc <= timedelta(hours=18):
             upcoming.append(f"• {t.astimezone().strftime('%H:%M')} {e['currency']} {e['title']} (fcst {e.get('forecast') or '—'}, prev {e.get('previous') or '—'})")
-    watch = [f"• {r['code']} [{ {'mine': 'your strategy only', 'both': 'yours + Kora'}.get(r.get('mode'), r.get('mode'))}] "
-             f"{r['strategy']['name']} ({r['strategy']['tf']}): {r['strategy'].get('text', '')}"
+    lines += ["", "📰 NEWS · next 18h"] + (upcoming or ["• Nothing high-impact for your instruments"])
+
+    # ---- strategies & edges (only when there's something to say)
+    watch = [f"• {r['code']} · {r['strategy']['name']} ({r['strategy']['tf']}): {r['strategy'].get('text', '')}"
              for code, r in reps.items() if r.get("strategy") and code in wl]
-    if watch:
-        lines += ["", "YOUR STRATEGY WATCH"] + watch
     research = kv_get(conn, "research") or {}
     proven = []
     for code in wl:
-        rows = [r for r in ((research.get("instruments") or {}).get(code) or {}).get("rows", []) if r.get("promoted")]
+        rows = [x for x in ((research.get("instruments") or {}).get(code) or {}).get("rows", []) if x.get("promoted")]
         if rows:
-            fams = sorted({r["family"] for r in rows})
-            proven.append(f"• {code}: {', '.join(fams).lower()} passed out-of-sample testing "
-                          f"({max(r['confidence'] for r in rows):.0f}% confidence) - Kora includes those signals")
-    if research.get("ran_at"):
-        lines += ["", "PROVEN EDGES (Kora's research)"] + (proven or ["• Nothing on your instruments has passed yet - trade small and stick to your plan"])
-    lines += ["", "HIGH-IMPACT NEWS (next 18h)"] + (upcoming or ["• None for your instruments"])
+            proven.append(f"• {code}: {', '.join(sorted({x['family'] for x in rows})).lower()} proven out-of-sample "
+                          f"({max(x['confidence'] for x in rows):.0f}%)")
+    if watch or proven:
+        lines += ["", "🧪 YOUR STRATEGY & PROVEN EDGES"] + watch + proven
 
-    plans = list_plans(conn, limit=10000)
-    done = [p for p in plans if p["status"] in ("won", "lost", "expired")]
-    lab = kv_get(conn, "paper_account") or {}
-    if done or lab:
-        lines.append("")
-        if done:
-            rs = [p["result_r"] for p in done if p["result_r"] is not None]
-            lines.append(f"Kora's record: {len(done)} plans resolved, {sum(1 for p in done if p['status'] == 'won') / len(done):.0%} hit TP1, "
-                         f"{(sum(rs) / len(rs) if rs else 0):+.2f}R avg")
-        if lab.get("balance") is not None:
-            lines.append(f"Kora's paper account: {_money(lab['balance'])} (started {_money(lab.get('start'))})")
-        best = kv_get(conn, "best_policy")
-        if best:
-            lines.append(f"Best management in paper tests: {best['name']} ({best['expectancy']:+.2f}R over {best['n']} trades)")
-
+    # ---- Kaizen: you
+    adv = growth.advice_lines(conn, trades)
+    lines += ["", "📈 1% BETTER TODAY"]
+    if adv["focus"]:
+        lines.append(f"Focus: {adv['focus']}")
+    if adv["yesterday"]:
+        lines.append(adv["yesterday"])
+    lines += adv["learned"][:3]
     from src.analyst import memory as KM
     tl = KM.top(conn)
     if tl:
-        lines += ["", f"LESSON TO REMEMBER (from your journal, seen {tl.get('count', 1)}×): {tl['text']}"]
+        lines.append(f"Lesson from your journal (seen {tl.get('count', 1)}×): {tl['text']}")
+
+    # ---- Kaizen: Kora
+    best = kv_get(conn, "best_policy")
+    kora = list(adv["kora"])
+    if best and not any("trade management" in x for x in kora):
+        kora.append(f"Best management in paper tests: {best['name']} ({best['expectancy']:+.2f}R over {best['n']} trades).")
+    if kora:
+        lines += ["", "🤖 KORA'S PROGRESS"] + kora
+
     if os.environ.get("DASHBOARD_PUBLIC_URL"):
         lines += ["", os.environ["DASHBOARD_PUBLIC_URL"]]
-    lines.append("Analysis only — your decision, your execution.")
+    lines += ["", "Analysis only — your decision, your execution."]
     return "\n".join(lines)
 
 

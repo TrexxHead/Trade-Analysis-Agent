@@ -31,6 +31,56 @@ its headers, instruments and levels, and includes a chart of the day's top
 setup. Turn the pictures off in **Settings → Notifications → Chart snapshots**.
 Email gets the same chart as an attachment.
 
+### Add your real MT5 chart to alerts (KoraSnap EA, 2 minutes)
+
+With this, each alert is an album of **two pictures**: your own MT5 chart
+(your template and indicators) with Kora's entry, stop and targets drawn on
+it, and Kora's chart of the same setup, so you can compare them side by side.
+The EA only takes screenshots. It has no trading code, so **Algo Trading can
+stay off**.
+
+1. In MT5: **File → Open Data Folder**. Go into `MQL5\Experts`.
+2. Copy `mql5\KoraSnap.mq5` from your Kora folder into that `Experts` folder.
+3. Back in MT5, press **F4** (MetaEditor), find **KoraSnap** under *Experts*,
+   open it and press **F7** (Compile). It should say *0 errors*. Close MetaEditor.
+4. In MT5's **Navigator** (Ctrl+N) → *Expert Advisors* → right-click →
+   **Refresh**, then drag **KoraSnap** onto **any** chart and click **OK**. Leave
+   that chart open; minimised is fine.
+   - Optional: to make the screenshots use your own look (e.g. your EMA/Stoch
+     setup), save it as a template (*right-click chart → Templates → Save
+     Template*, e.g. `Kora`) and type `Kora.tpl` in the EA's **Template** input.
+5. Test: **Settings → Notifications → Send test alert** in the hub. You should
+   get both pictures.
+
+If the EA isn't running, alerts still arrive with Kora's chart only. Kora
+waits up to 9 seconds for the EA, then stops asking for 10 minutes. Turn the
+MT5 picture off with **Settings → Notifications → MT5 chart snapshots**.
+
+## Keeping Kora working while you're away
+
+**Kora can't run while the laptop is asleep.** Sleep pauses every program: MT5
+disconnects and no analysis or alerts happen until it wakes. A **screen that's
+off is fine**, though. Kora keeps working with the display dark.
+
+Kora now stops Windows going to sleep **by itself** while `run_kora` is
+running, the same way a video player does. The screen still switches off.
+Set `KORA_KEEP_AWAKE=0` in `.env` if you don't want that. It can't override
+closing the lid or a dead battery, so set these (Windows 11):
+
+1. **Settings → System → Power & battery → Screen, sleep & hibernate timeouts**:
+   - *Plugged in, turn off my screen after:* whatever you like (e.g. 10 minutes)
+   - *Plugged in, put my device to sleep after:* **Never**
+2. **Lid:** Start → type **"Change what closing the lid does"** → *When I close
+   the lid*, **Plugged in: Do nothing** → Save changes.
+3. **Keep it plugged in.** On battery, Windows may sleep anyway when low.
+4. **Windows Update restarts:** Settings → Windows Update → Advanced options →
+   **Active hours**, so it doesn't restart mid-session. Kora and MT5 should
+   start at logon so they come back after any restart (see
+   `docs/remote_access.md`, "Keep it running").
+
+For alerts when the laptop is off or travelling with you, use the cloud server
+(`docs/cloud_setup.md`).
+
 ## ntfy (free push-notification app, no account)
 1. Install **ntfy** from the App Store or Google Play.
 2. Make up a long, hard-to-guess topic name, e.g. `kora-joseph-7f3k9q2x`.

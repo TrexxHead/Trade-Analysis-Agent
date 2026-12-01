@@ -302,7 +302,7 @@ def mark_sent(conn, slot: str, now: datetime | None = None) -> None:
     kv_set(conn, "brief_sent", {today: sorted(set(sent.get(today, [])) | {slot})})
 
 
-def focus_snapshot(conn, candles_by_code: dict | None = None) -> bytes | None:
+def focus_snapshot(conn, candles_by_code: dict | None = None) -> list[bytes] | None:
     """Chart of today's strongest setup (the brief's #1 focus), or None if there isn't one."""
     from src.analyst import snapshot
     from src.store.db import latest_analyses
@@ -314,4 +314,6 @@ def focus_snapshot(conn, candles_by_code: dict | None = None) -> bytes | None:
     if not best:
         return None
     rep, cand = best
-    return snapshot.for_candidate(rep, cand, (candles_by_code or {}).get(rep["code"]))
+    if not (get_settings(conn).get("notify") or {}).get("snapshots", True):
+        return None
+    return snapshot.photos_for(rep, cand, (candles_by_code or {}).get(rep["code"]), get_settings(conn))

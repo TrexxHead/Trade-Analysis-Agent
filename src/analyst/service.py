@@ -400,7 +400,7 @@ class KoraService:
             photo = None
             if n.get("snapshots", True):
                 from src.analyst import snapshot
-                photo = lambda: snapshot.for_candidate(rep, best, candles)   # noqa: E731 - rendered only if it'll be sent
+                photo = lambda: snapshot.photos_for(rep, best, candles, settings)   # noqa: E731 - only rendered if it'll be sent
             notify.notify_once(self.conn, key, notify.setup_message(rep, best),
                                html=notify.setup_message_html(rep, best), photo=photo)
         elif 55 <= best["confidence"] < thr and n.get("watch"):
@@ -562,6 +562,8 @@ class KoraService:
         if self.source.name == "deriv":
             print("  Using Deriv's free public feed: prices and candles only, no account data. Open your MT5 "
                   "terminal and restart Kora to mirror your account (run scripts/doctor.py if MT5 is open).")
+        from src.analyst import keepawake
+        keepawake.enable()
         await self.source.start()
         self.purge_simulation()
         self.sync_history(days=365)

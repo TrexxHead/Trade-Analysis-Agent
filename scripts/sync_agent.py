@@ -58,6 +58,8 @@ def main():
     from src.live.sources import MT5Source
     import asyncio
 
+    from src.analyst import keepawake
+    keepawake.enable()
     src = MT5Source(instruments())
     host = socket.gethostname()
     last_trades, days, started = 0.0, args.days, False

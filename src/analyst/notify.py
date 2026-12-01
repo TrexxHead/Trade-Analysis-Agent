@@ -67,10 +67,40 @@ def _tg(method: str, fields: dict, photo: bytes | None = None) -> None:
     urllib.request.urlopen(req, timeout=30).read()
 
 
-def _telegram(text: str, html: str | None, photo: bytes | None) -> None:
+def _tg_album(chat: str, photos: list[bytes], caption: str, mode: str | None) -> None:
+    """Several pictures as one Telegram album (caption under the first)."""
+    b = uuid.uuid4().hex
+    media = [{"type": "photo", "media": f"attach://p{i}"} for i in range(len(photos))]
+    media[0]["caption"] = caption
+    if mode:
+        media[0]["parse_mode"] = mode
+    parts = [f'--{b}\r\nContent-Disposition: form-data; name="chat_id"\r\n\r\n{chat}\r\n'.encode(),
+             f'--{b}\r\nContent-Disposition: form-data; name="media"\r\n\r\n'.encode() + json.dumps(media).encode() + b"\r\n"]
+    for i, p in enumerate(photos):
+        parts.append(f'--{b}\r\nContent-Disposition: form-data; name="p{i}"; filename="p{i}.png"\r\n'
+                     f'Content-Type: image/png\r\n\r\n'.encode() + p + b"\r\n")
+    parts.append(f"--{b}--\r\n".encode())
+    req = urllib.request.Request(f"https://api.telegram.org/bot{os.environ['TELEGRAM_BOT_TOKEN']}/sendMediaGroup",
+                                 data=b"".join(parts), headers={"Content-Type": f"multipart/form-data; boundary={b}",
+                                                                "User-Agent": "kora-terminal/1.0"})
+    urllib.request.urlopen(req, timeout=40).read()
+
+
+def _telegram(text: str, html: str | None, photo) -> None:
     chat = os.environ["TELEGRAM_CHAT_ID"]
     body, mode = (html, "HTML") if html else (text, None)
     extra = {"parse_mode": mode} if mode else {}
+    photos = [p for p in (photo if isinstance(photo, (list, tuple)) else [photo]) if p]
+    if len(photos) > 1:
+        if mode == "HTML":
+            body = body + "\n<i>📷 1: your MT5 chart · 2: Kora's chart</i>"
+        cap = body if len(body) <= 1000 else body.split("\n", 1)[0]
+        _tg_album(chat, photos[:10], cap, mode)
+        if len(body) <= 1000:
+            return
+        photo = None
+    else:
+        photo = photos[0] if photos else None
     if photo:
         if len(body) <= 1000:   # Telegram captions max out at 1024 characters
             _tg("sendPhoto", {"chat_id": chat, "caption": body, **extra}, photo)
@@ -95,8 +125,8 @@ def _email(text: str, title: str, photo: bytes | None = None) -> None:
     msg = EmailMessage()
     msg["Subject"], msg["From"], msg["To"] = title, os.environ["SMTP_USER"], os.environ["BRIEF_EMAIL_TO"]
     msg.set_content(text)
-    if photo:
-        msg.add_attachment(photo, maintype="image", subtype="png", filename="kora-setup.png")
+    for i, p in enumerate([x for x in (photo if isinstance(photo, (list, tuple)) else [photo]) if x]):
+        msg.add_attachment(p, maintype="image", subtype="png", filename=f"kora-chart-{i + 1}.png")
     port = int(os.environ.get("SMTP_PORT") or 587)
     with smtplib.SMTP(os.environ["SMTP_HOST"], port, timeout=20) as s:
         s.starttls()

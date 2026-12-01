@@ -1511,7 +1511,7 @@ def api_notify_test():
         cand = rep["candidates"][0]
         ok = notify.send("KORA · test alert\n" + notify.setup_message(rep, cand), "KORA · test alert",
                          html="🧪 <b>Test alert</b> - this is how setups will arrive:\n\n" + notify.setup_message_html(rep, cand),
-                         photo=lambda: snapshot.for_candidate(rep, cand))
+                         photo=lambda: snapshot.photos_for(rep, cand, None, get_settings(_conn())))
     else:
         ok = notify.send("KORA · test alert — notifications are wired up. (Analysis only; Kora never trades.)",
                          html="🧪 <b>KORA · test alert</b> — notifications are wired up.\n<i>Analysis only; Kora never trades.</i>")

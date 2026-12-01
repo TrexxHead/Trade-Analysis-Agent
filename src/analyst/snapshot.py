@@ -210,3 +210,38 @@ def for_candidate(rep: dict, cand: dict | None, candles_by_tf: dict | None = Non
         import sys
         print(f"snapshot failed for {rep.get('code')}: {e}", file=sys.stderr)
         return None
+
+
+def mt5_chart(rep: dict, cand: dict | None) -> bytes | None:
+    """Your real MT5 chart with Kora's plan drawn on it (needs MT5 + the KoraSnap EA), else None."""
+    try:
+        from src.ingest import mt5_local
+        if not mt5_local.available():
+            return None
+        from src.analyst.config import by_code
+        from src.ingest import mt5_snap
+        meta = by_code().get(rep["code"]) or {}
+        tf = (cand or {}).get("timeframe") or rep.get("exec_tf") or "H1"
+        title = ""
+        if cand:
+            side = "BUY" if cand["direction"] in ("long", "buy") else "SELL"
+            title = f"Kora: {side} {cand['setup_name']} - {cand['grade']}-grade {cand['confidence']}%"
+        return mt5_snap.capture(meta.get("symbol") or rep["code"], tf, cand, rep.get("digits", 2), title)
+    except Exception as e:
+        import sys
+        print(f"MT5 snapshot failed for {rep.get('code')}: {e}", file=sys.stderr)
+        return None
+
+
+def photos_for(rep: dict, cand: dict | None, candles_by_tf: dict | None = None, settings: dict | None = None) -> list[bytes]:
+    """The pictures for an alert: [your MT5 chart (if available), Kora's chart]."""
+    n = (settings or {}).get("notify") or {}
+    out = []
+    if n.get("mt5_snapshots", True):
+        m = mt5_chart(rep, cand)
+        if m:
+            out.append(m)
+    k = for_candidate(rep, cand, candles_by_tf)
+    if k:
+        out.append(k)
+    return out

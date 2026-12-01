@@ -38,6 +38,7 @@ from src.store.db import (
 ROOT = Path(__file__).resolve().parents[2]
 BACKTESTS_DIR = ROOT / "backtests_out"
 DASHBOARD_PASSWORD = os.environ.get("DASHBOARD_PASSWORD")
+SYNC_TOKEN = os.environ.get("KORA_SYNC_TOKEN")   # shared secret the PC sync agent sends (cloud mode)
 
 app = Flask(__name__)
 
@@ -56,6 +57,8 @@ def _secret_key() -> str:
 
 app.secret_key = _secret_key()
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
+                  SESSION_COOKIE_SECURE=os.environ.get("KORA_PUBLIC") == "1",   # HTTPS-only cookie on the cloud server
+                  MAX_CONTENT_LENGTH=8 * 1024 * 1024,
                   PERMANENT_SESSION_LIFETIME=timedelta(days=30))
 _FAILED: dict[str, list[float]] = {}
 
@@ -96,7 +99,7 @@ SUBPAGES = {
 @app.before_request
 def _require_login():
     """With DASHBOARD_PASSWORD set, every page needs a signed-in session."""
-    if not DASHBOARD_PASSWORD or request.endpoint in ("login", "static") or session.get("auth"):
+    if not DASHBOARD_PASSWORD or request.endpoint in ("login", "static", "api_sync", "service_worker") or session.get("auth"):
         return None
     if request.path.startswith("/api/"):
         return jsonify({"error": "Signed out - reload the page and sign in."}), 401
@@ -206,6 +209,48 @@ def _shell():
         "last_decision_id": last_dec[0]["id"] if last_dec else 0,
         "signed_in": bool(DASHBOARD_PASSWORD and session.get("auth")),
     }
+
+
+# =================================================================== cloud sync
+SYNC_KEYS = ("account", "positions", "orders", "symbol_specs")
+
+
+@app.route("/api/sync", methods=["POST"])
+def api_sync():
+    """The PC sync agent pushes the live MT5 account here (cloud mode).
+    Auth: X-Kora-Sync-Token must equal KORA_SYNC_TOKEN. Not reachable with no token configured."""
+    tok = request.headers.get("X-Kora-Sync-Token") or ""
+    if not SYNC_TOKEN or not hmac.compare_digest(tok.encode(), SYNC_TOKEN.encode()):
+        time.sleep(0.5)
+        return jsonify({"error": "bad sync token"}), 403
+    d = request.get_json(silent=True)
+    if not isinstance(d, dict):
+        return jsonify({"error": "expected JSON"}), 400
+    conn = _conn()
+    for k in SYNC_KEYS:
+        if k in d and isinstance(d[k], (dict, list)):
+            kv_set(conn, k, d[k])
+    n = 0
+    trades = [t for t in (d.get("trades") or []) if isinstance(t, dict)
+              and all(t.get(f) is not None for f in ("id", "source", "account_id", "symbol", "direction", "open_time", "close_time", "pnl"))]
+    if trades:
+        from src.store.db import upsert_trades
+        n = upsert_trades(conn, trades)
+        kv_set(conn, "history_sync", {"at": D.utcnow().isoformat(), "trades": len(trades), "days": d.get("days"), "via": "pc-sync"})
+    if d.get("quotes") and isinstance(d["quotes"], dict):
+        kv_set(conn, "broker_quotes", d["quotes"])   # broker-side prices, for comparing with the feed
+    kv_set(conn, "account_sync", {"at": D.utcnow().isoformat(), "host": str(d.get("host") or "")[:60],
+                                  "terminal": bool(d.get("terminal", True)), "trades": n})
+    return jsonify({"ok": True, "trades": n})
+
+
+@app.route("/sw.js")
+def service_worker():
+    """Root-scoped service worker so the hub installs as an app on phones."""
+    r = app.send_static_file("sw.js")
+    r.headers["Cache-Control"] = "no-cache"
+    r.headers["Service-Worker-Allowed"] = "/"
+    return r
 
 
 # =================================================================== screens

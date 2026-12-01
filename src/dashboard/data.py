@@ -101,7 +101,16 @@ def account_state(conn, trades: list[dict] | None = None) -> dict:
         bal = next((t["balance_after"] for t in reversed(trades) if t.get("balance_after") is not None), None)
     return {"account": acc, "positions": positions, "equity": eq, "balance": bal, "open_pl": open_pl,
             "day_pl": day_pl, "drawdown_pct": dd, "peak": peak, "sod": sod.get("equity"),
-            "margin": acc.get("margin"), "free_margin": acc.get("free_margin")}
+            "margin": acc.get("margin"), "free_margin": acc.get("free_margin"), "sync": sync_state(conn)}
+
+
+def sync_state(conn) -> dict | None:
+    """When the account arrives from the PC sync agent (cloud mode): how fresh it is."""
+    s = kv_get(conn, "account_sync")
+    if not s or not s.get("at"):
+        return None
+    age = (utcnow() - parse_dt(s["at"])).total_seconds()
+    return {**s, "age_s": age, "stale": age > 120, "ago": duration(s["at"]) if age >= 60 else "just now"}
 
 
 def enrich_positions(conn, positions: list[dict], equity: float | None) -> list[dict]:

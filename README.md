@@ -507,3 +507,8 @@ cadence can run as a recurring Routine in Claude Code that: runs
 `run_ingest.py` + `run_report.py`, then generates and delivers the report
 (chat dashboard + docx + email, per your preference). That step comes after
 credentials are wired up and a first manual run looks correct.
+
+
+## Always on, any device
+
+Run Kora on a free cloud server and mirror your MT5 account from the PC: see [docs/cloud_setup.md](docs/cloud_setup.md).

@@ -1,1 +1,65 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9bd35a"/><stop offset="1" stop-color="#5ac8fa"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="#0b0d0c"/><circle cx="256" cy="256" r="168" fill="url(#g)"/><text x="256" y="318" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="190" font-weight="700" text-anchor="middle" fill="#0b0d0c">K</text></svg>
+<svg viewBox="0 0 200 200" aria-label="Kora" role="img" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <radialGradient id="fbg" cx="50%" cy="34%" r="72%"><stop offset="0" stop-color="#2f7a70"/><stop offset=".55" stop-color="#174b45"/><stop offset="1" stop-color="#0a2422"/></radialGradient>
+    <radialGradient id="fskin" cx="42%" cy="36%" r="72%"><stop offset="0" stop-color="#93583a"/><stop offset=".55" stop-color="#734227"/><stop offset="1" stop-color="#55301b"/></radialGradient>
+    <linearGradient id="fneck" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#43251a"/><stop offset=".5" stop-color="#5d341f"/><stop offset="1" stop-color="#6c3d24"/></linearGradient>
+    <radialGradient id="fhair" cx="42%" cy="28%" r="78%"><stop offset="0" stop-color="#3b2a21"/><stop offset=".45" stop-color="#22170f"/><stop offset="1" stop-color="#110a06"/></radialGradient>
+    <linearGradient id="fjacket" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#21645b"/><stop offset="1" stop-color="#0e3430"/></linearGradient>
+    <radialGradient id="firis" cx="42%" cy="38%" r="62%"><stop offset="0" stop-color="#c88a4a"/><stop offset=".5" stop-color="#7a4520"/><stop offset="1" stop-color="#2a160a"/></radialGradient>
+    <linearGradient id="flip" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b9566a"/><stop offset="1" stop-color="#7c2b3d"/></linearGradient>
+    <linearGradient id="fgold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0a8"/><stop offset=".45" stop-color="#e9b347"/><stop offset="1" stop-color="#a16a18"/></linearGradient>
+    <linearGradient id="fband" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7fbd3e"/><stop offset=".5" stop-color="#b4e870"/><stop offset="1" stop-color="#7fbd3e"/></linearGradient>
+    <clipPath id="fclip"><circle cx="100" cy="100" r="98"/></clipPath>
+  </defs>
+  <circle cx="100" cy="100" r="98" fill="url(#fbg)"/>
+  <g clip-path="url(#fclip)">
+    <g fill="url(#fhair)"><ellipse cx="100" cy="88" rx="60" ry="62"/><circle cx="99.1" cy="24.3" r="17.3"/><circle cx="100.9" cy="24.3" r="17.3"/><circle cx="87.7" cy="25.0" r="16.5"/><circle cx="112.3" cy="25.0" r="16.5"/><circle cx="75.5" cy="28.6" r="16.1"/><circle cx="124.5" cy="28.6" r="16.1"/><circle cx="67.4" cy="36.0" r="18.7"/><circle cx="132.6" cy="36.0" r="18.7"/><circle cx="62.3" cy="40.1" r="18.3"/><circle cx="137.7" cy="40.1" r="18.3"/><circle cx="51.1" cy="49.2" r="18.1"/><circle cx="148.9" cy="49.2" r="18.1"/><circle cx="47.3" cy="60.2" r="16.7"/><circle cx="152.7" cy="60.2" r="16.7"/><circle cx="41.4" cy="71.2" r="16.1"/><circle cx="158.6" cy="71.2" r="16.1"/><circle cx="40.2" cy="81.7" r="18.0"/><circle cx="159.8" cy="81.7" r="18.0"/><circle cx="40.5" cy="93.9" r="18.4"/><circle cx="159.5" cy="93.9" r="18.4"/><circle cx="44.1" cy="103.1" r="16.1"/><circle cx="155.9" cy="103.1" r="16.1"/><circle cx="44.8" cy="112.9" r="17.3"/><circle cx="155.2" cy="112.9" r="17.3"/><circle cx="101.9" cy="15.1" r="12.8"/><circle cx="98.1" cy="15.1" r="12.8"/><circle cx="88.4" cy="18.7" r="13.8"/><circle cx="111.6" cy="18.7" r="13.8"/><circle cx="75.0" cy="21.0" r="12.6"/><circle cx="125.0" cy="21.0" r="12.6"/><circle cx="64.7" cy="24.9" r="12.7"/><circle cx="135.3" cy="24.9" r="12.7"/><circle cx="55.1" cy="29.9" r="10.2"/><circle cx="144.9" cy="29.9" r="10.2"/><circle cx="48.7" cy="37.7" r="13.5"/><circle cx="151.3" cy="37.7" r="13.5"/><circle cx="43.3" cy="48.9" r="13.3"/><circle cx="156.7" cy="48.9" r="13.3"/><circle cx="37.5" cy="55.2" r="13.5"/><circle cx="162.5" cy="55.2" r="13.5"/><circle cx="32.5" cy="63.5" r="10.9"/><circle cx="167.5" cy="63.5" r="10.9"/><circle cx="30.0" cy="74.0" r="11.7"/><circle cx="170.0" cy="74.0" r="11.7"/><circle cx="32.3" cy="89.4" r="12.1"/><circle cx="167.7" cy="89.4" r="12.1"/><circle cx="28.5" cy="102.9" r="13.1"/><circle cx="171.5" cy="102.9" r="13.1"/><circle cx="33.1" cy="113.2" r="10.4"/><circle cx="166.9" cy="113.2" r="10.4"/><circle cx="34.9" cy="120.9" r="10.6"/><circle cx="165.1" cy="120.9" r="10.6"/><circle cx="100.0" cy="30.0" r="18.0"/><circle cx="82.0" cy="34.0" r="15.0"/><circle cx="118.0" cy="34.0" r="15.0"/><circle cx="66.0" cy="46.0" r="14.0"/><circle cx="134.0" cy="46.0" r="14.0"/></g>
+    <g fill="none" stroke="#6d5240" stroke-width="1.6" stroke-linecap="round" opacity=".45"><path d="M87.4 20.0 A12.4 12.4 0 0 1 100.2 11.9"/><path d="M89.2 20.0 A12.4 12.4 0 0 1 102.0 11.9"/><path d="M76.5 20.9 A11.9 11.9 0 0 1 88.8 13.1"/><path d="M101.1 20.9 A11.9 11.9 0 0 1 113.3 13.1"/><path d="M54.7 31.4 A13.5 13.5 0 0 1 68.6 22.6"/><path d="M119.9 31.4 A13.5 13.5 0 0 1 133.8 22.6"/><path d="M49.9 35.6 A13.2 13.2 0 0 1 63.4 27.0"/><path d="M125.4 35.6 A13.2 13.2 0 0 1 138.9 27.0"/><path d="M38.9 44.8 A13.0 13.0 0 0 1 52.2 36.3"/><path d="M136.7 44.8 A13.0 13.0 0 0 1 150.0 36.3"/><path d="M36.0 56.0 A12.1 12.1 0 0 1 48.3 48.2"/><path d="M141.4 56.0 A12.1 12.1 0 0 1 153.8 48.2"/><path d="M30.5 67.3 A11.6 11.6 0 0 1 42.4 59.7"/><path d="M147.6 67.3 A11.6 11.6 0 0 1 159.6 59.7"/><path d="M93.2 11.9 A9.2 9.2 0 0 1 102.7 5.9"/><path d="M89.5 11.9 A9.2 9.2 0 0 1 98.9 5.9"/><path d="M79.1 15.3 A9.9 9.9 0 0 1 89.3 8.8"/><path d="M102.2 15.3 A9.9 9.9 0 0 1 112.4 8.8"/><path d="M56.1 21.8 A9.1 9.1 0 0 1 65.5 15.8"/><path d="M126.7 21.8 A9.1 9.1 0 0 1 136.1 15.8"/><path d="M39.6 34.4 A9.7 9.7 0 0 1 49.5 28.0"/><path d="M142.2 34.4 A9.7 9.7 0 0 1 152.1 28.0"/><path d="M25.1 60.8 A7.9 7.9 0 0 1 33.2 55.7"/><path d="M160.1 60.8 A7.9 7.9 0 0 1 168.1 55.7"/><path d="M22.1 71.2 A8.4 8.4 0 0 1 30.7 65.7"/><path d="M162.1 71.2 A8.4 8.4 0 0 1 170.7 65.7"/><path d="M27.7 118.3 A7.7 7.7 0 0 1 35.5 113.2"/><path d="M157.9 118.3 A7.7 7.7 0 0 1 165.8 113.2"/><path d="M87.8 25.6 A13.0 13.0 0 0 1 101.1 17.1"/><path d="M71.9 30.3 A10.8 10.8 0 0 1 82.9 23.2"/><path d="M107.9 30.3 A10.8 10.8 0 0 1 118.9 23.2"/><path d="M56.5 42.6 A10.1 10.1 0 0 1 66.9 36.0"/><path d="M124.5 42.6 A10.1 10.1 0 0 1 134.9 36.0"/></g>
+    <!-- neck + shoulders -->
+    <path d="M89 148 L88 177 Q100 184 112 177 L111 148 Z" fill="url(#fneck)"/>
+    <path d="M89 160 Q100 167 111 160 L111 152 Q100 158 89 152 Z" fill="#3a1f13" opacity=".45"/>
+    <path d="M16 212 Q22 176 66 166 Q84 178 100 179 Q116 178 134 166 Q178 176 184 212 Z" fill="url(#fjacket)"/>
+    <path d="M66 166 Q82 180 100 179 L92 202 Q76 188 66 166 Z" fill="#0a2522"/><path d="M134 166 Q118 180 100 179 L108 202 Q124 188 134 166 Z" fill="#0a2522"/>
+    <path d="M66 166 Q79 184 94 198" fill="none" stroke="#9bd35a" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M134 166 Q121 184 106 198" fill="none" stroke="#9bd35a" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M93 180 Q100 186 107 180" fill="none" stroke="url(#fgold)" stroke-width="1.4"/><circle cx="100" cy="186.5" r="2.2" fill="url(#fgold)"/>
+    <!-- ears + gold hoops -->
+    <ellipse cx="63" cy="112" rx="6" ry="9" fill="#5b321e"/><ellipse cx="137" cy="112" rx="6" ry="9" fill="#5b321e"/>
+    <circle cx="62" cy="129" r="7" fill="none" stroke="url(#fgold)" stroke-width="2.4"/>
+    <circle cx="138" cy="129" r="7" fill="none" stroke="url(#fgold)" stroke-width="2.4"/>
+    <!-- face -->
+    <path d="M100 60 C124 60 138 78 138 102 C138 124 128 142 114 153 C108 158 104 160 100 160 C96 160 92 158 86 153 C72 142 62 124 62 102 C62 78 76 60 100 60 Z" fill="url(#fskin)"/>
+    <path d="M65 118 C70 138 84 154 100 160 C88 152 77 138 72 118 Z" fill="#43230f" opacity=".3"/>
+    <path d="M135 118 C130 138 116 154 100 160 C112 152 123 138 128 118 Z" fill="#43230f" opacity=".22"/>
+    <ellipse cx="80" cy="119" rx="8" ry="4" fill="#b06c43" opacity=".18"/><ellipse cx="120" cy="119" rx="8" ry="4" fill="#b06c43" opacity=".18"/>
+    <ellipse cx="78" cy="125" rx="6" ry="3" fill="#c45d5f" opacity=".12"/><ellipse cx="122" cy="125" rx="6" ry="3" fill="#c45d5f" opacity=".12"/>
+    <!-- hairline, baby hairs, headband -->
+    <path d="M61 100 C57 70 78 52 100 52 C123 52 143 68 139 100 C135 86 127 77 115 73 C105 70 93 70 83 75 C73 80 66 89 61 100 Z" fill="url(#fhair)"/>
+    <path d="M64 96 q2 -5 7 -5 q-4 2 -3 5 M136 96 q-2 -5 -7 -5 q4 2 3 5" fill="none" stroke="#1d130d" stroke-width="1.3" stroke-linecap="round"/>
+    <path d="M60 81 C72 58 128 58 140 81" fill="none" stroke="url(#fband)" stroke-width="7.5" stroke-linecap="round"/>
+    <path d="M64 77 C76 61 124 61 136 77" fill="none" stroke="#e2ffbd" stroke-width="1.3" stroke-linecap="round" opacity=".7"/>
+    <!-- brows -->
+    <g class="av-brows" fill="#1b110b">
+      <path d="M71 93 Q82 85.5 94 90.5 Q83 88.8 72 95.2 Z"/><path d="M129 93 Q118 85.5 106 90.5 Q117 88.8 128 95.2 Z"/>
+    </g>
+    <!-- eyes -->
+    <g class="av-eyes">
+      <path d="M70 107 Q81 94 95 105 Q83 114 70 107 Z" fill="#fdf8f2"/><path d="M130 107 Q119 94 105 105 Q117 114 130 107 Z" fill="#fdf8f2"/>
+      <circle cx="83" cy="104.8" r="6.4" fill="url(#firis)"/><circle cx="117" cy="104.8" r="6.4" fill="url(#firis)"/>
+      <circle cx="83" cy="104.8" r="3" fill="#0e0703"/><circle cx="117" cy="104.8" r="3" fill="#0e0703"/>
+      <circle cx="85.4" cy="102.4" r="1.8" fill="#fff"/><circle cx="119.4" cy="102.4" r="1.8" fill="#fff"/>
+      <circle cx="81.2" cy="107" r=".9" fill="#fff" opacity=".85"/><circle cx="115.2" cy="107" r=".9" fill="#fff" opacity=".85"/>
+      <path d="M68.6 106.6 Q81 93 96 104.6" fill="none" stroke="#0f0805" stroke-width="3" stroke-linecap="round"/>
+      <path d="M131.4 106.6 Q119 93 104 104.6" fill="none" stroke="#0f0805" stroke-width="3" stroke-linecap="round"/>
+      <path d="M69 106.4 L63.6 102.4 M70.6 103 L66.6 98.8 M131 106.4 L136.4 102.4 M129.4 103 L133.4 98.8" stroke="#0f0805" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M72.5 109.4 Q82 114 93 107.8 M127.5 109.4 Q118 114 107 107.8" fill="none" stroke="#3b1f12" stroke-width="1" opacity=".55"/>
+    </g>
+    <!-- nose -->
+    <path d="M100.5 112 Q99 117 99.6 120.6" fill="none" stroke="#b0703f" stroke-width="1.5" stroke-linecap="round" opacity=".55"/>
+    <path d="M95.6 123.6 Q100 126.8 104.4 123.6" fill="none" stroke="#381d10" stroke-width="1.7" stroke-linecap="round"/>
+    <!-- mouth (shape set by mood) -->
+    <path class="av-mouth" d="M88 137 Q100 149 112 137 Q100 142 88 137 Z" fill="url(#flip)" stroke="#6a2131" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M95 143.4 Q100 145 105 143.4" fill="none" stroke="#f0a0aa" stroke-width="1" stroke-linecap="round" opacity=".55"/>
+  </g>
+  <circle cx="100" cy="100" r="97" fill="none" stroke="#9bd35a" stroke-opacity=".35" stroke-width="2"/>
+</svg>

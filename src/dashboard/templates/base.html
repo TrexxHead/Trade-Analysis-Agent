@@ -8,6 +8,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kora">
+<link rel="apple-touch-icon" href="{{ url_for('static', filename='icon-180.png') }}">
 <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
 {% set page = PAGES.get(active) %}
 {% set subp = SUBPAGES.get(sub) if sub else None %}
@@ -47,7 +48,7 @@
         <div class="row">
           <span class="dot {{ 'bg-g pulse' if feed.online else 'bg-m' }}"></span>
           <span class="lbl">
-            {% if acct.account.login %}{{ acct.account.broker or 'MT5' }} · {{ acct.account.login }}{% elif feed.online %}Feed online{% else %}Kora service offline{% endif %}
+            {% if acct.account.login %}{{ acct.account.broker or 'MT5' }} · {{ acct.account.login }}{% if acct.sync %}<span class="sync-age{{ ' stale' if acct.sync.stale }}" title="Account mirrored from your PC{{ ' - PC offline, figures may be out of date' if acct.sync.stale }}"> · synced {{ acct.sync.ago }}</span>{% endif %}{% elif feed.online %}Feed online{% else %}Kora service offline{% endif %}
           </span>
         </div>
         <div class="eq" data-live="equity">{{ D.money(acct.equity if acct.equity is not none else acct.balance) }}</div>
@@ -121,5 +122,6 @@
 </script>
 <script src="{{ url_for('static', filename='kora.js') }}"></script>
 {% block scripts %}{% endblock %}
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});</script>
 </body>
 </html>

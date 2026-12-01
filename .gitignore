@@ -10,3 +10,5 @@ backtests_out/*.json
 *.log
 data/*.db-shm
 data/*.db-wal
+backups/
+sync_agent.log

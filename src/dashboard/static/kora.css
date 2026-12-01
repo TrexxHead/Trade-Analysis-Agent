@@ -411,3 +411,4 @@ fieldset:disabled .bx,fieldset:disabled [data-add]{display:none}
 .cside.kora-docked>:not(.kora-panel){display:none}
 .kora-panel.docked{position:sticky;top:12px;right:auto;bottom:auto;width:100%;max-height:calc(100vh - 150px);min-height:520px;box-shadow:var(--shadow);background:var(--bg-panel-solid)}
 @media (max-width:1150px){.kora-panel{position:fixed;left:8px;right:8px;bottom:70px;width:auto;max-height:62vh}}
+.sync-age{color:var(--t3);font-weight:400}.sync-age.stale{color:var(--a)}

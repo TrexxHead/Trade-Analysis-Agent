@@ -67,16 +67,22 @@ class KoraService:
             self.conn.commit()
         if snap.get("specs"):
             kv_set(self.conn, "symbol_specs", snap["specs"])
-        kv_set(self.conn, "orders", snap.get("orders", []))
+        # cloud mode: the account comes from the PC sync agent - a feed without an account (Deriv) must not wipe it
+        synced = not snap.get("account") and kv_get(self.conn, "account_sync")
+        if not synced:
+            kv_set(self.conn, "orders", snap.get("orders", []))
         q = snap["quotes"]
         for code, quote in q.items():
             if code in self.day_open and not quote.get("day_open"):
                 quote["day_open"] = self.day_open[code]
         upsert_quotes(self.conn, q)
         self.paper_tick(q)
-        kv_set(self.conn, "account", snap["account"])
-        kv_set(self.conn, "positions", snap["positions"])
-        self.track_equity(snap["account"])
+        if synced:
+            self.track_equity(kv_get(self.conn, "account") or {})
+        else:
+            kv_set(self.conn, "account", snap["account"])
+            kv_set(self.conn, "positions", snap["positions"])
+            self.track_equity(snap["account"])
         state = self.control()
         kv_set(self.conn, "heartbeat", {
             "ts": now().isoformat(), "source": self.source.name, "latency_ms": self.source.latency_ms,

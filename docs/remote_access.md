@@ -1,5 +1,8 @@
 # Reaching Kora Terminal from any device (free)
 
+> **Want it reachable even when your PC is off?** Use the cloud setup instead:
+> [cloud_setup.md](cloud_setup.md). The options below keep Kora on your PC.
+
 Kora reads your MT5 terminal, so it runs on your Windows PC. Remote access
 means reaching that PC securely from your phone, tablet or another computer.
 Both options below are free, need no router or port changes, and keep the

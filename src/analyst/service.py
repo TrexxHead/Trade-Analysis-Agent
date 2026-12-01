@@ -206,6 +206,7 @@ class KoraService:
         cycle_id = uuid.uuid4().hex[:10]
         t0 = now()
         candles = await self.fetch_all(active)
+        self.last_candles = candles   # reused for the brief's chart snapshot
         quotes = get_quotes(self.conn)
         stats = get_setup_stats(self.conn)
         exec_tf = self.wl.get("execution_timeframe", "H1")
@@ -261,7 +262,7 @@ class KoraService:
                         spec = (kv_get(self.conn, "symbol_specs", {}) or {}).get(code)
                         paper.open_for_plan(self.conn, pid, code, best, spec, settings.get("risk_pct", 1.0))
                 if state == "RUNNING" and best:
-                    self.maybe_alert(rep, best, settings)
+                    self.maybe_alert(rep, best, settings, candles.get(code, {}))
                 self.source.errors.pop(code, None)
             except Exception as e:
                 errors.append(f"{code}: {e}")
@@ -391,12 +392,17 @@ class KoraService:
                                     acct.get("free_margin"), mpl, settings.get("max_risk_pct", 3.0))
             c["rating"] = rating(c)
 
-    def maybe_alert(self, rep: dict, best: dict, settings: dict):
+    def maybe_alert(self, rep: dict, best: dict, settings: dict, candles: dict | None = None):
         thr = settings["alert_threshold"]
         n = settings["notify"]
         if best["confidence"] >= thr and n.get("setups"):
             key = f"setup:{rep['code']}:{best['setup']}:{best['direction']}:{round(best['entry'] / (rep['atr'] or 1))}"
-            notify.notify_once(self.conn, key, notify.setup_message(rep, best))
+            photo = None
+            if n.get("snapshots", True):
+                from src.analyst import snapshot
+                photo = lambda: snapshot.for_candidate(rep, best, candles)   # noqa: E731 - rendered only if it'll be sent
+            notify.notify_once(self.conn, key, notify.setup_message(rep, best),
+                               html=notify.setup_message_html(rep, best), photo=photo)
         elif 55 <= best["confidence"] < thr and n.get("watch"):
             key = f"watch:{rep['code']}:{best['setup']}:{best['direction']}"
             notify.notify_once(self.conn, key, f"KORA · watch · {rep['code']} {best['direction']} "
@@ -473,7 +479,8 @@ class KoraService:
         if not slot or self.control()["state"] == "STOPPED":
             return
         text = briefing.build(self.conn)
-        if notify.channels() and notify.send(text, title=text.splitlines()[0]):
+        if notify.channels() and notify.send(text, title=text.splitlines()[0], html=notify.text_to_html(text),
+                                             photo=lambda: briefing.focus_snapshot(self.conn, getattr(self, "last_candles", None))):
             print(f"Sent the {slot} brief.")
         briefing.mark_sent(self.conn, slot)  # mark even with no channel, so it doesn't retry all window
 

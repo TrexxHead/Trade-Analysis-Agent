@@ -300,3 +300,18 @@ def mark_sent(conn, slot: str, now: datetime | None = None) -> None:
     sent = kv_get(conn, "brief_sent", {}) or {}
     today = now.date().isoformat()
     kv_set(conn, "brief_sent", {today: sorted(set(sent.get(today, [])) | {slot})})
+
+
+def focus_snapshot(conn, candles_by_code: dict | None = None) -> bytes | None:
+    """Chart of today's strongest setup (the brief's #1 focus), or None if there isn't one."""
+    from src.analyst import snapshot
+    from src.store.db import latest_analyses
+    best = None
+    for rep in latest_analyses(conn).values():
+        for c in rep.get("candidates") or []:
+            if c.get("confidence", 0) >= 55 and (best is None or c["confidence"] > best[1]["confidence"]):
+                best = (rep, c)
+    if not best:
+        return None
+    rep, cand = best
+    return snapshot.for_candidate(rep, cand, (candles_by_code or {}).get(rep["code"]))

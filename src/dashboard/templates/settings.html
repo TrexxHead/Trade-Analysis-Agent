@@ -124,7 +124,7 @@
 
   <div class="panel">
     <div class="ph"><h3 class="h3 lg">Notifications</h3><span class="r">{% if channels %}Delivering via {{ channels|join(' + ') }}{% else %}No channel configured{% endif %}</span></div>
-    {% for k, l, d in [('setups','Kora setups','A- and B-grade entry plans at or above your alert threshold'),('watch','Watch-list setups','Setups between 55% and your threshold'),('risk','Risk warnings','Positions without a stop-loss'),('news','High-impact news','15 minutes before red events on your currencies'),('structure','Market structure','Change of character, liquidity sweeps and first touches of fresh supply/demand on your instruments (M15 & H1)')] %}
+    {% for k, l, d in [('setups','Kora setups','A- and B-grade entry plans at or above your alert threshold'),('snapshots','Chart snapshots','Attach a chart of the setup (entry, stop, targets, key levels) to setup alerts and the brief'),('watch','Watch-list setups','Setups between 55% and your threshold'),('risk','Risk warnings','Positions without a stop-loss'),('news','High-impact news','15 minutes before red events on your currencies'),('structure','Market structure','Change of character, liquidity sweeps and first touches of fresh supply/demand on your instruments (M15 & H1)')] %}
     <div style="display:flex;align-items:center;gap:13px;padding:9px 4px">
       <div><div style="font-family:var(--font-display);font-weight:600;font-size:12.5px">{{ l }}</div><div class="note">{{ d }}</div></div>
       <button class="switch {{ 'on' if settings.notify[k] }}" data-notify="{{ k }}"><span></span></button>

@@ -1494,7 +1494,8 @@ def api_brief():
         return jsonify({"text": text, "channels": notify.channels()})
     if not notify.channels():
         return jsonify({"ok": False, "message": "No channel configured yet - add Telegram, ntfy or email to .env (see Settings)."})
-    ok = notify.send(text, title=text.splitlines()[0])
+    ok = notify.send(text, title=text.splitlines()[0], html=notify.text_to_html(text),
+                     photo=lambda: briefing.focus_snapshot(_conn()))
     return jsonify({"ok": ok, "message": "Brief sent." if ok else "Send failed - check the dashboard window for the error."})
 
 
@@ -1502,5 +1503,16 @@ def api_brief():
 def api_notify_test():
     if not notify.channels():
         return jsonify({"ok": False, "message": "No channel configured - set TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID or KORA_WEBHOOK_URL in .env."})
-    ok = notify.send("KORA · test alert — notifications are wired up. (Analysis only; Kora never trades.)")
+    from src.analyst import snapshot
+    from src.store.db import latest_analyses
+    reps = [r for r in latest_analyses(_conn()).values() if r.get("candidates")]
+    if reps:   # show a real example: Kora's current best setup, as an alert would look
+        rep = max(reps, key=lambda r: r["candidates"][0]["confidence"])
+        cand = rep["candidates"][0]
+        ok = notify.send("KORA · test alert\n" + notify.setup_message(rep, cand), "KORA · test alert",
+                         html="🧪 <b>Test alert</b> - this is how setups will arrive:\n\n" + notify.setup_message_html(rep, cand),
+                         photo=lambda: snapshot.for_candidate(rep, cand))
+    else:
+        ok = notify.send("KORA · test alert — notifications are wired up. (Analysis only; Kora never trades.)",
+                         html="🧪 <b>KORA · test alert</b> — notifications are wired up.\n<i>Analysis only; Kora never trades.</i>")
     return jsonify({"ok": ok, "message": "Test alert sent." if ok else "Send failed - check the dashboard log."})

@@ -23,6 +23,14 @@ restart Kora and the dashboard.
    TELEGRAM_CHAT_ID=123456789
    ```
 
+**What Telegram alerts look like:** each setup alert arrives as a **chart
+snapshot** (candles, entry, stop, TP1/TP2, the risk/reward boxes and nearby
+key levels), with the important figures in bold underneath: direction, grade,
+confidence, entry, stop, targets, lot size and dollar risk. The brief bolds
+its headers, instruments and levels, and includes a chart of the day's top
+setup. Turn the pictures off in **Settings → Notifications → Chart snapshots**.
+Email gets the same chart as an attachment.
+
 ## ntfy (free push-notification app, no account)
 1. Install **ntfy** from the App Store or Google Play.
 2. Make up a long, hard-to-guess topic name, e.g. `kora-joseph-7f3k9q2x`.

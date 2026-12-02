@@ -45,14 +45,18 @@
         </svg>
         <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center">
           <span class="mono" style="font-weight:600;font-size:28px;color:#fff">{{ conf }}%</span>
-          <span style="font-size:10px;letter-spacing:.1em;color:rgba(235,235,245,.5);font-family:var(--font-display);font-weight:600">{{ 'Setup confidence' if focus and focus.candidates else 'Conviction' }}</span>
+          <span style="font-size:10px;letter-spacing:.1em;color:rgba(235,235,245,.5);font-family:var(--font-display);font-weight:600;text-align:center" title="{{ 'How likely this specific setup is to work, calibrated on past results' if focus and focus.candidates else 'How strongly the timeframes agree on direction. It tells you which way, not when to enter' }}">{{ 'SETUP CONFIDENCE' if focus and focus.candidates else 'TREND CONVICTION' }}</span>
         </div>
       </div>
       {% if focus %}
       <div style="margin-top:12px;font-size:12px;color:rgba(235,235,245,.65);text-align:center">{{ focus.code }} bias: <span style="color:#fff;font-weight:600">{{ focus.bias }}</span> · {{ focus.alignment }} TFs aligned</div>
       <div style="margin-top:8px;font-size:11.5px;text-align:center;line-height:1.5" class="c-{{ focus.verdict_tone }}">{{ focus.verdict }}</div>
+      {% set why = SY.why_no_entry(focus) %}
+      {% if why %}<details class="whyno" open><summary>Why no entry yet?</summary>
+        <div class="note" style="margin:4px 0 6px">Conviction tells you <b>which way</b> the market leans; an entry needs <b>where and when</b>.</div>
+        {% for w in why %}<div>• {{ w }}</div>{% endfor %}</details>{% endif %}
       <select class="field" style="margin-top:10px;width:auto;padding:5px 10px;font-size:12px" onchange="location.href='/kora?code='+this.value">
-        {% for r in rows if r.rep %}<option value="{{ r.code }}" {{ 'selected' if r.code == code }}>{{ r.code }} — {{ r.rep.bias }} {{ r.rep.opportunity }}</option>{% endfor %}
+        {% for r in rows if r.rep %}<option value="{{ r.code }}" {{ 'selected' if r.code == code }}>{{ r.code }} — {{ r.rep.bias }} · opportunity {{ r.rep.opportunity }}</option>{% endfor %}
       </select>
       {% else %}<div class="empty">No analysis yet.</div>{% endif %}
     </div>

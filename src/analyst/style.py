@@ -39,3 +39,42 @@ def call(c: dict, min_rr: float = 2.0, appetite: str = "bold", weak_symbol: bool
     if weak_symbol:
         msg += " Careful: this is your weakest market lately, so keep it small."
     return msg
+
+
+def why_no_entry(rep: dict) -> list[str]:
+    """Plain reasons a strong trend still has no entry: conviction says WHICH WAY, a setup says WHERE and WHEN."""
+    if not rep or rep.get("candidates"):
+        return []
+    sig = {s.get("n", ""): str(s.get("s", "")) for s in rep.get("signals") or []}
+    bias = rep.get("bias")
+    out = []
+    import re as _re
+    loc = next((v for k, v in sig.items() if k.startswith("Location")), "")
+    m = _re.search(r"(Premium|Discount|Equilibrium)\D*(\d+)", loc, _re.I)
+    if m:
+        z = m.group(1).lower()
+        if bias == "Bearish" and z == "discount":
+            out.append(f"Price is already in the discount part of the range ({m.group(2)}%). Selling here is selling low; I wait for a rally into premium or resistance.")
+        elif bias == "Bullish" and z == "premium":
+            out.append(f"Price is already in the premium part of the range ({m.group(2)}%). Buying here is buying high; I wait for a pullback into discount or support.")
+    rsi = next((v for k, v in sig.items() if k.startswith("RSI")), "")
+    try:
+        rv = float(rsi.split()[0])
+        if bias == "Bearish" and rv < 35:
+            out.append(f"RSI {rv:.0f}: the move down is stretched. Late shorts here get squeezed.")
+        elif bias == "Bullish" and rv > 65:
+            out.append(f"RSI {rv:.0f}: the move up is stretched. Late longs here get caught in the pullback.")
+    except (ValueError, IndexError):
+        pass
+    if "compress" in next((v for k, v in sig.items() if k.startswith("Volatility")), "").lower():
+        out.append("Volatility is compressed: no momentum to ride yet. I wait for the expansion or a clean break.")
+    lv = sorted(rep.get("key_levels") or [], key=lambda k: abs(k.get("distance_atr") or 9))
+    want = "resistance" if bias == "Bearish" else "support" if bias == "Bullish" else None
+    tgt = next((k for k in lv if k.get("kind") == want), None)
+    if tgt:
+        d = rep.get("digits", 2)
+        out.append(f"The level I'd {'sell' if bias == 'Bearish' else 'buy'} from is {tgt['tf']} {want} at {tgt['price']:,.{d}f} "
+                   f"({tgt['distance_atr']:+} ATR away). Let price come to it and reject.")
+    if not out:
+        out.append("My entries need a trigger (pullback to a level, breakout and retest, liquidity sweep) and at least 2:1 reward. None has printed yet.")
+    return out[:3]

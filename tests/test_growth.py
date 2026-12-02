@@ -89,3 +89,13 @@ def test_style_and_two_to_one():
     c.update(timeframe="H4", rr2=3.0)
     assert style.style_of(c) == "Swing" and "bold play" in style.call(c, appetite="bold")
     assert style.call({**c, "sizing": {"tradable": False}}).startswith("Skip")
+
+
+def test_why_no_entry_explains_strong_trend_without_setup():
+    rep = {"bias": "Bearish", "confidence": 94, "candidates": [], "digits": 3,
+           "signals": [{"n": "Location (H1)", "s": "Discount 35%"}, {"n": "RSI (H1)", "s": "32.5"}, {"n": "Volatility regime", "s": "Compressed"}],
+           "key_levels": [{"price": 5562.997, "kind": "resistance", "tf": "H1", "distance_atr": 0.47}]}
+    w = style.why_no_entry(rep)
+    assert len(w) == 3 and "selling low" in w[0] and "stretched" in w[1]
+    assert style.why_no_entry({**rep, "candidates": [{"x": 1}]}) == []
+    assert "5,562.997" in style.why_no_entry({**rep, "signals": []})[0]

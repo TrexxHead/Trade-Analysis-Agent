@@ -352,7 +352,7 @@ def kora():
     focus = reps.get(code) if code else None
     today = datetime.now(timezone.utc).date().isoformat()
     n_analyses = conn.execute("SELECT COUNT(*) FROM analyses WHERE created_at >= ?", (today,)).fetchone()[0]
-    return render_template("kora.html", active="kora", focus=focus, code=code, rows=rows,
+    return render_template("kora.html", active="kora", SY=__import__("src.analyst.style", fromlist=["x"]), focus=focus, code=code, rows=rows,
                            decisions=list_decisions(conn, 60), last_cycle=kv_get(conn, "last_cycle"),
                            n_analyses=n_analyses, n_trained=len(get_setup_stats(conn)),
                            plans=list_plans(conn, limit=40), pstats=D.plan_stats(list_plans(conn, limit=10000)),

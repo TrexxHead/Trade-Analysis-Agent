@@ -80,8 +80,13 @@ def platform_notes(conn, now: datetime) -> list[str]:
         notes.append("The demo account reader stopped updating. Run run_demo_mirror.bat (or update_kora.bat) to restart it.")
     try:
         from src.analyst import llm
-        if not llm.available():
-            notes.append("Claude isn't connected (no ANTHROPIC_API_KEY), so chat and reviews use my offline answers only.")
+        st = llm.status()
+        if not st["key"]:
+            notes.append("Claude isn't connected (no ANTHROPIC_API_KEY in .env), so chat and reviews use my offline answers only.")
+        elif not st["sdk"]:
+            notes.append("Your API key is set but the anthropic package isn't installed, so I can't use Claude. Run: python -m pip install anthropic")
+        elif st["working"] is False:
+            notes.append(f"Claude calls are failing: {st['error']}. I'm answering offline until it's fixed (run scripts/doctor.py to test).")
     except Exception:
         pass
     from src.analyst import notify

@@ -1016,7 +1016,7 @@ def settings_page():
     return render_template("settings.html", active="settings", keys=keys, channels=notify.channels(),
                            setup_names=SETUP_NAMES, setup_exp=setup_exp,
                            watched=watchlist_codes(get_settings(conn)),
-                           instruments=instruments(), defaults=DEFAULT_SETTINGS, llm_ok=llm.available(),
+                           instruments=instruments(), defaults=DEFAULT_SETTINGS, llm_ok=llm.available(), llm_st=llm.status(),
                            deriv_ok=bool(os.environ.get("DERIV_API_TOKEN")),
                            mt5_pkg=__import__("src.ingest.mt5_local", fromlist=["available"]).available(),
                            metaapi_ok=bool(os.environ.get("METAAPI_TOKEN") and os.environ.get("METAAPI_ACCOUNT_ID")))
@@ -1716,6 +1716,12 @@ def api_brief():
     ok = notify.send(text, title=text.splitlines()[0], html=notify.text_to_html(text),
                      photo=lambda: briefing.focus_snapshot(_conn()))
     return jsonify({"ok": ok, "message": "Brief sent." if ok else "Send failed - check the dashboard window for the error."})
+
+
+@app.route("/api/llm/test", methods=["POST"])
+def api_llm_test():
+    ok, msg = llm.ping()
+    return jsonify({"ok": ok, "message": msg})
 
 
 @app.route("/api/evening", methods=["POST"])

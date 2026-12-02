@@ -30,14 +30,80 @@ PERSONA = (
 )
 
 
+def sdk_installed() -> bool:
+    import importlib.util
+    return importlib.util.find_spec("anthropic") is not None
+
+
 def available() -> bool:
-    """Cheap check (no SDK import): a key in the environment, or an `ant auth login` profile."""
+    """Cheap check (no SDK import): the SDK is installed AND there's a key (or an `ant auth login` profile)."""
+    if not sdk_installed():
+        return False
     if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"):
         return True
-    import importlib.util
-    if importlib.util.find_spec("anthropic") is None:
-        return False
     return bool(os.environ.get("ANTHROPIC_PROFILE")) or os.path.exists(os.path.expanduser("~/.config/anthropic"))
+
+
+def _record(ok: bool, err: str | None = None) -> None:
+    """Remember whether the last Claude call worked (shown in Settings and the evening report)."""
+    try:
+        from datetime import datetime, timezone
+        from src.store.db import kora_connection, kv_get, kv_set
+        conn = kora_connection()
+        st = kv_get(conn, "llm_status", {}) or {}
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        if ok:
+            st.update(last_ok=now, error=None)
+        else:
+            st.update(last_error_at=now, error=(err or "")[:300])
+        kv_set(conn, "llm_status", st)
+    except Exception:
+        pass
+
+
+def status() -> dict:
+    """What's set up and whether calls are working - without spending tokens."""
+    from src.store.db import kora_connection, kv_get
+    key = bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+    st = kv_get(kora_connection(), "llm_status", {}) or {}
+    working = None
+    if st.get("last_ok") or st.get("last_error_at"):
+        working = (st.get("last_ok") or "") >= (st.get("last_error_at") or "")
+    return {"key": key, "sdk": sdk_installed(), "available": available(), "working": working,
+            "last_ok": st.get("last_ok"), "error": st.get("error") if working is False else None,
+            "fast": FAST_MODEL, "deep": DEEP_MODEL}
+
+
+def explain(e: Exception) -> str:
+    """Turn an API error into something actionable."""
+    s = str(e)
+    name = type(e).__name__
+    if "AuthenticationError" in name or "401" in s or "invalid x-api-key" in s.lower():
+        return "the API key was rejected: check ANTHROPIC_API_KEY in .env (no quotes or spaces) and that the key is active"
+    if "PermissionDenied" in name or "403" in s:
+        return "the key doesn't have access to this model: check your Anthropic Console plan"
+    if "credit" in s.lower() or "billing" in s.lower():
+        return "the Anthropic account is out of credit: add credit in the Anthropic Console"
+    if "RateLimit" in name or "429" in s:
+        return "rate-limited by Anthropic; it will recover on its own"
+    if "NotFound" in name or "404" in s:
+        return "the model name wasn't found: remove KORA_MODEL_FAST / KORA_MODEL_DEEP from .env to use the defaults"
+    if "Connection" in name or "Timeout" in name:
+        return "couldn't reach Anthropic (internet or firewall)"
+    return f"{name}: {s[:160]}"
+
+
+def ping() -> tuple[bool, str]:
+    """One tiny real call (a few tokens on Haiku) to prove the key works."""
+    if not sdk_installed():
+        return False, "the anthropic package isn't installed: run  python -m pip install anthropic"
+    if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")):
+        return False, "ANTHROPIC_API_KEY isn't set (is it in .env, in the Kora folder?)"
+    try:
+        _create(model=FAST_MODEL, max_tokens=5, messages=[{"role": "user", "content": "Reply with OK."}])
+        return True, f"Claude answered ({FAST_MODEL})"
+    except Exception as e:
+        return False, explain(e)
 
 
 _CLIENT = None
@@ -69,6 +135,16 @@ def _safe(fn):
 
 
 def _create(**kwargs):
+    try:
+        out = _create_raw(**kwargs)
+    except Exception as e:
+        _record(False, explain(e))
+        raise
+    _record(True)
+    return out
+
+
+def _create_raw(**kwargs):
     import anthropic
     client = _client()
     if kwargs.get("model", "").startswith("claude-haiku"):

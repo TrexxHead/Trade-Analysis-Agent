@@ -146,3 +146,18 @@ def test_position_watch_messages_on_change_only(tmp_path, monkeypatch):
     kv_set(svc.conn, "positions", [{**POS, "current_price": 2651.0}])   # gave most of it back
     svc.watch_positions()
     assert len(sent) == 3
+
+
+def test_claude_status_needs_sdk_and_explains_errors(monkeypatch):
+    from src.analyst import llm
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
+    monkeypatch.setattr(llm, "sdk_installed", lambda: False)
+    assert not llm.available()
+    ok, msg = llm.ping()
+    assert not ok and "pip install anthropic" in msg
+    monkeypatch.setattr(llm, "sdk_installed", lambda: True)
+    assert llm.available()
+    class AuthenticationError(Exception):
+        pass
+    assert "rejected" in llm.explain(AuthenticationError("invalid x-api-key"))
+    assert "credit" in llm.explain(Exception("Your credit balance is too low"))

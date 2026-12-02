@@ -86,6 +86,16 @@ def main():
     from src.live.sources import resolve_source_name
     print(f"\nKora will use: {resolve_source_name()}")
 
+    print("\n3) Claude (Kora's chat, reviews and narratives)")
+    from src.analyst import llm
+    st = llm.status()
+    ok("ANTHROPIC_API_KEY found in .env") if st["key"] else bad("ANTHROPIC_API_KEY not found - add it to .env in this folder")
+    ok("anthropic package installed") if st["sdk"] else bad("anthropic package missing - run: python -m pip install anthropic "
+                                                           "(if it fails with a long-path error, enable Windows long paths first)")
+    if st["key"] and st["sdk"]:
+        good, msg = llm.ping()
+        ok(msg) if good else bad(f"Claude call failed: {msg}")
+
 
 if __name__ == "__main__":
     main()

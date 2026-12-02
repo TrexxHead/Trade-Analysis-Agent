@@ -13,13 +13,16 @@
         ('MetaApi (optional, paid)', 'Cloud bridge to MT5 — only needed if MT5 can\'t run on this PC', metaapi_ok, 'Configured' if metaapi_ok else 'Not needed'),
         ('Deriv API token', 'Deriv-native (non-MT5) trade history, optional', deriv_ok, 'Configured' if deriv_ok else 'Not configured'),
         ('Economic calendar', 'ForexFactory weekly feed (no key needed)', true, 'Public feed'),
-        ('Claude (Anthropic)', 'Ask Kora chat + optional narratives', llm_ok, 'Configured' if llm_ok else 'Not configured')] %}
+        ('Claude (Anthropic)', 'Chat, trade reviews, Telegram answers (Haiku; Sonnet for full reviews)', llm_ok and llm_st.working != false,
+         ('Working' if llm_st.working else 'Failing: ' ~ (llm_st.error or '') if llm_st.working == false else 'Key set, not used yet') if llm_ok
+         else ('Key set, but the anthropic package is missing' if llm_st.key else 'No ANTHROPIC_API_KEY in .env'))] %}
       <div style="display:flex;align-items:center;gap:13px;background:rgba(255,255,255,.035);border-radius:13px;padding:12px 15px">
         <span class="dot {{ 'bg-g' if ok else 'bg-m' }}" style="width:8px;height:8px"></span>
         <div><div style="font-family:var(--font-display);font-weight:600;font-size:13px;color:#fff">{{ name }}</div><div style="font-size:11px;color:rgba(235,235,245,.48)">{{ desc }}</div></div>
         <span class="mono {{ 'c-g' if ok else 'muted' }}" style="margin-left:auto;font-size:11px;text-align:right">{{ status }}</span>
       </div>
       {% endfor %}
+      <div style="display:flex;align-items:center;gap:10px;margin-top:4px"><button class="obtn b" id="llm-test" type="button">Test Claude</button><span class="note" id="llm-res">Sends a few tokens to Haiku to prove the key works.</span></div>
       {% if hb.errors %}<div class="warn"><i data-lucide="alert-triangle"></i><span>Instrument errors: {% for k, v in hb.errors.items() %}<b class="mono">{{ k }}</b> {{ v }}{{ '; ' if not loop.last }}{% endfor %} — check the symbol names in config/instruments.yaml match your MT5 Market Watch.</span></div>{% endif %}
     </div>
   </div>
@@ -184,6 +187,8 @@
     const r = await K.post('/api/watchlist', { action: 'add_custom', code: v('#c-code'), symbol: v('#c-symbol'), name: v('#c-name'), digits: v('#c-digits'), deriv_symbol: v('#c-deriv'), currencies: v('#c-ccy') });
     if (r.ok) location.reload(); else K.toast(r.message || 'Could not add that symbol');
   };
+  K.$('#llm-test').onclick = async () => { K.$('#llm-res').textContent = 'Testing…';
+    const r = await K.post('/api/llm/test', {}); K.$('#llm-res').textContent = (r.ok ? '✓ ' : '✗ ') + r.message; };
   K.$('#s-save').onclick = async () => {
     const r = await K.post('/api/settings', { interval_minutes: K.$('#s-interval').value, alert_threshold: K.$('#s-threshold').value,
       risk_pct: K.$('#s-risk').value, max_risk_pct: K.$('#s-maxrisk').value, min_rr: K.$('#s-minrr').value, appetite: K.$('#s-appetite').value,

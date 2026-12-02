@@ -24,8 +24,19 @@ from src.store.db import kv_get, kv_set
 EMOTIONS = ["calm", "confident", "fear", "greed", "overconfidence", "revenge", "anxious", "impulsive", "fomo", "frustrated", "tilted"]
 IMPULSES = ["fear", "greed", "revenge"]
 TIMEFRAMES = ["M1", "M5", "M15", "M30", "H1", "H4", "D1"]
-SETUPS = ["Trend pullback", "Breakout & retest", "Range reversion", "Liquidity sweep", "Asia-range breakout",
-          "Order block", "Fair value gap", "Supply / demand", "EMA cross", "News", "Other"]
+# Setup names you can pick in the journal, grouped by trading style. You don't have to name every
+# trade: "Discretionary read" and "No setup (impulse)" are honest answers, and tracking them is useful.
+SETUP_GROUPS = {
+    "Scalp": ["9/21 EMA pullback", "VWAP reclaim / rejection", "London open range breakout", "NY opening range (one-box)",
+              "Momentum burst", "Quick reversal at a level", "Spike catch (Boom/Crash)", "Post-spike drift (Boom/Crash)"],
+    "Intraday": ["Trend pullback", "Breakout & retest", "Range reversion", "Liquidity sweep & reclaim", "Asia-range breakout",
+                 "Previous-day high/low break", "Inside-bar breakout", "Order block retest", "Fair value gap fill",
+                 "CHoCH / structure flip", "Supply / demand zone", "Bollinger band fade", "RSI(2) dip in trend"],
+    "Swing": ["50 EMA pullback (trend)", "Range / Donchian breakout", "Weekly or daily level rejection", "Trend continuation",
+              "Major reversal at a level", "Moving-average cross"],
+    "Other": ["Discretionary read", "News trade", "No setup (impulse)"],
+}
+SETUPS = [s for g in SETUP_GROUPS.values() for s in g]
 DETAIL_KEYS = {"bias", "timeframe", "confidence", "setup_valid", "followed_rules", "impulses", "lesson", "mistake",
                "improvement", "screenshot"}
 PLANS_KEY = "position_plans"

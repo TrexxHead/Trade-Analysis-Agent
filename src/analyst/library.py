@@ -174,12 +174,100 @@ PRESETS += [
     },
 ]
 
+# ---- setups built for a trading style, including pure price action (no indicators beyond price itself)
+PRESETS += [
+    {
+        "id": "ema921_pullback", "name": "9/21 EMA pullback (scalp)", "family": "Trend following", "styles": ["scalp"],
+        "evidence": "The most common scalping pattern: in a short-term trend (9 EMA over 21), buy the first touch of the 9 EMA that closes back above it. Tested here; no academic study.",
+        "params": {"long": [c(ind("ema", period=9), ">", ind("ema", period=21)), c(px("low"), "<", ind("ema", period=9)),
+                            c(px(), ">", ind("ema", period=9)), c(px(), ">", ind("ema", period=50))],
+                   "mirror": True, "stop": {"type": "swing", "bars": 5}, "exit": "fixed_r", "tp_r": 1.5, "max_hold": 24},
+        "variants": [{}, {"tp_r": 2.0}],
+    },
+    {
+        "id": "vwap_reclaim", "name": "VWAP reclaim (scalp / intraday)", "family": "Mean reversion", "styles": ["scalp", "intraday"],
+        "evidence": "Institutions benchmark fills to VWAP, so price often gravitates back to it (Berkowitz, Logue & Noser 1988 on VWAP as execution benchmark). Buy the reclaim of VWAP in an uptrend.",
+        "params": {"long": [c(px(), "crosses_above", ind("vwap")), c(px(), ">", ind("ema", period=200)), c(ind("rsi", period=14), "<", v(60))],
+                   "mirror": True, "stop": {"type": "swing", "bars": 6}, "exit": "fixed_r", "tp_r": 1.5, "max_hold": 30},
+        "variants": [{}, {"tp_r": 2.0}],
+    },
+    {
+        "id": "london_orb", "name": "London open range breakout", "family": "Session", "styles": ["scalp", "intraday"],
+        "evidence": "The London open (07:00-08:00 UTC) brings the day's first big liquidity; a break of the opening range with momentum is a long-standing FX/metals scalp. Opening-range effects documented by Crabel (1990).",
+        "params": {"long": [c(px(), "crosses_above", ind("donchian", "upper", period=12))], "mirror": True, "session": [8, 11],
+                   "stop": {"type": "atr", "mult": 1.2}, "exit": "fixed_r", "tp_r": 2.0, "max_hold": 24},
+        "variants": [{}, {"tp_r": 1.5}],
+    },
+    {
+        "id": "pa_sweep_reclaim", "name": "Swing-low sweep & reclaim (price action)", "family": "Price action", "styles": ["scalp", "intraday", "swing"],
+        "evidence": "Pure price action: price dips below the last 20 bars' low (taking stops) and closes back above it in an uptrend. Stops cluster beyond swing points (Osler 2003); this tests whether the reclaim reverses.",
+        "params": {"long": [c(px("low"), "<", ind("lowest", period=20, shift=1)), c(px(), ">", ind("lowest", period=20, shift=1)),
+                            c(px(), ">", ind("ema", period=200))],
+                   "mirror": True, "stop": {"type": "swing", "bars": 3}, "exit": "fixed_r", "tp_r": 2.0, "max_hold": 40},
+        "variants": [{}, {"long": [c(px("low"), "<", ind("lowest", period=20, shift=1)), c(px(), ">", ind("lowest", period=20, shift=1))]}],
+    },
+    {
+        "id": "pa_inside_bar", "name": "Inside-bar breakout (price action)", "family": "Price action", "styles": ["intraday", "swing"],
+        "evidence": "Pure price action: a bar fully inside the previous one (compression), then a close above it in the trend direction. A staple of price-action traders; tested here.",
+        "params": {"long": [c(px("high", 1), "<", px("high", 2)), c(px("low", 1), ">", px("low", 2)), c(px(), ">", px("high", 1)),
+                            c(px(), ">", ind("ema", period=50))],
+                   "mirror": True, "stop": {"type": "swing", "bars": 3}, "exit": "fixed_r", "tp_r": 2.0, "max_hold": 30},
+        "variants": [{}, {"exit": "atr_trail", "trail_atr": 2.5}],
+    },
+    {
+        "id": "pa_prev_high_break", "name": "Previous-range break (price action)", "family": "Price action", "styles": ["intraday", "swing"],
+        "evidence": "Pure price action: a close above the prior session's high (24 hourly bars, or the prior 6 four-hour bars) in an uptrend. Breaks of prior-period extremes are the oldest trend entry there is.",
+        "params": {"long": [c(px(), "crosses_above", ind("highest", period=24, shift=1)), c(px(), ">", ind("ema", period=100))],
+                   "mirror": True, "stop": {"type": "atr", "mult": 1.5}, "exit": "fixed_r", "tp_r": 2.0, "max_hold": 48},
+        "variants": [{}, {"long": [c(px(), "crosses_above", ind("highest", period=6, shift=1)), c(px(), ">", ind("ema", period=100))]}],
+    },
+    {
+        "id": "swing_50_pullback", "name": "50 EMA pullback in a 200 trend (swing)", "family": "Trend following", "styles": ["swing"],
+        "evidence": "Swing traders' classic: long-term uptrend (above the 200), buy the dip to the 50 that closes back above it, ride it with a trailing stop. Time-series momentum is strongest on these longer horizons.",
+        "params": {"long": [c(px(), ">", ind("ema", period=200)), c(px("low"), "<", ind("ema", period=50)), c(px(), ">", ind("ema", period=50))],
+                   "mirror": True, "stop": {"type": "swing", "bars": 6}, "exit": "atr_trail", "trail_atr": 3.0, "max_hold": 60},
+        "variants": [{}, {"exit": "fixed_r", "tp_r": 3.0}],
+    },
+]
+
+# Which trading styles each library setup suits, and the timeframes each style is tested on.
+STYLE_TFS = {"scalp": ["M5"], "intraday": ["M15", "H1"], "swing": ["H4"]}
+STYLE_HOLD = {"scalp": "minutes to an hour", "intraday": "a few hours", "swing": "a day to a few days"}
+_DEFAULT_STYLES = {
+    "ema_trend": ["intraday", "swing"], "donchian_breakout": ["intraday", "swing"], "supertrend": ["intraday", "swing"],
+    "rsi2": ["scalp", "intraday", "swing"], "bb_reversion": ["scalp", "intraday"], "squeeze": ["scalp", "intraday", "swing"],
+    "macd_trend": ["intraday", "swing"], "adx_pullback": ["intraday", "swing"], "us_open_breakout": ["intraday"],
+    "ichimoku": ["intraday", "swing"], "stoch_trend": ["scalp", "intraday", "swing"],
+    "struct_choch_fvg": ["scalp", "intraday"], "struct_sweep_demand": ["scalp", "intraday", "swing"], "struct_ote": ["intraday", "swing"],
+}
+for _p in PRESETS:
+    _p.setdefault("styles", _DEFAULT_STYLES.get(_p["id"]) or ["intraday"])
+
+
+def style_of_tf(tf: str) -> str:
+    return next((s for s, tfs in STYLE_TFS.items() if tf in tfs), "intraday")
+
+
+def style_variants(presets: list[dict]) -> list[dict]:
+    """One research entry per (setup, style), each tested only on that style's timeframes.
+    Fixed-timeframe models (and your own strategies) keep their own timeframe and style."""
+    out = []
+    for p in presets:
+        if p.get("mine") or p.get("tf_only"):
+            tf0 = (p.get("tf_only") or [p.get("params", {}).get("entry_tf", "M15")])[0]
+            out.append({**p, "style": style_of_tf(tf0), "base": p["id"]})
+            continue
+        for st in p.get("styles") or ["intraday"]:
+            out.append({**p, "id": f"{p['id']}@{st}", "base": p["id"], "style": st, "tf_only": STYLE_TFS[st]})
+    return out
+
+
 BY_ID = {p["id"]: p for p in PRESETS}
 
 
 def preset_params(pid: str, variant: int = 0, tf: str = "M15") -> dict:
     import copy
-    p = BY_ID[pid]
+    p = BY_ID[pid.split("@")[0]]
     out = copy.deepcopy(p["params"])
     out.update(copy.deepcopy(p["variants"][variant]) if variant < len(p["variants"]) else {})
     out["entry_tf"] = tf
@@ -190,6 +278,7 @@ def preset_params(pid: str, variant: int = 0, tf: str = "M15") -> dict:
 
 
 def as_strategy(pid: str, variant: int = 0, tf: str = "M15", instruments: list | None = None, sid: str | None = None) -> dict:
+    pid = pid.split("@")[0]
     p = BY_ID[pid]
     tf = preset_params(pid, variant, tf)["entry_tf"]
     return {"id": sid or f"lib_{pid}_{variant}_{tf.lower()}", "name": f"{p['name']} · {tf}", "template": "rules",

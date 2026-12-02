@@ -198,6 +198,13 @@ def build(conn, now: datetime | None = None) -> str:
             sl.append("   Suggestion: " + "; ".join(tips[:2]) + ".")
     lines += ["", "🧪 YOUR STRATEGIES"] + [f"• {x}" if not x.startswith("   ") else x for x in (sl or ["No saved strategies yet. Build one in Strategy Lab and I'll scan it every cycle."])]
 
+    from src.analyst import playbook as PB
+    sug = PB.suggestions(conn)
+    if sug:
+        lines += ["", "📋 PLAYBOOK · Kora suggests (approve on the Playbook page)"]
+        for s in sug[:5]:
+            lines.append(f"• {s['name']} on {s['code']}: {s['status']} → {s['to']}. {s['why']}")
+
     # ---- you today
     trades = [t for t in get_trades(conn) if t["close_time"] >= start]
     you = []

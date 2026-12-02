@@ -26,9 +26,9 @@ IS_FRAC = 0.6
 MIN_IS, MIN_OOS = 20, 25
 PROMOTE_AT = 0.65
 TFS = ["M15", "H1"]
-BARS = {"M5": 20000, "M15": 20000, "H1": 12000}
+BARS = {"M5": 20000, "M15": 20000, "H1": 12000, "H4": 6000}
 # Your MT5 terminal keeps years of history: use it (structure models only fire a few times a month)
-BARS_MT5 = {"M5": 100000, "M15": 70000, "H1": 25000}
+BARS_MT5 = {"M5": 100000, "M15": 70000, "H1": 25000, "H4": 12000}
 
 
 def bars_for(source: str | None) -> dict:
@@ -119,7 +119,8 @@ def evaluate(code: str, meta: dict, history: dict[str, list[dict]], cost: float,
         if best:
             row_params = {k: v for k, v in best["params"].items() if k != "_extra"}
         row = {"code": code, "preset": pr["id"], "name": pr["name"], "family": pr["family"], "evidence": pr["evidence"],
-               "trials": tried, "mine": bool(pr.get("mine"))}
+               "trials": tried, "mine": bool(pr.get("mine")), "style": pr.get("style") or (L.style_of_tf(best["tf"]) if best else None),
+               "base": pr.get("base", pr["id"])}
         if best:
             row["params"] = row_params
         if not best:
@@ -228,7 +229,7 @@ def run_all(codes: list[str], fetch, cost_fn, presets=None, progress=None, setti
             continue
         try:
             mine = user_presets(settings, code) if settings else []
-            lib = [p for p in (presets or L.PRESETS) if not p.get("instruments") or code in p["instruments"]]
+            lib = L.style_variants([p for p in (presets or L.PRESETS) if not p.get("instruments") or code in p["instruments"]])
             tfs = sorted(set(TFS) | {tf for pr in mine + lib for tf in pr.get("tf_only") or []})
             B = bars or BARS
             hist = {tf: fetch(meta, tf, B.get(tf, 20000)) for tf in tfs}
@@ -247,6 +248,19 @@ def run_all(codes: list[str], fetch, cost_fn, presets=None, progress=None, setti
                                         "cost": cost_fn(code)}
         except Exception as e:
             out["errors"][code] = str(e)
+    return out
+
+
+def best_by_style(store: dict | None, code: str) -> dict[str, dict]:
+    """The strongest setup per trading style on one instrument: promoted first, then the best
+    out-of-sample result with enough trades. None of it is a recommendation until it's promoted."""
+    rows = (((store or {}).get("instruments") or {}).get(code) or {}).get("rows") or []
+    out = {}
+    for st in L.STYLE_TFS:
+        cand = [r for r in rows if r.get("style") == st and r.get("status") == "tested"]
+        cand.sort(key=lambda r: (not r.get("promoted"), -((r.get("oos_stats") or {}).get("expectancy") or -9)))
+        if cand:
+            out[st] = cand[0]
     return out
 
 

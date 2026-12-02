@@ -224,16 +224,26 @@ def build(conn, now: datetime | None = None) -> str:
 
     # ---- setups
     ranked = focus_ranking(reps, wl, cat, now_utc)
-    entries = sorted([(r, c) for _, r, _ in ranked for c in (r.get("candidates") or [])[:2] if c["confidence"] >= 45],
-                     key=lambda rc: -rc[1].get("rating", 0))
-    lines += ["", "🎯 SETUPS"]
+    from src.analyst import playbook as PB
+    pstore = kv_get(conn, PB.KEY, {}) or {}
+    allc = sorted([(r, c) for _, r, _ in ranked for c in (r.get("candidates") or [])[:3] if c["confidence"] >= 45],
+                  key=lambda rc: -rc[1].get("rating", 0))
+    entries = [(r, c) for r, c in allc if PB.is_live(conn, c, r["code"], pstore)]
+    training = [(r, c) for r, c in allc if (r, c) not in entries and PB.status(conn, PB.setup_key(c), r["code"], pstore) == "training"]
+    lines += ["", "🎯 SETUPS · your live playbook"]
     if entries:
         for i, (r, c) in enumerate(entries[:4]):
             if i:
                 lines.append("")
             lines += _setup_block(r, c, settings, prof, free_margin, i == 0)
     else:
-        lines.append("Nothing worth trading yet. Waiting is a position; I'll alert you the moment one lines up.")
+        lines.append("Nothing from your live playbook right now. Waiting is a position; I'll alert you the moment one lines up.")
+    if training:
+        lines += ["", "🧪 IN TRAINING · tracked on paper, not for trading yet"]
+        for r, c in training[:4]:
+            f = PB.forward(conn, PB.setup_key(c), r["code"])
+            lines.append(f"• {r['code']} {'BUY' if c['direction'] in ('long', 'buy') else 'SELL'} · {c['setup_name']} ({c['confidence']}%)"
+                         f" · record {f['n']}/{PB.PROMOTE_N} toward promotion" + (f", {f['avg_r']:+.2f}R avg" if f["n"] else ""))
 
     # ---- the rest of the board, one line each
     with_setup = {r["code"] for r, _ in entries[:4]}

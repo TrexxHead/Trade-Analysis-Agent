@@ -115,6 +115,7 @@ def _svc(tmp_path, monkeypatch, sent):
 
 
 def test_focused_mode_sends_one_setup_per_scan_and_no_repeats(tmp_path, monkeypatch):
+    from src.analyst import playbook as PB
     from src.analyst.config import get_settings
     sent = []
     svc = _svc(tmp_path, monkeypatch, sent)
@@ -128,6 +129,8 @@ def test_focused_mode_sends_one_setup_per_scan_and_no_repeats(tmp_path, monkeypa
         svc._pending_alerts = []
         for code, conf, rating in (("XAUUSD", 75, 8.0), ("XAGUSD", 72, 7.5), ("V75", 80, 7.0)):
             r, c = mk(code, conf, rating)
+            r["candidates"] = [c]
+            PB.set_status(svc.conn, "pb", code, "live")
             svc.maybe_alert(r, c, st)
         svc.flush_setup_alerts(st)
     assert len(sent) == 2                                     # one per scan...
@@ -161,3 +164,19 @@ def test_claude_status_needs_sdk_and_explains_errors(monkeypatch):
         pass
     assert "rejected" in llm.explain(AuthenticationError("invalid x-api-key"))
     assert "credit" in llm.explain(Exception("Your credit balance is too low"))
+
+
+def test_training_setups_never_alert(tmp_path, monkeypatch):
+    from src.analyst.config import get_settings
+    sent = []
+    svc = _svc(tmp_path, monkeypatch, sent)
+    st = get_settings(svc.conn)
+    st["notify"]["snapshots"] = False
+    c = {"setup": "breakout_retest", "setup_name": "Breakout & retest", "direction": "long", "grade": "A", "confidence": 80, "rating": 8,
+         "timeframe": "H1", "entry": 100.0, "entry_type": "limit", "stop": 99.0, "tp1": 102.0, "tp2": 103.0, "rr1": 2.0, "rr2": 3.0,
+         "confluence": ["x"], "against": [], "invalidation": "y", "calibration": {"note": ""}}
+    r = {"code": "V75", "digits": 2, "bias": "Bullish", "regime": {"primary": "Trending"}, "alignment": "3/4", "atr": 5, "candidates": [c]}
+    svc._pending_alerts = []
+    svc.maybe_alert(r, c, st)          # unproven Kora setup -> training by default
+    svc.flush_setup_alerts(st)
+    assert sent == []

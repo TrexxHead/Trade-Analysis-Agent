@@ -27,6 +27,14 @@
     <div class="stat"><div class="lbl-up">Expectancy</div><div class="v c-{{ D.tone(summary.expectancy_r if summary.expectancy_r is not none else summary.expectancy_usd) }}" style="font-size:21px">{% if summary.expectancy_r is not none %}{{ '%+.2fR'|format(summary.expectancy_r) }}{% else %}{{ D.smoney(summary.expectancy_usd) }}{% endif %}</div><div class="s">per trade</div></div>
   </div>
   {% endif %}
+  {% if kz and kz.today %}
+  <a class="panel kz-card" href="/growth" style="padding:12px 16px">
+    <div style="flex:1;min-width:0"><div class="kz-eyebrow"><i data-lucide="sprout"></i> Today's 1% focus</div>
+      <div class="kz-focus" style="font-size:14px">{{ kz.today.rule }}</div>
+      {% if kz_leak %}<div class="note" style="margin-top:3px">Biggest leak in your journal: {{ kz_leak }}</div>{% endif %}</div>
+    <div class="kz-stats sm" style="margin:0"><div><div class="l">Streak</div><div class="v">{{ kz.streak }}<span>d</span></div></div></div>
+  </a>
+  {% endif %}
   {% if lessons %}
   <div class="panel" style="padding:14px 18px">
     <div class="ph" style="margin-bottom:6px"><h3 class="h3">What Kora has learned about your trading</h3><span class="r">From the reviews you saved · repeats rise to the top</span></div>
@@ -102,7 +110,19 @@
         <div class="note" style="font-size:11.5px">{{ x.date }} · {{ x.session }} · {{ j.symbol }} · {{ x.direction }} · {{ x.lots }} lots{% if x.rr %} · planned 1:{{ '%.1f'|format(x.rr) }}{% endif %}</div>
         <div class="jsec">Your read</div>
         <div class="jrow"><label>Market bias</label><div class="seg" data-name="bias">{% for v in ['bullish','bearish'] %}<button type="button" data-v="{{ v }}" class="{{ 'on' if d.bias == v }}">{{ v|title }}</button>{% endfor %}</div>{% if j.kbias %}<span class="note">Kora: {{ j.kbias|lower }}</span>{% endif %}</div>
-        <div class="jrow"><label>Setup type</label><input class="field" name="setup" list="setup-tags" value="{{ j.setup or j.suggest or '' }}" placeholder="Pick or type">{% if j.suggest %}<span class="note">Kora: {{ j.suggest }}</span>{% endif %}</div>
+        {% set cur = j.setup or j.suggest or '' %}
+        <div class="jrow"><label>Setup type</label>
+          <select class="field jsetup" name="setup_pick">
+            <option value="">Pick a setup…</option>
+            {% if my_strategies %}<optgroup label="Your strategies">{% for s in my_strategies %}<option {{ 'selected' if cur == s.name }}>{{ s.name }}</option>{% endfor %}</optgroup>{% endif %}
+            {% for g, names in JR.SETUP_GROUPS.items() %}<optgroup label="{{ g }}">{% for n in names %}<option {{ 'selected' if cur == n }}>{{ n }}</option>{% endfor %}</optgroup>{% endfor %}
+            {% set known = JR.SETUPS + (my_strategies|map(attribute='name')|list) %}
+            {% if cur and cur not in known %}<optgroup label="Used before"><option selected>{{ cur }}</option></optgroup>{% endif %}
+            {% if setups %}<optgroup label="Your past tags">{% for s in setups if s != 'Untagged' and s not in known and s != cur %}<option>{{ s }}</option>{% endfor %}</optgroup>{% endif %}
+            <option value="__other">Other: type your own…</option>
+          </select>
+          <input class="field jsetup-other" name="setup" value="{{ cur }}" placeholder="Name your setup" style="display:none">
+          {% if j.suggest %}<span class="note">Kora: {{ j.suggest }}</span>{% endif %}</div>
         <div class="jrow"><label>Timeframe</label><div class="seg" data-name="timeframe">{% for v in JR.TIMEFRAMES %}<button type="button" data-v="{{ v }}" class="{{ 'on' if (d.timeframe or j.ktf) == v }}">{{ v }}</button>{% endfor %}</div>{% if j.ktf %}<span class="note">Kora: {{ j.ktf }}</span>{% endif %}</div>
         <div class="jsec">Trade psychology</div>
         <div class="jrow"><label>Emotion before entry</label><select class="field" name="emotion"><option value="">Pick one…</option>{% for e in JR.EMOTIONS %}<option value="{{ e }}" {{ 'selected' if j.emotion == e }}>{{ e|title }}</option>{% endfor %}</select></div>
@@ -215,6 +235,8 @@
       if (g.classList.contains('multi')) b.classList.toggle('on');
       else { const was = b.classList.contains('on'); g.querySelectorAll('button').forEach((x) => x.classList.remove('on')); if (!was) b.classList.add('on'); }
     }));
+    const sp = form.querySelector('.jsetup'), so = form.querySelector('.jsetup-other');
+    sp.onchange = () => { so.style.display = sp.value === '__other' ? '' : 'none'; if (sp.value === '__other') { so.value = ''; so.focus(); } };
     const up = form.querySelector('.jup input');
     up.onchange = async () => {
       if (!up.files[0]) return;
@@ -231,7 +253,8 @@
       const f = form.elements;
       const details = { bias: segv('bias'), timeframe: segv('timeframe'), confidence: segv('confidence'), setup_valid: segv('setup_valid'),
         followed_rules: segv('followed_rules'), impulses: segv('impulses'), lesson: f.lesson.value, mistake: f.mistake.value, improvement: f.improvement.value };
-      const r = await K.post('/api/annotate', { trade_id: id, setup: f.setup.value, emotion: f.emotion.value, notes: f.notes.value, risk_amount: f.risk_amount.value, details });
+      const pick = f.setup_pick.value, setup = pick === '__other' ? f.setup.value : pick;
+      const r = await K.post('/api/annotate', { trade_id: id, setup, emotion: f.emotion.value, notes: f.notes.value, risk_amount: f.risk_amount.value, details });
       if (!r.ok) return K.toast(r.message || 'Could not save');
       K.toast('Journal saved'); setTimeout(() => location.reload(), 350); };
   });

@@ -69,6 +69,7 @@ PAGES = {
     "kora": ("Kora", "Market analyst · setups & reasoning · never trades", "/kora", "bot"),
     "scanner": ("Scanner", "Cross-market opportunities", "/scanner", "radar"),
     "calendar": ("Economic Calendar", "This week's releases", "/calendar", "calendar-clock"),
+    "playbook": ("Playbook", "What's live, what's in training, and what's close to earning live status", "/playbook", "clipboard-check"),
     "strategies": ("Build & test", "Every strategy in one place: build, backtest, compare", "/strategies", "git-branch"),
     "research": ("Research", "What has actually worked on your instruments, out of sample", "/research", "microscope"),
     "lab": ("Paper trading", "Kora's paper account & self-refinement", "/lab", "flask-conical"),
@@ -85,12 +86,30 @@ PAGES = {
 # their pages, because those pages feed each other.
 NAV_GROUPS = [
     ("", ["dashboard"]),
-    ("Markets", ["charts", "kora", "scanner", "calendar"]),
-    ("Strategy Lab", ["strategies", "research", "lab", "backtests"]),
-    ("Portfolio", ["positions", "risk", "analytics", "journal", "growth"]),
-    ("", ["insights", "settings"]),
+    ("Markets", ["charts", "calendar"]),
+    ("Kora", ["kora"]),
+    ("Strategy Lab", ["playbook", "strategies", "research", "lab"]),
+    ("Portfolio", ["positions", "analytics", "journal"]),
+    ("", ["settings"]),
 ]
-TABBED = {"Strategy Lab", "Portfolio"}
+# Tab strips across related pages. A page listed here but not in the sidebar lives under its section's
+# first page (e.g. Scanner, Setups replay, Growth and Ask Kora are all part of the Kora Agent).
+TAB_SETS = {
+    "Kora": ["kora", "scanner", "backtests", "growth", "insights"],
+    "Strategy Lab": ["playbook", "strategies", "research", "lab"],
+    "Portfolio": ["positions", "analytics", "journal"],
+}
+TAB_LABELS = {"kora": "Overview", "backtests": "Setups replay", "growth": "Growth & lessons", "insights": "Ask Kora", "risk": "Risk"}
+TABBED = set(TAB_SETS)
+
+
+def _parent(active: str) -> str:
+    """The sidebar entry a page sits under."""
+    for title, keys in TAB_SETS.items():
+        if active in keys:
+            side = next((k for k in keys if any(k in g for _, g in NAV_GROUPS)), keys[0])
+            return active if any(active in g for _, g in NAV_GROUPS) else side
+    return active
 SUBPAGES = {
     "trades": ("Trades", "Full trade history"), "mistakes": ("Mistakes", "Rule violations"),
     "backtests": ("Backtests", "Replay Kora's setups on real history"), "pnl": ("P&L Calendar", "Daily P&L heatmap"),
@@ -240,7 +259,8 @@ def _shell():
     areg = AC.registry(conn)
     return {
         "akind": lambda account_id: AC.kind(areg, account_id), "xaccts": AC.extras(conn),
-        "PAGES": PAGES, "SUBPAGES": SUBPAGES, "NAV_GROUPS": NAV_GROUPS, "TABBED": TABBED, "feed": feed, "acct": acct, "D": D,
+        "PAGES": PAGES, "SUBPAGES": SUBPAGES, "NAV_GROUPS": NAV_GROUPS, "TABBED": TABBED, "TAB_SETS": TAB_SETS,
+        "TAB_LABELS": TAB_LABELS, "nav_parent": _parent, "feed": feed, "acct": acct, "D": D,
         "settings": settings, "search_index": search, "my_strategies": _my_strategy_names(settings), "n_positions": len(acct["positions"]),
         "mood": "content" if (acct["day_pl"] or 0) >= 0 else "concerned",
         "last_decision_id": last_dec[0]["id"] if last_dec else 0,
@@ -302,6 +322,34 @@ def service_worker():
 
 
 # =================================================================== screens
+@app.route("/playbook")
+def playbook_page():
+    from src.analyst import playbook as PB
+    from src.analyst import research as RS
+    conn = _conn()
+    ents = PB.entries(conn)
+    by_code: dict = {}
+    for e in ents:
+        by_code.setdefault(e["code"], []).append(e)
+    store = kv_get(conn, "research")
+    styles = {c: RS.best_by_style(store, c) for c in by_code}
+    return render_template("playbook.html", active="playbook", by_code=by_code, sug=PB.suggestions(conn, ents), PB=PB, styles=styles,
+                           decided=bool((kv_get(conn, PB.KEY, {}) or {}).get("proposed_at")))
+
+
+@app.route("/api/playbook", methods=["POST"])
+def api_playbook():
+    from src.analyst import playbook as PB
+    conn = _conn()
+    b = request.get_json(force=True) or {}
+    if b.get("action") == "apply_proposal":
+        return jsonify({"ok": True, "n": PB.apply_proposal(conn)})
+    if b.get("status") not in PB.STATUSES or not b.get("setup") or not b.get("code"):
+        return jsonify({"ok": False, "message": "bad request"}), 400
+    PB.set_status(conn, b["setup"], b["code"], b["status"])
+    return jsonify({"ok": True})
+
+
 @app.route("/growth")
 def growth_page():
     from src.analyst import growth, memory
@@ -824,6 +872,12 @@ def positions():
     s2c = D.symbol_to_code()
     tab = request.args.get("tab", "open")
     hsym, hdays = request.args.get("sym", ""), request.args.get("days", 30, type=int)
+    rk = {}
+    if tab == "risk":     # the full risk breakdown lives here as a tab
+        pnls = [t["pnl"] for t in trades]
+        prim = [p for p in pos if p.get("acct_kind") != "demo"]
+        rk = {"rm": risk if len(prim) == len(pos) else D.risk_model(conn, acct, prim), "var95": D.historical_var(trades),
+              "exp_dd": D.bootstrap_drawdown(pnls), "trade_days": len(D.daily_pnl(trades))}
     since = (datetime.now(timezone.utc) - timedelta(days=hdays)).isoformat() if hdays else ""
     hist = [{**t, "code": s2c.get(t["symbol"], t["symbol"]),
              "dur": D.duration(t["open_time"], D.parse_dt(t["close_time"]))}
@@ -843,7 +897,7 @@ def positions():
     sym_rows.sort(key=lambda r: -((r["net"] or 0) + r["open_pl"]))
     a = acct["account"]
     margin_level = (acct["equity"] / acct["margin"] * 100) if acct.get("margin") and acct.get("equity") else None
-    return render_template("positions.html", active="positions", acct=acct, pos=pos, risk=risk, tab=tab, hist=hist[:300],
+    return render_template("positions.html", active="positions", acct=acct, pos=pos, risk=risk, tab=tab, **rk, hist=hist[:300],
                            hist_stats=D.quant_stats(list(reversed(hist)), None) if hist else {}, hsym=hsym, hdays=hdays,
                            symbols=sorted({t["symbol"] for t in trades}), sym_rows=sym_rows, margin_level=margin_level,
                            sync=kv_get(conn, "history_sync"), a=a, orders=kv_get(conn, "orders", []) or [],
@@ -852,15 +906,8 @@ def positions():
 
 @app.route("/risk")
 def risk():
-    conn = _conn()
-    trades = get_trades(conn)
-    acct = D.account_state(conn, trades)
-    pos = D.enrich_positions(conn, acct["positions"], acct["equity"])
-    rm = D.risk_model(conn, acct, pos)
-    pnls = [t["pnl"] for t in trades]
-    return render_template("risk.html", active="risk", acct=acct, pos=pos, rm=rm,
-                           var95=D.historical_var(trades), exp_dd=D.bootstrap_drawdown(pnls),
-                           trade_days=len(D.daily_pnl(trades)))
+    """Risk now lives as a tab on Positions."""
+    return redirect(url_for("positions", tab="risk"))
 
 
 @app.route("/analytics")
@@ -943,7 +990,14 @@ def journal():
     shown = entries[:120]
     summary = D.quant_stats([e for e in reversed(entries)], None) if entries else {}
     from src.analyst import memory as KM
-    return render_template("journal.html", active="journal", JR=JR, entries=shown, n_match=len(entries), f=flt, summary=summary, lessons=KM.lessons(conn, 8),
+    kz, kz_leak = _kaizen_card(conn, all_trades), None
+    try:
+        from src.analyst import growth as GR
+        lk = GR.profile(conn).get("leaks") or []
+        kz_leak = lk[0]["text"] if lk else None
+    except Exception:
+        pass
+    return render_template("journal.html", active="journal", JR=JR, kz=kz, kz_leak=kz_leak, entries=shown, n_match=len(entries), f=flt, summary=summary, lessons=KM.lessons(conn, 8),
                            symbols=sorted({t["symbol"] for t in all_trades}),
                            setups=sorted({t.get("setup") or "Untagged" for t in all_trades}),
                            args={"sym": fsym, "setup": fsetup, "align": falign, "q": request.args.get("q", ""),

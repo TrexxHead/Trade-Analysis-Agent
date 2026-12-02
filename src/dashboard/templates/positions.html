@@ -22,7 +22,7 @@
   </div>
 
   <div class="seg">
-    {% for k, l in [('open', 'Open · ' ~ pos|length), ('orders', 'Pending · ' ~ orders|length), ('history', 'History'), ('symbols', 'By symbol')] %}
+    {% for k, l in [('open', 'Open · ' ~ pos|length), ('orders', 'Pending · ' ~ orders|length), ('history', 'History'), ('symbols', 'By symbol'), ('risk', 'Risk' ~ (' · ' ~ risk.score|round|int if risk and risk.score is not none else ''))] %}
     <a href="/positions?tab={{ k }}" class="fchip {{ 'on' if tab == k }}">{{ l }}</a>
     {% endfor %}
   </div>
@@ -69,6 +69,8 @@
   </div>
   <div class="info"><i data-lucide="info"></i><span>Read-only mirror of your MT5 account. Kora never trades, so you open, close and manage positions in MT5. Each row shows how the trade sits against Kora's current analysis.</span></div>
 
+  {% elif tab == 'risk' %}
+  {% include "_risk_body.html" %}
   {% elif tab == 'orders' %}
   <div class="panel flush" style="overflow-x:auto">
     <table class="tbl">

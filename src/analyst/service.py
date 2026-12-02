@@ -415,6 +415,11 @@ class KoraService:
     def maybe_alert(self, rep: dict, best: dict, settings: dict, candles: dict | None = None):
         thr = settings["alert_threshold"]
         n = settings["notify"]
+        from src.analyst import playbook as PB
+        live = [c for c in rep.get("candidates") or [] if PB.is_live(self.conn, c, rep["code"])]
+        if not live:
+            return                       # nothing on this instrument is in your live playbook: train silently
+        best = live[0]
         if best["confidence"] >= thr and n.get("setups") and n.get("focused", True):
             # focused mode: collect this cycle's candidates, send only the best one afterwards
             if best.get("grade") == "A" or (best.get("rating") or 0) >= 7:
@@ -472,8 +477,11 @@ class KoraService:
         if state != "RUNNING" or not n.get("my_strategies", True):
             return
         cool = n.get("cooldown_hours", 6)
+        from src.analyst import playbook as PB
         for e in fresh:
             s = e["signal"]
+            if PB.status(self.conn, f"my:{e['strategy']}", e["code"]) != "live":
+                continue                 # in training: tracked and forward-tested, not alerted
             if notify.sent_since(self.conn, "mysig:%", 24) >= 8:
                 break
             key = f"mysig:{e['strategy']}:{e['code']}:{s['direction']}"

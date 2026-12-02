@@ -86,9 +86,18 @@ def get_connection(db_path: Path = DEFAULT_DB_PATH) -> sqlite3.Connection:
     if "kora_review" not in cols:   # Kora's saved coaching review per trade (JSON)
         conn.execute("ALTER TABLE trade_annotations ADD COLUMN kora_review TEXT")
         conn.commit()
+    if "details" not in cols:       # the journal sheet you fill in (JSON): bias, confidence, rules, lesson...
+        conn.execute("ALTER TABLE trade_annotations ADD COLUMN details TEXT")
+        conn.commit()
     conn.executescript(KORA_SCHEMA)
     _SCHEMA_DONE.add(key)
     return conn
+
+
+def save_details(conn: sqlite3.Connection, trade_id: str, details_json: str) -> None:
+    conn.execute("INSERT INTO trade_annotations (trade_id, details) VALUES (?, ?) "
+                 "ON CONFLICT(trade_id) DO UPDATE SET details = excluded.details", (trade_id, details_json))
+    conn.commit()
 
 
 def save_kora_review(conn: sqlite3.Connection, trade_id: str, review_json: str | None) -> None:
@@ -140,7 +149,7 @@ def get_trades(conn: sqlite3.Connection, start: str | None = None, end: str | No
     query = """
         SELECT trades.*, trade_annotations.setup AS setup, trade_annotations.emotion AS emotion,
                trade_annotations.notes AS notes, trade_annotations.risk_amount AS risk_amount,
-               trade_annotations.kora_review AS kora_review
+               trade_annotations.kora_review AS kora_review, trade_annotations.details AS details
         FROM trades
         LEFT JOIN trade_annotations ON trade_annotations.trade_id = trades.id
         WHERE 1=1
@@ -163,7 +172,8 @@ def get_trade(conn: sqlite3.Connection, trade_id: str) -> dict | None:
     row = conn.execute(
         """
         SELECT trades.*, trade_annotations.setup AS setup, trade_annotations.emotion AS emotion,
-               trade_annotations.notes AS notes, trade_annotations.risk_amount AS risk_amount
+               trade_annotations.notes AS notes, trade_annotations.risk_amount AS risk_amount,
+               trade_annotations.kora_review AS kora_review, trade_annotations.details AS details
         FROM trades
         LEFT JOIN trade_annotations ON trade_annotations.trade_id = trades.id
         WHERE trades.id = ?

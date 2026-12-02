@@ -685,6 +685,12 @@ class KoraService:
                             kv_set(self.conn, "agent_control", {**ctl, "run_now": False})
                         await self.cycle(ctl["state"])
                     if tick % 30 == 0:  # ~every minute
+                        try:
+                            from src.analyst import journal as JR
+                            from src.store import accounts as ACC
+                            JR.record_open_positions(self.conn, ACC.all_positions(self.conn), (kv_get(self.conn, "account") or {}).get("equity"))
+                        except Exception:
+                            traceback.print_exc()
                         self.news_alerts()
                         self.risk_alerts()
                         self.watch_positions()

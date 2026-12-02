@@ -224,6 +224,41 @@ def profile(conn, trades: list[dict] | None = None, days: int = 120) -> dict:
             out["leaks"].append({"id": "emotion", "emotion": worst[0], "impact": -_net(worst[1]), "n": len(worst[1]),
                                  "text": f"When you log '{worst[0]}', you lose: {_money(_net(worst[1]))} over {len(worst[1])} trades.",
                                  "rule": f"If you feel {worst[0]}, close the platform for 15 minutes before any trade."})
+    # what you record in the journal sheet
+    from src.analyst import journal as JR
+    sheet = [(t, JR.details(t)) for t in ts]
+    broke = [t for t, d in sheet if d.get("followed_rules") is False]
+    kept = [t for t, d in sheet if d.get("followed_rules") is True]
+    if len(broke) >= 3 and len(kept) >= 3:
+        if _net(broke) / len(broke) < _net(kept) / len(kept):
+            out["leaks"].append({"id": "rules", "impact": max(-_net(broke), 0) + 1, "n": len(broke),
+                                 "text": f"When you break your rules: {_wr(broke):.0%} wins, {_money(_net(broke))}. When you follow them: {_wr(kept):.0%}, {_money(_net(kept))}.",
+                                 "rule": "Follow every rule today. If a trade needs an exception, it's not your trade."})
+        else:
+            out["strengths"].append({"id": "rules_info", "impact": 0,
+                                     "text": f"Rule-breaking trades have done fine so far ({_money(_net(broke))}), but that's luck until your rules say otherwise."})
+    imp = [t for t, d in sheet if d.get("impulses")]
+    if len(imp) >= 3 and _net(imp) < 0:
+        kinds = sorted({i for _, d in sheet for i in (d.get("impulses") or [])})
+        out["leaks"].append({"id": "impulses", "impact": -_net(imp), "n": len(imp),
+                             "text": f"Trades you tagged {'/'.join(kinds)}: {len(imp)} trades, {_wr(imp):.0%} wins, {_money(_net(imp))}.",
+                             "rule": "If you feel fear, greed or revenge, don't click. Write it in the journal and wait 15 minutes."})
+    hi = [t for t, d in sheet if (d.get("confidence") or 0) >= 8]
+    lo = [t for t, d in sheet if 0 < (d.get("confidence") or 0) <= 5]
+    if len(hi) >= 3 and len(lo) >= 3:
+        txt = f"Confidence 8-10: {_wr(hi):.0%} wins; 1-5: {_wr(lo):.0%} wins."
+        if _wr(hi) > _wr(lo) + 0.1:
+            out["strengths"].append({"id": "conf_good", "impact": max(_net(hi), 0), "text": txt + " Your gut is calibrated: size up only on your 8+ reads."})
+        elif _wr(hi) + 0.05 < _wr(lo):
+            out["leaks"].append({"id": "overconfidence", "impact": max(-_net(hi), 0) + 1, "n": len(hi),
+                                 "text": txt + " High confidence isn't paying. That's overconfidence.",
+                                 "rule": "On any trade you rate 8+, wait for one extra confirmation before entering."})
+    invalid = [t for t, d in sheet if d.get("setup_valid") is False]
+    if len(invalid) >= 3:
+        out["leaks"].append({"id": "invalid", "impact": max(-_net(invalid), 0) + 1, "n": len(invalid),
+                             "text": f"You took {len(invalid)} trades you yourself marked as invalid setups ({_money(_net(invalid))}).",
+                             "rule": "Only valid setups today. Say the setup name out loud before you click."})
+
     # demo vs live: do you trade differently when the money is real?
     if len(demo) >= MIN_N and len(live) >= MIN_N:
         dw, lw = _wr(demo), _wr(live)
@@ -318,7 +353,18 @@ def _kept(focus: dict, day_trades: list[dict], all_trades: list[dict]) -> bool |
     if fid == "hold_losers":
         return all(_mins(t) <= (focus.get("max_mins") or 9e9) for t in day_trades if t["pnl"] < 0)
     if fid == "journal":
-        return all(t.get("emotion") or t.get("notes") for t in day_trades)
+        from src.analyst import journal as JR
+        return all(JR.completeness(t) >= 0.6 or t.get("notes") for t in day_trades)
+    if fid in ("rules", "invalid", "impulses", "overconfidence"):
+        from src.analyst import journal as JR
+        ds = [JR.details(t) for t in day_trades]
+        if fid == "rules":
+            return all(d.get("followed_rules") is not False for d in ds) if any(d for d in ds) else None
+        if fid == "invalid":
+            return all(d.get("setup_valid") is not False for d in ds) if any(d for d in ds) else None
+        if fid == "impulses":
+            return not any(d.get("impulses") for d in ds) if any(d for d in ds) else None
+        return None
     if fid == "payoff" or fid == "rr2":
         losses = [t for t in day_trades if t["pnl"] < 0]
         wins = [t for t in day_trades if t["pnl"] > 0]

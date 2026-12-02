@@ -857,15 +857,18 @@ def journal():
         flags[f["trade_id"]].append(f)
     charts = get_trade_charts(conn)
     s2c = D.symbol_to_code()
+    from src.analyst import journal as JR
+    plans = kv_get(conn, JR.PLANS_KEY, {}) or {}
     entries = []
     for t in trades:
         fl = flags.get(t["id"], [])
         if flt == "wins" and t["pnl"] <= 0 or flt == "losses" and t["pnl"] >= 0 or flt == "flagged" and not fl:
             continue
-        if flt == "unreviewed" and t.get("notes"):
+        if flt == "unreviewed" and (t.get("notes") or JR.completeness(t) >= 0.6):
             continue
         code = s2c.get(t["symbol"])
         note, align, suggest = None, None, None
+        kbias, ktf = None, None
         if code:
             opened = D.parse_dt(t["open_time"])
             near = analyses_between(conn, code, (opened - timedelta(hours=6)).isoformat(), opened.isoformat())
@@ -873,6 +876,7 @@ def journal():
                 rep = near[0]
                 want = "long" if t["direction"] == "buy" else "short"
                 cand = next((c for c in rep["candidates"] if c["direction"] == want), None)
+                kbias, ktf = rep.get("bias"), (cand or {}).get("timeframe") or rep.get("exec_tf")
                 if cand:
                     align = "aligned"
                     suggest = cand["setup_name"]
@@ -896,11 +900,12 @@ def journal():
                 kr = None
         entries.append({**t, "code": code or t["symbol"], "flags": fl, "suggest": suggest, "chart": charts.get(t["id"]), "kora_note": note, "r": r, "kreview": kr,
                         "dur": D.duration(t["open_time"], D.parse_dt(t["close_time"])),
-                        "reviewed": bool(t.get("notes"))})
+                        "ex": JR.execution(t, plans), "jd": JR.details(t), "done": JR.completeness(t), "kbias": kbias, "ktf": ktf,
+                        "reviewed": JR.completeness(t) >= 0.6 or bool(t.get("notes"))})
     shown = entries[:120]
     summary = D.quant_stats([e for e in reversed(entries)], None) if entries else {}
     from src.analyst import memory as KM
-    return render_template("journal.html", active="journal", entries=shown, n_match=len(entries), f=flt, summary=summary, lessons=KM.lessons(conn, 8),
+    return render_template("journal.html", active="journal", JR=JR, entries=shown, n_match=len(entries), f=flt, summary=summary, lessons=KM.lessons(conn, 8),
                            symbols=sorted({t["symbol"] for t in all_trades}),
                            setups=sorted({t.get("setup") or "Untagged" for t in all_trades}),
                            args={"sym": fsym, "setup": fsetup, "align": falign, "q": request.args.get("q", ""),
@@ -1352,6 +1357,19 @@ def api_trade_review():
     rv = coach.review(t, candles, note, similar, mem, align)
     from src.analyst import growth
     flags = growth.trade_flags(t, get_trades(conn))
+    from src.analyst import journal as JR
+    jd = JR.details(t)
+    if jd:   # what you wrote in the journal sheet - Kora reviews it with you
+        rv["journal_sheet"] = {k: jd.get(k) for k in ("bias", "timeframe", "confidence", "setup_valid", "followed_rules", "impulses",
+                                                      "lesson", "mistake", "improvement")} | {"emotion": t.get("emotion"), "setup": t.get("setup")}
+        if jd.get("followed_rules") is False:
+            flags.append("You marked that you broke your rules on this trade" + (" - and it still won, which is the dangerous kind of lesson." if t["pnl"] > 0 else "."))
+        if jd.get("setup_valid") is False:
+            flags.append("You marked the setup as invalid: this trade shouldn't have been taken.")
+        for i in jd.get("impulses") or []:
+            flags.append(f"You flagged {i} on this trade.")
+        if jd.get("confidence") and jd["confidence"] >= 8 and t["pnl"] < 0:
+            flags.append(f"Confidence {jd['confidence']}/10 on a loser: check whether high confidence is making you size up or skip confirmation.")
     if flags:
         rv["habits"] = flags
         rv["improve"] = [f"Habit: {f}" for f in flags] + list(rv.get("improve") or [])
@@ -1566,7 +1584,61 @@ def api_annotate():
     upsert_annotation(conn, tid, setup=(body.get("setup", t.get("setup")) or None),
                       emotion=(body.get("emotion", t.get("emotion")) or None),
                       notes=(body.get("notes", t.get("notes")) or None), risk_amount=risk)
+    if isinstance(body.get("details"), dict):
+        from src.analyst import journal as JR
+        from src.store.db import save_details
+        cur = JR.details(t)
+        cur.update(JR.clean(body["details"]))
+        save_details(conn, tid, json.dumps(cur))
+        # the lesson you write goes into Kora's memory, so she reminds you of it
+        if cur.get("lesson") and cur["lesson"] != JR.details(t).get("lesson"):
+            from src.analyst import memory
+            memory.add(conn, [cur["lesson"]], source=tid)
     return jsonify({"ok": True})
+
+
+SHOTS = ROOT / "data" / "journal_shots"
+
+
+def _shot_name(tid: str) -> str:
+    return re.sub(r"[^A-Za-z0-9_-]", "_", tid)[:80]
+
+
+@app.route("/api/journal/shot", methods=["POST"])
+def api_journal_shot():
+    """Your own screenshot for a trade (PNG/JPEG/WebP, max 6 MB)."""
+    tid = request.form.get("trade_id") or ""
+    conn = _conn()
+    t = get_trade(conn, tid)
+    f = request.files.get("file")
+    if not t or not f:
+        return jsonify({"ok": False, "message": "Trade or file missing."}), 400
+    data = f.read(6 * 1024 * 1024 + 1)
+    if len(data) > 6 * 1024 * 1024:
+        return jsonify({"ok": False, "message": "Image too large (6 MB max)."}), 400
+    ext = "png" if data[:8] == b"\x89PNG\r\n\x1a\n" else "jpg" if data[:3] == b"\xff\xd8\xff" else \
+        "webp" if data[:4] == b"RIFF" and data[8:12] == b"WEBP" else None
+    if not ext:
+        return jsonify({"ok": False, "message": "Use a PNG, JPEG or WebP image."}), 400
+    SHOTS.mkdir(parents=True, exist_ok=True)
+    name = f"{_shot_name(tid)}.{ext}"
+    for old in SHOTS.glob(f"{_shot_name(tid)}.*"):
+        old.unlink(missing_ok=True)
+    (SHOTS / name).write_bytes(data)
+    from src.analyst import journal as JR
+    from src.store.db import save_details
+    cur = JR.details(t)
+    cur["screenshot"] = name
+    save_details(conn, tid, json.dumps(cur))
+    return jsonify({"ok": True, "url": f"/journal/shot/{name}"})
+
+
+@app.route("/journal/shot/<name>")
+def journal_shot(name):
+    if not re.fullmatch(r"[A-Za-z0-9_-]+\.(png|jpg|webp)", name):
+        return "Not found", 404
+    from flask import send_from_directory
+    return send_from_directory(SHOTS, name, max_age=86400)
 
 
 @app.route("/api/agent", methods=["POST"])

@@ -70,9 +70,11 @@
         <div><span>Planned R:R</span><b>{{ '1:%.1f'|format(x.rr) if x.rr else '—' }}</b></div>
         <div><span>Result</span><b class="c-{{ D.tone(x.pnl) }}">{{ x.result }}{% if x.r is not none %} {{ '%+.1fR'|format(x.r) }}{% endif %}</b></div>
         <div><span>P&amp;L</span><b class="c-{{ D.tone(x.pnl) }}">{{ D.smoney(x.pnl) }}{% if x.pnl_pct is not none %} · {{ '%+.2f%%'|format(x.pnl_pct) }}{% endif %}</b></div>
+        <div><span>Stop moved</span><b class="{{ 'c-a' if x.sl_moves else '' }}">{% if x.tracked %}{{ x.sl_moves }}×{% if x.sl_moves and x.sl_final %} → {{ '{:,.{}f}'.format(x.sl_final, dg) }}{% endif %}{% else %}—{% endif %}</b></div>
+        <div style="grid-column:span 2"><span>Kora at entry</span><b>{% if j.kbias %}{{ j.kbias }} {{ j.kconf }}%{% if d.bias and j.kbias|lower not in (d.bias, 'neutral') %} <span class="c-a">≠ your {{ d.bias }}</span>{% elif d.bias %} <span class="c-g">= yours</span>{% endif %}{% else %}no analysis{% endif %}</b></div>
+        <div style="grid-column:1/-1"><span>Kora's plan at entry</span><b>{% if j.kplan %}{{ j.kplan }}{% if j.setup and j.suggest and j.setup != j.suggest %} <span class="c-a">(you tagged {{ j.setup }})</span>{% endif %}{% elif j.kbias %}none - no {{ 'long' if x.direction == 'BUY' else 'short' }} setup was live (discretionary){% else %}—{% endif %}</b></div>
       </div>
       {% if not x.tracked and not x.sl %}<div class="note" style="font-size:11px">Stop/target unknown: Kora records them while a position is open (from now on).</div>{% endif %}
-      {% if x.sl_moves %}<div class="note" style="font-size:11px">Stop moved {{ x.sl_moves }}× while open{% if x.sl_final %} (final {{ '{:,.{}f}'.format(x.sl_final, dg) }}){% endif %}.</div>{% endif %}
       <div class="jpsy">
         {% if d.bias %}<span class="tag">Bias: {{ d.bias }}{% if j.kbias and j.kbias|lower != d.bias %} <span class="c-a">(Kora: {{ j.kbias|lower }})</span>{% endif %}</span>{% elif j.kbias %}<span class="tag faint">Kora's bias: {{ j.kbias|lower }}</span>{% endif %}
         {% if d.timeframe %}<span class="tag">{{ d.timeframe }}</span>{% endif %}
@@ -100,8 +102,8 @@
         <div class="note" style="font-size:11.5px">{{ x.date }} · {{ x.session }} · {{ j.symbol }} · {{ x.direction }} · {{ x.lots }} lots{% if x.rr %} · planned 1:{{ '%.1f'|format(x.rr) }}{% endif %}</div>
         <div class="jsec">Your read</div>
         <div class="jrow"><label>Market bias</label><div class="seg" data-name="bias">{% for v in ['bullish','bearish'] %}<button type="button" data-v="{{ v }}" class="{{ 'on' if d.bias == v }}">{{ v|title }}</button>{% endfor %}</div>{% if j.kbias %}<span class="note">Kora: {{ j.kbias|lower }}</span>{% endif %}</div>
-        <div class="jrow"><label>Setup type</label><input class="field" name="setup" list="setup-tags" value="{{ j.setup or j.suggest or '' }}" placeholder="Pick or type"></div>
-        <div class="jrow"><label>Timeframe</label><div class="seg" data-name="timeframe">{% for v in JR.TIMEFRAMES %}<button type="button" data-v="{{ v }}" class="{{ 'on' if (d.timeframe or j.ktf) == v }}">{{ v }}</button>{% endfor %}</div></div>
+        <div class="jrow"><label>Setup type</label><input class="field" name="setup" list="setup-tags" value="{{ j.setup or j.suggest or '' }}" placeholder="Pick or type">{% if j.suggest %}<span class="note">Kora: {{ j.suggest }}</span>{% endif %}</div>
+        <div class="jrow"><label>Timeframe</label><div class="seg" data-name="timeframe">{% for v in JR.TIMEFRAMES %}<button type="button" data-v="{{ v }}" class="{{ 'on' if (d.timeframe or j.ktf) == v }}">{{ v }}</button>{% endfor %}</div>{% if j.ktf %}<span class="note">Kora: {{ j.ktf }}</span>{% endif %}</div>
         <div class="jsec">Trade psychology</div>
         <div class="jrow"><label>Emotion before entry</label><select class="field" name="emotion"><option value="">Pick one…</option>{% for e in JR.EMOTIONS %}<option value="{{ e }}" {{ 'selected' if j.emotion == e }}>{{ e|title }}</option>{% endfor %}</select></div>
         <div class="jrow"><label>Confidence (1–10)</label><div class="seg n" data-name="confidence">{% for v in range(1, 11) %}<button type="button" data-v="{{ v }}" class="{{ 'on' if d.confidence == v }}">{{ v }}</button>{% endfor %}</div></div>

@@ -868,7 +868,7 @@ def journal():
             continue
         code = s2c.get(t["symbol"])
         note, align, suggest = None, None, None
-        kbias, ktf = None, None
+        kbias, ktf, kconf, kplan = None, None, None, None
         if code:
             opened = D.parse_dt(t["open_time"])
             near = analyses_between(conn, code, (opened - timedelta(hours=6)).isoformat(), opened.isoformat())
@@ -877,6 +877,7 @@ def journal():
                 want = "long" if t["direction"] == "buy" else "short"
                 cand = next((c for c in rep["candidates"] if c["direction"] == want), None)
                 kbias, ktf = rep.get("bias"), (cand or {}).get("timeframe") or rep.get("exec_tf")
+                kconf, kplan = rep.get("confidence"), (f"{cand['setup_name']} {want} · {cand['timeframe']} · {cand['confidence']}%" if cand else None)
                 if cand:
                     align = "aligned"
                     suggest = cand["setup_name"]
@@ -900,7 +901,7 @@ def journal():
                 kr = None
         entries.append({**t, "code": code or t["symbol"], "flags": fl, "suggest": suggest, "chart": charts.get(t["id"]), "kora_note": note, "r": r, "kreview": kr,
                         "dur": D.duration(t["open_time"], D.parse_dt(t["close_time"])),
-                        "ex": JR.execution(t, plans), "jd": JR.details(t), "done": JR.completeness(t), "kbias": kbias, "ktf": ktf,
+                        "ex": JR.execution(t, plans), "jd": JR.details(t), "done": JR.completeness(t), "kbias": kbias, "ktf": ktf, "kconf": kconf, "kplan": kplan,
                         "reviewed": JR.completeness(t) >= 0.6 or bool(t.get("notes"))})
     shown = entries[:120]
     summary = D.quant_stats([e for e in reversed(entries)], None) if entries else {}

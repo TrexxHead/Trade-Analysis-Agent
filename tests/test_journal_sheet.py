@@ -67,3 +67,20 @@ def test_screenshot_upload(tmp_path, monkeypatch):
     bad = c.post("/api/journal/shot", data={"trade_id": "mt:555", "file": (io.BytesIO(b"<script>"), "x.png")}, content_type="multipart/form-data")
     assert bad.status_code == 400
     assert c.get("/journal/shot/..%2Fetc%2Fpasswd").status_code == 404
+
+
+def test_card_shows_stop_moves_and_kora_at_entry(tmp_path, monkeypatch):
+    c, db = _client(tmp_path, monkeypatch)
+    conn = get_connection(db)
+    from src.store.db import kv_set, save_analysis
+    kv_set(conn, JR.PLANS_KEY, {"555": {"sl0": 2640.0, "tp0": 2680.0, "risk0": 20.0, "sl": 2650.0, "sl_moves": 2}})
+    rep = {"code": "XAUUSD", "bias": "Bearish", "confidence": 66, "exec_tf": "H1", "regime": {"primary": "Trending"},
+           "candidates": [{"direction": "long", "setup_name": "Trend pullback", "timeframe": "M15", "confidence": 71, "levels_text": "x"}]}
+    save_analysis(conn, "XAUUSD", "c1", rep)
+    conn.execute("UPDATE analyses SET created_at = ?", ("2026-12-01T12:00:00+00:00",))
+    conn.commit()
+    c.post("/api/annotate", json={"trade_id": "mt:555", "details": {"bias": "bullish"}})
+    page = c.get("/journal").get_data(as_text=True)
+    assert "Stop moved" in page and "2×" in page
+    assert "Kora at entry" in page and "≠ your bullish" in page
+    assert "Trend pullback long · M15 · 71%" in page

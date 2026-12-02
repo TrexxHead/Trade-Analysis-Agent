@@ -88,6 +88,40 @@ you need MT5 installed twice:
 With only one MT5 install, Kora still badges whichever account that window is
 logged into, and the trade history from both builds up in the journal.
 
+## Your strategies, scanned live
+
+Every strategy you save in Strategy Lab is scanned by Kora **every cycle**,
+on the instruments you assigned it (or your whole watchlist if none),
+whatever the per-instrument mode. When one signals you get a 🧪 message with
+**Kora's take**:
+- does her own read agree?
+- does it pay 2:1?
+- is price in a bad spot?
+- what has this exact strategy done on this instrument, in the backtest and live?
+- is there a better exit in testing?
+
+Every signal is forward-tested like her own plans, so each strategy builds a
+live record. See them on the **Kora Agent** page ("Your strategies, scanned
+live"), in the brief, or with `/strategies` on Telegram. Switch the messages
+off under Settings → Notifications → *Your strategies*.
+
+## Evening report (20:00)
+
+Every evening Kora sends:
+- 🧠 **What she learned today:** her plans resolved, lessons from your
+  journal, new or fading habits, recalibration and research.
+- 📈 **How she got better:** recent vs earlier plans, week-on-week, and what she changed.
+- 🧪 **Your strategies:** signals, live record, and suggestions such as
+  "trailing stop tested better" or "pause it on V75".
+- 👤 **You today:** trades, P&L, focus and streak.
+- 🛠 **Dashboard & platform notes:** based on what actually happened, e.g. slow
+  pages, sections you haven't used, the EA not answering, sync or feed
+  problems, too many alerts, empty journal sheets.
+
+Change the time in Settings → Notifications. Past reports are on the
+**Growth** page (with Preview / Send now), and `/report` on Telegram sends
+one on demand.
+
 ## Talk to Kora on Telegram
 
 Once Telegram alerts work, your bot is also a two-way assistant. Message it
@@ -96,6 +130,8 @@ or use the menu commands:
 
 | Command | What you get |
 |---|---|
+| `/report` | today's evening report, now |
+| `/strategies` | your strategies, scanned live, with Kora's take |
 | `/positions` | each open trade with Kora's next step (hold / protect / partial / tighten / close) |
 | `/setups` | the best setups now, with style, levels and her call |
 | `/brief` | the full brief, right now |

@@ -36,7 +36,8 @@ from datetime import datetime, timedelta, timezone
 
 from src.analyst import notify
 
-COMMANDS = [("brief", "The brief, right now"), ("positions", "Your open trades + next step"),
+COMMANDS = [("report", "Today's evening report, right now"), ("strategies", "Your strategies, scanned live"),
+            ("brief", "The brief, right now"), ("positions", "Your open trades + next step"),
             ("setups", "Best setups on the board"), ("focus", "Today's 1% focus and streak"),
             ("chart", "Chart snapshot, e.g. /chart XAUUSD"), ("mute", "Pause alerts, e.g. /mute 2 (hours)"),
             ("unmute", "Resume alerts"), ("help", "What I can do")]
@@ -129,6 +130,22 @@ def cmd_setups() -> str:
                    f"Entry <b>{c['entry']:,.{d}f}</b> · SL <b>{c['stop']:,.{d}f}</b> · TP1 {c['tp1']:,.{d}f} ({c['rr1']}R) · TP2 {c['tp2']:,.{d}f} ({c['rr2']}R)\n"
                    f"{notify.esc(SY.call(c, s.get('min_rr', 2.0), s.get('appetite', 'bold')))}")
     out.append("\nSend /chart CODE for a picture of any of them.")
+    return "\n".join(out)
+
+
+def cmd_strategies() -> str:
+    from src.analyst import strategy_watch as SW
+    from src.store.db import kv_get
+    conn = _conn()
+    st = sorted((kv_get(conn, SW.STATE, {}) or {}).values(), key=lambda e: (e.get("signal") is None, e["name"], e["code"]))
+    if not st:
+        return "No scans yet. I scan your saved strategies every cycle once Kora is running."
+    out = ["<b>🧪 Your strategies</b>"]
+    for e in st[:12]:
+        if e.get("signal"):
+            out.append("\n" + SW.message(e).replace("\n<i>Your strategy, your decision.</i>", ""))
+        else:
+            out.append(f"\n<b>{notify.esc(e['name'])}</b> · {e['code']} {e['tf']}: {notify.esc(e.get('text', ''))}")
     return "\n".join(out)
 
 
@@ -240,6 +257,11 @@ def handle(text: str) -> None:
             reply(html, briefing.focus_snapshot(_conn()))
         elif cmd == "positions":
             reply(cmd_positions())
+        elif cmd == "report":
+            from src.analyst import evening
+            reply(notify.text_to_html(evening.build(_conn())))
+        elif cmd == "strategies":
+            reply(cmd_strategies())
         elif cmd == "setups":
             reply(cmd_setups())
         elif cmd == "focus":

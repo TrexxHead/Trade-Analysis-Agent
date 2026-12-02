@@ -279,8 +279,16 @@ def build(conn, now: datetime | None = None) -> str:
     lines += ["", "📰 NEWS · next 18h"] + (upcoming or ["• Nothing high-impact for your instruments"])
 
     # ---- strategies & edges (only when there's something to say)
-    watch = [f"• {r['code']} · {r['strategy']['name']} ({r['strategy']['tf']}): {r['strategy'].get('text', '')}"
-             for code, r in reps.items() if r.get("strategy") and code in wl]
+    from src.analyst import strategy_watch as SW
+    watch = []
+    for e in sorted((kv_get(conn, SW.STATE, {}) or {}).values(), key=lambda e: (e.get("signal") is None, e["name"], e["code"])):
+        if e.get("signal"):
+            s = e["signal"]
+            watch.append(f"• {e['code']} · {e['name']} ({e['tf']}): {'BUY' if s['direction'] == 'long' else 'SELL'} signal at {s['entry']:,.{5 if s['entry'] < 10 else 2}f}"
+                         + (f" · Kora: {s['feedback'][0]}" if s.get("feedback") else ""))
+        elif e.get("ok"):
+            watch.append(f"• {e['code']} · {e['name']} ({e['tf']}): {e.get('text', '')}")
+    watch = watch[:8]
     research = kv_get(conn, "research") or {}
     proven = []
     for code in wl:

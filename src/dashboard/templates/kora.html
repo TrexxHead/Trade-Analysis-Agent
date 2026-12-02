@@ -79,6 +79,23 @@
   </div>
 
   <div class="panel">
+    <div class="ph"><h3 class="h3 lg">Your strategies, scanned live</h3><span class="r">Every strategy you saved, every cycle · <a href="/strategies" style="color:var(--b)">Strategy Lab</a></span></div>
+    {% if mywatch %}
+    <div class="mysw">
+      {% for e in mywatch %}
+      <div class="mysw-row {{ 'sig' if e.signal }}">
+        <div class="mysw-h"><b>{{ e.name }}</b> <span class="tag">{{ e.code }} · {{ e.tf }}</span>
+          {% if e.signal %}<span class="dir {{ 'buy' if e.signal.direction == 'long' else 'sell' }}" style="font-size:9.5px;padding:2px 8px">{{ 'BUY' if e.signal.direction == 'long' else 'SELL' }} SIGNAL</span>{% endif %}
+          {% set rc = myrec.get(e.strategy) %}{% if rc and rc.n %}<span class="note" style="margin-left:auto">live {{ rc.won }}/{{ rc.n }} won · {{ '%+.2f'|format(rc.avg_r) }}R</span>{% endif %}</div>
+        <div class="note">{{ e.text }}</div>
+        {% if e.signal %}<div class="mysw-fb"><span class="c-b" style="font-weight:600">Kora's take: </span>{{ (e.signal.feedback or [])|join(' ') }}</div>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}<div class="note">No scans yet. Kora scans your saved strategies on her next cycle (start the Kora service if it isn't running).</div>{% endif %}
+  </div>
+
+  <div class="panel">
     <div class="ph"><h3 class="h3 lg">Instrument briefs</h3><span class="r">Click any card for Kora's full breakdown — technicals, fundamentals, entry plans</span></div>
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px">
       {% for r in rows %}

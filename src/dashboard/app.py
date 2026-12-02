@@ -98,6 +98,38 @@ SUBPAGES = {
 }
 
 
+_USAGE: dict = {"buf": {}, "flushed": 0.0}
+
+
+@app.before_request
+def _usage_start():
+    request._t0 = time.perf_counter()
+
+
+@app.after_request
+def _usage_log(resp):
+    """Which pages you use and how fast they load - feeds the evening report's dashboard notes."""
+    try:
+        ep = request.endpoint or ""
+        if request.method == "GET" and resp.status_code == 200 and ep and not ep.startswith(("api", "static", "service_worker", "journal_shot")):
+            b = _USAGE["buf"].setdefault(ep, [0, 0.0])
+            b[0] += 1
+            b[1] += (time.perf_counter() - getattr(request, "_t0", time.perf_counter())) * 1000
+        if _USAGE["buf"] and time.time() - _USAGE["flushed"] > 60:
+            conn = _conn()
+            u = kv_get(conn, "usage", {}) or {}
+            day = u.setdefault(datetime.now().astimezone().date().isoformat(), {})
+            for k, (n, ms) in _USAGE["buf"].items():
+                a = day.setdefault(k, [0, 0.0])
+                a[0] += n
+                a[1] += ms
+            kv_set(conn, "usage", dict(sorted(u.items())[-21:]))
+            _USAGE.update(buf={}, flushed=time.time())
+    except Exception:
+        pass
+    return resp
+
+
 @app.before_request
 def _require_login():
     """With DASHBOARD_PASSWORD set, every page needs a signed-in session."""
@@ -279,6 +311,7 @@ def growth_page():
     now = datetime.now().astimezone()
     return render_template("growth.html", active="growth", k=k, prof=growth.profile(conn, trades), kp=growth.kora_progress(conn),
                            fol=growth.alert_follow_through(conn, trades), topics=growth.interests(conn), lessons=memory.lessons(conn, 6),
+                           evening=(kv_get(conn, "evening_reports", []) or [])[-7:][::-1],
                            today_label=f"{now.strftime('%A')} {now.day} {now.strftime('%B')}")
 
 
@@ -352,7 +385,11 @@ def kora():
     focus = reps.get(code) if code else None
     today = datetime.now(timezone.utc).date().isoformat()
     n_analyses = conn.execute("SELECT COUNT(*) FROM analyses WHERE created_at >= ?", (today,)).fetchone()[0]
-    return render_template("kora.html", active="kora", SY=__import__("src.analyst.style", fromlist=["x"]), focus=focus, code=code, rows=rows,
+    from src.analyst import strategy_watch as SW
+    mywatch = sorted((kv_get(conn, SW.STATE, {}) or {}).values(), key=lambda e: (e.get("signal") is None, e["name"], e["code"]))
+    myrec = {e["strategy"]: SW.record(conn, e["strategy"]) for e in mywatch}
+    return render_template("kora.html", active="kora", SY=__import__("src.analyst.style", fromlist=["x"]), mywatch=mywatch, myrec=myrec,
+                           focus=focus, code=code, rows=rows,
                            decisions=list_decisions(conn, 60), last_cycle=kv_get(conn, "last_cycle"),
                            n_analyses=n_analyses, n_trained=len(get_setup_stats(conn)),
                            plans=list_plans(conn, limit=40), pstats=D.plan_stats(list_plans(conn, limit=10000)),
@@ -1510,6 +1547,12 @@ def api_settings():
                     nn[kk] = bool(vv)
         elif k in ("research_live", "learn_from_demo"):
             cur[k] = bool(v)
+        elif k == "evening" and isinstance(v, dict):
+            ev = cur.setdefault("evening", {"enabled": True, "time": "20:00"})
+            if "enabled" in v:
+                ev["enabled"] = bool(v["enabled"])
+            if re.fullmatch(r"\d{1,2}:\d{2}", str(v.get("time", ""))):
+                ev["time"] = str(v["time"])
         elif k == "auto_tune":
             cur[k] = bool(v)
         elif k in ("risk_pct", "max_risk_pct"):
@@ -1673,6 +1716,21 @@ def api_brief():
     ok = notify.send(text, title=text.splitlines()[0], html=notify.text_to_html(text),
                      photo=lambda: briefing.focus_snapshot(_conn()))
     return jsonify({"ok": ok, "message": "Brief sent." if ok else "Send failed - check the dashboard window for the error."})
+
+
+@app.route("/api/evening", methods=["POST"])
+def api_evening():
+    """Preview or send the evening report now."""
+    from src.analyst import evening
+    conn = _conn()
+    text = evening.build(conn)
+    if (request.get_json(silent=True) or {}).get("send"):
+        if not notify.channels():
+            return jsonify({"ok": False, "message": "No channel configured.", "text": text})
+        evening.store(conn, text)
+        ok = notify.send(text, title=text.splitlines()[0], html=notify.text_to_html(text))
+        return jsonify({"ok": ok, "message": "Evening report sent." if ok else "Send failed.", "text": text})
+    return jsonify({"ok": True, "text": text})
 
 
 @app.route("/api/notify-test", methods=["POST"])

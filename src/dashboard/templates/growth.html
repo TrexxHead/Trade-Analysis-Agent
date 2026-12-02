@@ -56,8 +56,24 @@
   </div>
 
   <div class="panel">
+    <div class="ph"><h3 class="h3">Evening reports</h3><span class="r"><button class="obtn" id="ev-prev">Preview tonight's</button> <button class="obtn b" id="ev-send">Send now</button></span></div>
+    <pre id="ev-box" class="evbox" style="display:none"></pre>
+    {% for r in evening %}<details class="evrep" {{ 'open' if loop.first }}><summary>{{ r.date }}</summary><pre class="evbox">{{ r.text }}</pre></details>
+    {% else %}<div class="note">Your first report arrives at {{ settings.get('evening', {}).get('time', '20:00') }} (change it in Settings). Use Preview to see it now.</div>{% endfor %}
+  </div>
+
+  <div class="panel">
     <div class="ph"><h3 class="h3">How I advise you</h3><a class="r obtn" href="/settings">Change in Settings</a></div>
     <div class="note">Minimum reward-to-risk <b>{{ settings.get('min_rr', 2.0) }}:1</b> (I tell you to skip anything below it) · appetite <b>{{ settings.get('appetite', 'bold') }}</b> · risk {{ settings.risk_pct }}% per trade. Every setup is labelled scalp, intraday or swing so you know how long to hold it.</div>
   </div>
 </div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  const K = window.KORA, box = K.$('#ev-box');
+  K.$('#ev-prev').onclick = async () => { box.style.display = 'block'; box.textContent = 'Building…'; const r = await K.post('/api/evening', {}); box.textContent = r.text; };
+  K.$('#ev-send').onclick = async () => { const r = await K.post('/api/evening', { send: true }); K.toast(r.message); if (r.text) { box.style.display = 'block'; box.textContent = r.text; } };
+})();
+</script>
 {% endblock %}

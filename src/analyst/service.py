@@ -198,7 +198,9 @@ class KoraService:
                     self.source.errors[m["code"]] = f"{tf} candles failed: {e}"
 
         from src.analyst import strategies as ST
+        from src.analyst import strategy_watch as SW
         settings = get_settings(self.conn)
+        need = SW.needed_timeframes(settings, [m["code"] for m in active])
         jobs = []
         for m in active:
             tfs = dict(self.wl["timeframes"])
@@ -209,6 +211,8 @@ class KoraService:
             from src.analyst import research as RSH
             for r in RSH.promoted(kv_get(self.conn, "research"), m["code"]):
                 tfs[r["tf"]] = max(tfs.get(r["tf"], 0), 600)
+            for tf, n in (need.get(m["code"]) or {}).items():      # every one of your strategies, not just the active one
+                tfs[tf] = max(tfs.get(tf, 0), n)
             jobs += [one(m, tf, n) for tf, n in tfs.items()]
         await asyncio.gather(*jobs)
         return out
@@ -284,6 +288,7 @@ class KoraService:
                 traceback.print_exc()
 
         self.flush_setup_alerts(settings)
+        self.watch_my_strategies(candles, reports, settings, stats, active, state)
         self.update_correlations(candles)
         await self.resolve_plans(candles)
         self.paper_rules(candles, active)
@@ -452,6 +457,40 @@ class KoraService:
             from src.analyst import snapshot
             photo = lambda: snapshot.photos_for(rep, best, candles, settings)   # noqa: E731
         notify.notify_once(self.conn, key, notify.setup_message(rep, best), within_hours=cool, html=html, photo=photo)
+
+    def watch_my_strategies(self, candles, reports, settings, stats, active, state):
+        """Scan every saved strategy of yours, forward-test its signals, and message new ones with Kora's take."""
+        from src.analyst import strategy_watch as SW
+        try:
+            cat = {m["code"]: m for m in active}
+            SW.resolve(self.conn, candles)
+            fresh = SW.scan(self.conn, candles, reports, settings, stats, list(cat), cat)
+        except Exception:
+            traceback.print_exc()
+            return
+        n = settings["notify"]
+        if state != "RUNNING" or not n.get("my_strategies", True):
+            return
+        cool = n.get("cooldown_hours", 6)
+        for e in fresh:
+            s = e["signal"]
+            if notify.sent_since(self.conn, "mysig:%", 24) >= 8:
+                break
+            key = f"mysig:{e['strategy']}:{e['code']}:{s['direction']}"
+            notify.notify_once(self.conn, key, SW.message(e, html=False), within_hours=cool, html=SW.message(e))
+            add_decision(self.conn, f"YOUR STRATEGY — {e['name']}: {e['code']} {s['direction']}", "b",
+                         " ".join(s.get("feedback") or [])[:600], code=e["code"])
+
+    def evening_report_if_due(self):
+        from src.analyst import evening
+        if not evening.due(self.conn):
+            return
+        text = evening.build(self.conn)
+        evening.store(self.conn, text)
+        if notify.channels():
+            notify.send(text, title=text.splitlines()[0], html=notify.text_to_html(text))
+        evening.mark_sent(self.conn)
+        print("Sent the evening report.")
 
     def watch_positions(self):
         """Message about open positions only when the recommended next step changes."""
@@ -695,6 +734,7 @@ class KoraService:
                         self.risk_alerts()
                         self.watch_positions()
                         self.send_brief_if_due()
+                        self.evening_report_if_due()
                     if tick % 150 == 0 and tick:  # ~every 5 min
                         self.sync_history(days=7)
                     if tick % 900 == 0:  # ~every 30 min

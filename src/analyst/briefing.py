@@ -213,6 +213,10 @@ def build(conn, now: datetime | None = None) -> str:
         lines.append(f"Risk {risk_pct:g}% = {_money(equity * risk_pct / 100 if equity else None)} per trade · {settings.get('min_rr', 2.0):g}:1 minimum")
     else:
         lines.append("No MT5 account connected - setups are rated but not sized.")
+    from src.store import accounts as AC
+    for x in AC.extras(conn, max_age_h=24):
+        a = x.get("account") or {}
+        lines.append(f"Demo {x['login']}: equity {_money(a.get('equity'))} · {len(x['positions'])} open ({_signed(x['open_pl'])})")
     yday = (now_utc - timedelta(days=1)).date().isoformat()
     closed = [t for t in trades if t["close_time"][:10] in (yday, now_utc.date().isoformat())]
     if closed:

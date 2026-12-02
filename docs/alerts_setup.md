@@ -56,6 +56,38 @@ If the EA isn't running, alerts still arrive with Kora's chart only. Kora
 waits up to 9 seconds for the EA, then stops asking for 10 minutes. Turn the
 MT5 picture off with **Settings → Notifications → MT5 chart snapshots**.
 
+## Live + demo accounts
+
+Kora reads both accounts, analyses and journals both, and badges everything
+**LIVE** or **DEMO**: journal cards, trade history, open positions, the
+sidebar, position alerts ("DEMO · POSITION …") and the brief. Your live
+account stays the main one (balance, equity curve, sizing, risk limits).
+The demo is shown alongside it. The journal has a *Live + demo / Live only /
+Demo only* filter, and Kora's habit learning compares the two ("you win 61%
+on demo vs 38% live").
+
+Use the demo to test Kora's features safely: position alerts, partial and
+close calls, Telegram commands, and her setups, all without risking money.
+
+**One MT5 window only shows one account at a time**, so to watch both at once
+you need MT5 installed twice:
+
+1. Run the Deriv MT5 installer again. Click **Settings** on its first screen and
+   choose a different folder, e.g. `C:\Program Files\MetaTrader 5 Demo`.
+2. Open that second MT5, log into your **demo** account and tick *Save password*.
+   Keep your first MT5 on your **live** account.
+3. Add both paths to `.env` (right-click each MT5 shortcut → *Open file location*
+   to find `terminal64.exe`):
+   ```
+   MT5_PATH=C:\Program Files\MetaTrader 5\terminal64.exe
+   MT5_DEMO_PATH=C:\Program Files\MetaTrader 5 Demo\terminal64.exe
+   ```
+4. Double-click **`run_demo_mirror.bat`** (`update_kora.bat` starts it for you
+   from now on). The sidebar shows a **DEMO** line within a few seconds.
+
+With only one MT5 install, Kora still badges whichever account that window is
+logged into, and the trade history from both builds up in the journal.
+
 ## Talk to Kora on Telegram
 
 Once Telegram alerts work, your bot is also a two-way assistant. Message it

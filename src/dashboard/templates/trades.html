@@ -12,7 +12,7 @@
       <tbody>
       {% for t in trades %}
       <tr>
-        <td class="mono faint">{{ t.close_time[:16].replace('T',' ') }}</td><td class="muted">{{ t.source }}</td>
+        <td class="mono faint">{{ t.close_time[:16].replace('T',' ') }}</td><td class="muted">{% set ak = akind(t.account_id) %}{% if ak %}<span class="akind {{ ak }}">{{ ak|upper }}</span> {% endif %}{{ t.source }}</td>
         <td class="mono c-w">{{ t.symbol }}</td><td><span class="dir {{ t.direction }}">{{ t.direction|upper }}</span></td>
         <td class="mono">{{ t.volume }}</td><td class="mono">{{ '%.5g'|format(t.open_price) if t.open_price is not none else '—' }}</td>
         <td class="mono">{{ '%.5g'|format(t.close_price) if t.close_price is not none else '—' }}</td>

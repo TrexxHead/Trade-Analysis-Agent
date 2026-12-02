@@ -7,6 +7,7 @@
     <button type="submit" value="{{ k }}" onclick="this.form.elements.f.value=this.value" class="fchip {{ 'on' if f == k }}">{{ l }}</button>
     {% endfor %}
     <select class="field" name="sym" style="width:auto;padding:6px 10px;font-size:13px" onchange="this.form.submit()"><option value="">All symbols</option>{% for s in symbols %}<option {{ 'selected' if args.sym == s }}>{{ s }}</option>{% endfor %}</select>
+    <select class="field" name="acct" style="width:auto;padding:6px 10px;font-size:13px" onchange="this.form.submit()"><option value="">Live + demo</option><option value="live" {{ 'selected' if args.acct == 'live' }}>Live only</option><option value="demo" {{ 'selected' if args.acct == 'demo' }}>Demo only</option></select>
     <select class="field" name="setup" style="width:auto;padding:6px 10px;font-size:13px" onchange="this.form.submit()"><option value="">All setups</option>{% for s in setups %}<option {{ 'selected' if args.setup == s }}>{{ s }}</option>{% endfor %}</select>
     <select class="field" name="align" style="width:auto;padding:6px 10px;font-size:13px" onchange="this.form.submit()">
       <option value="">Any Kora alignment</option>{% for k, l in [('aligned','Aligned with Kora'),('against','Against Kora'),('discretionary','Discretionary')] %}<option value="{{ k }}" {{ 'selected' if args.align == k }}>{{ l }}</option>{% endfor %}</select>
@@ -40,6 +41,7 @@
         <span class="mono faint" style="font-size:11px">{{ D.parse_dt(j.close_time).strftime('%a %b %d') }}</span>
         <span class="mono" style="font-weight:600;font-size:13px;color:#fff" title="{{ j.symbol }}">{{ j.code }}</span>
         <span class="dir {{ j.direction }}" style="font-size:9.5px;padding:2px 8px">{{ j.direction|upper }}</span>
+        {% set ak = akind(j.account_id) %}{% if ak %}<span class="akind {{ ak }}">{{ ak|upper }}</span>{% endif %}
         <span class="mono c-{{ D.tone(j.pnl) }}" style="margin-left:auto;font-weight:600;font-size:14px">{{ ('%+.1fR'|format(j.r)) if j.r is not none else D.smoney(j.pnl) }}</span>
       </div>
       {% if j.chart %}

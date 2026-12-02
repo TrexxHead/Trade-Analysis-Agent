@@ -80,20 +80,22 @@ class KoraService:
             kv_set(self.conn, "symbol_specs", snap["specs"])
         # cloud mode: the account comes from the PC sync agent - a feed without an account (Deriv) must not wipe it
         synced = not snap.get("account") and kv_get(self.conn, "account_sync")
-        if not synced:
-            kv_set(self.conn, "orders", snap.get("orders", []))
         q = snap["quotes"]
         for code, quote in q.items():
             if code in self.day_open and not quote.get("day_open"):
                 quote["day_open"] = self.day_open[code]
         upsert_quotes(self.conn, q)
         self.paper_tick(q)
-        if synced:
-            self.track_equity(kv_get(self.conn, "account") or {})
+        if synced or not snap.get("account"):
+            if synced:
+                self.track_equity(kv_get(self.conn, "account") or {})
+            elif not kv_get(self.conn, "account"):
+                kv_set(self.conn, "positions", snap["positions"])
         else:
-            kv_set(self.conn, "account", snap["account"])
-            kv_set(self.conn, "positions", snap["positions"])
-            self.track_equity(snap["account"])
+            # live account -> primary; a demo (when a live one exists) is kept alongside with a DEMO badge
+            from src.store import accounts
+            if accounts.apply_snapshot(self.conn, snap["account"], snap["positions"], snap.get("orders", []), via="terminal") == "primary":
+                self.track_equity(snap["account"])
         state = self.control()
         kv_set(self.conn, "heartbeat", {
             "ts": now().isoformat(), "source": self.source.name, "latency_ms": self.source.latency_ms,
@@ -458,7 +460,8 @@ class KoraService:
         settings = get_settings(self.conn)
         if not settings["notify"].get("positions", True) or self.control()["state"] == "STOPPED":
             return
-        positions = kv_get(self.conn, "positions", []) or []
+        from src.store import accounts
+        positions = accounts.all_positions(self.conn)
         st_all = kv_get(self.conn, "position_watch", {}) or {}
         live_ids = {str(p["id"]) for p in positions}
         st_all = {k: v for k, v in st_all.items() if k in live_ids}

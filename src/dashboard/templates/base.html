@@ -48,11 +48,13 @@
         <div class="row">
           <span class="dot {{ 'bg-g pulse' if feed.online else 'bg-m' }}"></span>
           <span class="lbl">
-            {% if acct.account.login %}{{ acct.account.broker or 'MT5' }} · {{ acct.account.login }}{% if acct.sync %}<span class="sync-age{{ ' stale' if acct.sync.stale }}" title="Account mirrored from your PC{{ ' - PC offline, figures may be out of date' if acct.sync.stale }}"> · synced {{ acct.sync.ago }}</span>{% endif %}{% elif feed.online %}Feed online{% else %}Kora service offline{% endif %}
+            {% if acct.account.login %}{% if acct.account.type in ('DEMO','CONTEST') %}<span class="akind demo">DEMO</span> {% elif acct.account.type == 'REAL' %}<span class="akind live">LIVE</span> {% endif %}{{ acct.account.broker or 'MT5' }} · {{ acct.account.login }}{% if acct.sync %}<span class="sync-age{{ ' stale' if acct.sync.stale }}" title="Account mirrored from your PC{{ ' - PC offline, figures may be out of date' if acct.sync.stale }}"> · synced {{ acct.sync.ago }}</span>{% endif %}{% elif feed.online %}Feed online{% else %}Kora service offline{% endif %}
           </span>
         </div>
         <div class="eq" data-live="equity">{{ D.money(acct.equity if acct.equity is not none else acct.balance) }}</div>
         <div class="opl c-{{ D.tone(acct.open_pl) }}" data-live="openpl-side">{{ D.smoney(acct.open_pl) }} open</div>
+        {% for x in xaccts %}<div class="xacct" title="{{ x.account.broker or 'MT5' }} {{ x.login }} · seen {{ '%.0f'|format(x.age_h * 60) }} min ago">
+          <span class="akind demo">DEMO</span> {{ x.login }} · {{ D.money(x.account.equity) }}{% if x.positions %} · {{ x.positions|length }} open <span class="c-{{ D.tone(x.open_pl) }}">{{ D.smoney(x.open_pl) }}</span>{% endif %}</div>{% endfor %}
       </div>
     </div>
   </aside>

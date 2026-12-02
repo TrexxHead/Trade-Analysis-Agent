@@ -35,14 +35,15 @@
     <div class="posbox">
       <a class="drow" data-toggle=".posbox" style="grid-template-columns:{{ cols }}">
         <span class="chev">▸</span>
-        <span style="font-weight:600;color:#fff">{{ p.code }}</span>
+        <span style="font-weight:600;color:#fff">{{ p.code }}{% if p.acct_kind == 'demo' %} <span class="akind demo">DEMO</span>{% endif %}</span>
         <span class="dir {{ p.direction }}" style="padding:3px 0">{{ p.direction|upper }}</span>
         <span class="mono muted">{{ p.entry_s }}</span>
         <span class="mono" data-live="pos:{{ p.id }}:cur">{{ p.cur_s }}</span>
         <span class="mono c-r">{{ p.sl_s }}</span>
         <span class="mono c-g">{{ p.tp_s }}</span>
         <span class="mono muted">{{ p.volume }}</span>
-        <span class="c-{{ p.kora.tone if p.kora else 'm' }}" style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ p.kora.text if p.kora else '—' }}</span>
+        {% if p.next %}<span class="c-{{ p.next.tone }}" style="font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="{{ p.next.reasons|join(' ') }}">{{ p.next.emoji }} {{ p.next.text }}</span>
+        {% else %}<span class="c-{{ p.kora.tone if p.kora else 'm' }}" style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ p.kora.text if p.kora else '—' }}</span>{% endif %}
         <span class="mono c-{{ p.pnl_t }}" style="font-weight:600;text-align:right" data-live="pos:{{ p.id }}:pnl">{{ p.pnl_s }}</span>
       </a>
       <div class="posdetail" style="padding:6px 20px 18px 50px;gap:28px;flex-wrap:wrap;align-items:flex-end;background:var(--bg-sunk)">
@@ -53,6 +54,7 @@
         <div><div class="note">Duration</div><div class="mono">{{ p.dur }}</div></div>
         <div><div class="note">Swap</div><div class="mono">{{ D.smoney(p.swap) }}</div></div>
         <div><div class="note">Ticket</div><div class="mono">{{ p.id }}</div></div>
+        {% if p.next %}<div style="flex-basis:100%"><div class="note">Kora's next step: {{ p.next.text }}</div>{% for r in p.next.reasons[:4] %}<div style="font-size:12.5px">• {{ r }}</div>{% endfor %}</div>{% endif %}
         <div style="min-width:150px"><div class="note">Kora alignment</div>
           <div style="display:flex;align-items:center;gap:8px;margin-top:4px"><div class="bar t5" style="flex:1"><i class="{{ 'grad' if not p.kora or p.kora.tone != 'r' else 'bg-r' }}" style="width:{{ p.kora.conf if p.kora else 0 }}%"></i></div><span class="mono c-{{ p.kora.tone if p.kora else 'm' }}" style="font-size:12px">{{ '%d%%'|format(p.kora.conf) if p.kora else '—' }}</span></div></div>
         <div style="margin-left:auto;display:flex;gap:8px">
@@ -110,7 +112,7 @@
       <tbody>
       {% for t in hist %}
       <tr style="cursor:pointer" onclick="location.href='/trades/{{ t.id }}'">
-        <td class="faint" data-localtime="{{ t.close_time }}" data-fmt="datetime"></td><td style="font-weight:600;color:#fff" title="{{ t.symbol }}">{{ t.code }}</td>
+        <td class="faint" data-localtime="{{ t.close_time }}" data-fmt="datetime"></td><td style="font-weight:600;color:#fff" title="{{ t.symbol }}">{{ t.code }}{% set ak = akind(t.account_id) %}{% if ak == 'demo' %} <span class="akind demo">DEMO</span>{% endif %}</td>
         <td><span class="dir {{ t.direction }}">{{ t.direction|upper }}</span></td><td>{{ t.volume }}</td>
         <td>{{ '%.5g'|format(t.open_price) if t.open_price is not none else '—' }}</td><td>{{ '%.5g'|format(t.close_price) if t.close_price is not none else '—' }}</td>
         <td class="muted">{{ t.dur }}</td><td class="muted">{{ t.setup or '—' }}</td>

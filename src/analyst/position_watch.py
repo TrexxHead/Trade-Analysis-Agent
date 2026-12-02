@@ -123,7 +123,7 @@ def message(p: dict, a: dict, html: bool = True) -> str:
     b = (lambda x: f"<b>{x}</b>") if html else (lambda x: x)
     side = "BUY" if _sign(p) > 0 else "SELL"
     pnl = p.get("profit", 0) + p.get("swap", 0)
-    title = f"POSITION · {p['code']} {side} {p['volume']:g}"
+    title = f"{'DEMO · ' if p.get('acct_kind') == 'demo' else ''}POSITION · {p['code']} {side} {p['volume']:g}"
     lines = [f"{a['emoji']} {b(title)} · {b(a['headline'])}",
              f"Now {p.get('current_price', 0):,.{d}f} · {a['r']:+.1f}R · {'+' if pnl >= 0 else '-'}${abs(pnl):,.2f}"
              + (f" · best +{a['mfe_r']:.1f}R" if a["mfe_r"] >= 0.5 else "")]
@@ -153,6 +153,6 @@ def intro(p: dict, a: dict, rep: dict | None, html: bool = True) -> str:
         else:
             view = f"Against my {rep['bias'].lower()} read ({rep['confidence']}%). I'll be watching this one closely."
     stop = "No stop-loss set! Add one now." if not p.get("stop_loss") else "Stop is in."
-    title = f"Watching your {p['code']} {side} {p['volume']:g}"
+    title = f"Watching your {'DEMO ' if p.get('acct_kind') == 'demo' else ''}{p['code']} {side} {p['volume']:g}"
     return (f"👀 {b(title)}\n{view} {stop}\n"
             f"I'll only message you if something changes: news, structure, a turn in my read, or a profit to protect.")

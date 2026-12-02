@@ -46,11 +46,26 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--once", action="store_true")
     ap.add_argument("--days", type=int, default=30, help="closed-trade history to send on start (default 30)")
+    ap.add_argument("--path", help="terminal64.exe of a SECOND MT5 install (e.g. your demo) to read instead of the default one")
+    ap.add_argument("--local", action="store_true", help="write into this PC's Kora database instead of the cloud server")
+    ap.add_argument("--demo", action="store_true", help="read the terminal at MT5_DEMO_PATH from .env (your demo install)")
     args = ap.parse_args()
+    if args.demo:
+        args.path = args.path or os.environ.get("MT5_DEMO_PATH")
+        if not args.path:
+            raise SystemExit("Set MT5_DEMO_PATH in .env to your demo terminal64.exe (see docs/alerts_setup.md, 'Live + demo').")
+    if args.path:
+        os.environ["MT5_PATH"] = args.path
+        for k in ("MT5_LOGIN", "MT5_PASSWORD", "MT5_SERVER"):   # those belong to the main terminal
+            os.environ.pop(k, None)
     url, token = os.environ.get("KORA_CLOUD_URL"), os.environ.get("KORA_SYNC_TOKEN")
-    if not url or not token:
+    if args.local or not url:
+        if not args.local:
+            print("No KORA_CLOUD_URL set - writing into this PC's database (same as --local).")
+        args.local = True
+    elif not url or not token:
         raise SystemExit("Set KORA_CLOUD_URL and KORA_SYNC_TOKEN in .env first (see docs/cloud_setup.md).")
-    if not url.startswith("https://") and "127.0.0.1" not in url and "localhost" not in url:
+    if not args.local and not url.startswith("https://") and "127.0.0.1" not in url and "localhost" not in url:
         raise SystemExit("KORA_CLOUD_URL must start with https:// so your account data is encrypted in transit.")
 
     from src.analyst.config import instruments
@@ -76,10 +91,18 @@ def main():
                 now = datetime.now(timezone.utc)
                 body["trades"] = mt5_local.fetch_trades(now - timedelta(days=days), now + timedelta(days=1))
                 body["days"] = days
-            r = post(url, token, body)
+            if args.local:
+                from src.store import accounts
+                from src.store.db import kora_connection
+                where = accounts.apply_snapshot(kora_connection(), body["account"], body["positions"], body["orders"],
+                                                None, body.get("trades"), via="local-agent")
+                r = {"trades": len(body.get("trades") or []), "stored_as": where}
+            else:
+                r = post(url, token, body)
             if "trades" in body:
                 last_trades, days = time.time(), 3   # after the first full send, only recent days
-                print(f"{datetime.now():%H:%M:%S} synced account + {r.get('trades', 0)} trades")
+                kind = "DEMO" if (body["account"] or {}).get("type") in ("DEMO", "CONTEST") else "LIVE"
+                print(f"{datetime.now():%H:%M:%S} synced {kind} account {body['account'].get('login')} + {r.get('trades', 0)} trades")
         except urllib.error.HTTPError as e:
             msg = e.read().decode(errors="replace")[:200]
             print(f"{datetime.now():%H:%M:%S} server said {e.code}: {msg}", file=sys.stderr)

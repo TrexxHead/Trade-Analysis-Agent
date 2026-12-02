@@ -91,8 +91,9 @@ def cmd_brief() -> tuple[str, list | None]:
 def cmd_positions() -> str:
     from src.analyst import position_watch as PW
     from src.store.db import kv_get, latest_analyses
+    from src.store import accounts
     conn = _conn()
-    pos = kv_get(conn, "positions", []) or []
+    pos = accounts.all_positions(conn)
     if not pos:
         return "No open positions. Flat is a position too. /setups shows what I'd look at."
     reps = latest_analyses(conn)

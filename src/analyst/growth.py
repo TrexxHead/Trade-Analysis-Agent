@@ -109,7 +109,19 @@ def profile(conn, trades: list[dict] | None = None, days: int = 120) -> dict:
     trades = trades if trades is not None else get_trades(conn)
     since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
     ts = [t for t in trades if t["close_time"] >= since and not str(t["id"]).startswith("sim:")]
-    out = {"n": len(ts), "net": _net(ts), "win_rate": _wr(ts), "strengths": [], "leaks": [], "days": days}
+    from src.store import accounts as AC
+    areg = AC.registry(conn)
+    try:
+        from src.analyst.config import get_settings
+        use_demo = get_settings(conn).get("learn_from_demo", True)
+    except Exception:
+        use_demo = True
+    demo = [t for t in ts if AC.kind(areg, t.get("account_id")) == "demo"]
+    live = [t for t in ts if AC.kind(areg, t.get("account_id")) != "demo"]
+    if not use_demo:
+        ts = live
+    out = {"n": len(ts), "net": _net(ts), "win_rate": _wr(ts), "strengths": [], "leaks": [], "days": days,
+           "n_live": len(live), "n_demo": len(demo)}
     if len(ts) < MIN_N:
         return out
     base_wr, base_avg = _wr(ts), _net(ts) / len(ts)
@@ -212,6 +224,22 @@ def profile(conn, trades: list[dict] | None = None, days: int = 120) -> dict:
             out["leaks"].append({"id": "emotion", "emotion": worst[0], "impact": -_net(worst[1]), "n": len(worst[1]),
                                  "text": f"When you log '{worst[0]}', you lose: {_money(_net(worst[1]))} over {len(worst[1])} trades.",
                                  "rule": f"If you feel {worst[0]}, close the platform for 15 minutes before any trade."})
+    # demo vs live: do you trade differently when the money is real?
+    if len(demo) >= MIN_N and len(live) >= MIN_N:
+        dw, lw = _wr(demo), _wr(live)
+        dh = sum(map(_mins, demo)) / len(demo)
+        lh = sum(map(_mins, live)) / len(live)
+        txt = (f"Demo vs live: {dw:.0%} vs {lw:.0%} wins, average hold {dh:.0f} vs {lh:.0f} min "
+               f"({len(demo)} demo, {len(live)} live trades).")
+        if dw - lw >= 0.12:
+            out["leaks"].append({"id": "demo_gap", "impact": abs(_net(live)) * 0.3 + 1, "n": len(live),
+                                 "text": txt + " You trade better when it isn't real money. That gap is psychology, not strategy.",
+                                 "rule": "Trade live exactly like demo today: same size rules, same setups, no extra trades."})
+        elif lw >= dw:
+            out["strengths"].append({"id": "live_ok", "impact": max(_net(live), 0),
+                                     "text": txt + " You hold your standard with real money on the line."})
+        else:
+            out["strengths"].append({"id": "demo_info", "impact": 0, "text": txt})
     for k in ("strengths", "leaks"):
         out[k].sort(key=lambda x: -x.get("impact", 0))
     out["base_wr"], out["base_avg"] = base_wr, base_avg

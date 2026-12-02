@@ -204,7 +204,10 @@ def _shell():
                (("/trades", SUBPAGES["trades"]), ("/mistakes", SUBPAGES["mistakes"]),
                 ("/backtests", SUBPAGES["backtests"]), ("/pnl-calendar", SUBPAGES["pnl"]))]
     last_dec = list_decisions(conn, limit=1)
+    from src.store import accounts as AC
+    areg = AC.registry(conn)
     return {
+        "akind": lambda account_id: AC.kind(areg, account_id), "xaccts": AC.extras(conn),
         "PAGES": PAGES, "SUBPAGES": SUBPAGES, "NAV_GROUPS": NAV_GROUPS, "TABBED": TABBED, "feed": feed, "acct": acct, "D": D,
         "settings": settings, "search_index": search, "my_strategies": _my_strategy_names(settings), "n_positions": len(acct["positions"]),
         "mood": "content" if (acct["day_pl"] or 0) >= 0 else "concerned",
@@ -229,16 +232,27 @@ def api_sync():
     if not isinstance(d, dict):
         return jsonify({"error": "expected JSON"}), 400
     conn = _conn()
-    for k in SYNC_KEYS:
-        if k in d and isinstance(d[k], (dict, list)):
-            kv_set(conn, k, d[k])
-    n = 0
+    from src.store import accounts
     trades = [t for t in (d.get("trades") or []) if isinstance(t, dict)
               and all(t.get(f) is not None for f in ("id", "source", "account_id", "symbol", "direction", "open_time", "close_time", "pnl"))]
+    acct = d.get("account") if isinstance(d.get("account"), dict) else {}
+    where = "primary"
+    if acct.get("login"):
+        where = accounts.apply_snapshot(conn, acct, d.get("positions") if isinstance(d.get("positions"), list) else [],
+                                        d.get("orders") if isinstance(d.get("orders"), list) else [],
+                                        d.get("symbol_specs") if isinstance(d.get("symbol_specs"), dict) else None, trades, via="pc-sync")
+    else:
+        for k in SYNC_KEYS:
+            if k in d and isinstance(d[k], (dict, list)):
+                kv_set(conn, k, d[k])
+        if trades:
+            from src.store.db import upsert_trades
+            upsert_trades(conn, trades)
+    n = len(trades)
     if trades:
-        from src.store.db import upsert_trades
-        n = upsert_trades(conn, trades)
-        kv_set(conn, "history_sync", {"at": D.utcnow().isoformat(), "trades": len(trades), "days": d.get("days"), "via": "pc-sync"})
+        kv_set(conn, "history_sync", {"at": D.utcnow().isoformat(), "trades": n, "days": d.get("days"), "via": "pc-sync"})
+    if where == "extra":
+        return jsonify({"ok": True, "trades": n, "stored_as": "demo"})
     if d.get("quotes") and isinstance(d["quotes"], dict):
         kv_set(conn, "broker_quotes", d["quotes"])   # broker-side prices, for comparing with the feed
     kv_set(conn, "account_sync", {"at": D.utcnow().isoformat(), "host": str(d.get("host") or "")[:60],
@@ -760,6 +774,16 @@ def positions():
     acct = D.account_state(conn, trades)
     pos = D.enrich_positions(conn, acct["positions"], acct["equity"])
     risk = D.risk_model(conn, acct, pos)
+    from src.store import accounts as AC
+    for e in AC.extras(conn, max_age_h=0.5):
+        pos += [{**p, "acct_kind": "demo"} for p in D.enrich_positions(conn, e["positions"], (e.get("account") or {}).get("equity"))]
+    from src.analyst.position_watch import ACTIONS
+    watch = kv_get(conn, "position_watch", {}) or {}
+    for p in pos:     # the position manager's current call for each trade
+        last = (watch.get(str(p["id"])) or {}).get("last") or {}
+        if last.get("action") and last["action"] != "HOLD":
+            sev, emoji, head = ACTIONS[last["action"]]
+            p["next"] = {"emoji": emoji, "text": head, "tone": "r" if sev >= 3 else "a", "reasons": last.get("reasons") or []}
     s2c = D.symbol_to_code()
     tab = request.args.get("tab", "open")
     hsym, hdays = request.args.get("sym", ""), request.args.get("days", 30, type=int)
@@ -821,7 +845,10 @@ def journal():
     flt = request.args.get("f", "all")
     fsym, fsetup, falign = request.args.get("sym", ""), request.args.get("setup", ""), request.args.get("align", "")
     fq, fstart, fend = request.args.get("q", "").strip().lower(), request.args.get("start", ""), request.args.get("end", "")
-    all_trades = list(reversed(get_trades(conn)))
+    facct = request.args.get("acct", "")
+    from src.store import accounts as AC
+    areg = AC.registry(conn)
+    all_trades = [t for t in reversed(get_trades(conn)) if not facct or AC.kind(areg, t["account_id"]) == facct]
     trades = [t for t in all_trades if (not fsym or t["symbol"] == fsym) and (not fsetup or (t.get("setup") or "Untagged") == fsetup)
               and (not fstart or t["close_time"][:10] >= fstart) and (not fend or t["close_time"][:10] <= fend)
               and (not fq or fq in ((t.get("notes") or "") + " " + (t.get("setup") or "") + " " + t["symbol"]).lower())]
@@ -1462,7 +1489,7 @@ def api_settings():
                     nn[kk] = max(1, min(48, int(vv)))
                 else:
                     nn[kk] = bool(vv)
-        elif k == "research_live":
+        elif k in ("research_live", "learn_from_demo"):
             cur[k] = bool(v)
         elif k == "auto_tune":
             cur[k] = bool(v)

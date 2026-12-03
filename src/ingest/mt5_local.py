@@ -36,6 +36,18 @@ def available() -> bool:
         return False
 
 
+def find_terminals() -> list[str]:
+    """terminal64.exe files in the usual install places (for a helpful error message)."""
+    import glob
+    roots = [os.environ.get("ProgramFiles", r"C:\Program Files"), os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"),
+             os.path.join(os.environ.get("APPDATA", ""), "..", "Local", "Programs")]
+    out = []
+    for r in roots:
+        if r and os.path.isdir(r):
+            out += glob.glob(os.path.join(r, "*", "terminal64.exe")) + glob.glob(os.path.join(r, "*", "*", "terminal64.exe"))
+    return sorted({os.path.normpath(p) for p in out})[:6]
+
+
 def connect():
     """Initialise (once) and return the MetaTrader5 module, or raise with a
     readable reason."""
@@ -48,7 +60,13 @@ def connect():
         raise RuntimeError("The MetaTrader5 package isn't installed (Windows only): pip install MetaTrader5") from e
     kwargs = {}
     if os.environ.get("MT5_PATH"):
-        kwargs["path"] = os.environ["MT5_PATH"]
+        path = os.environ["MT5_PATH"].strip().strip('"').strip("'")
+        if not os.path.isfile(path):
+            found = find_terminals()
+            hint = (" MT5 installs found on this PC: " + " | ".join(found)) if found else \
+                " Find yours: with MT5 open, run in PowerShell:  Get-Process terminal64 | Select-Object Path"
+            raise RuntimeError(f"MT5_PATH in .env points to a file that doesn't exist ({path}).{hint}")
+        kwargs["path"] = path
     if os.environ.get("MT5_LOGIN"):
         kwargs.update(login=int(os.environ["MT5_LOGIN"]), password=os.environ.get("MT5_PASSWORD", ""),
                       server=os.environ.get("MT5_SERVER", ""))

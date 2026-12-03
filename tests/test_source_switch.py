@@ -61,3 +61,26 @@ def test_explicit_source_is_respected(tmp_path, monkeypatch):
     monkeypatch.setattr(mt5_local, "health", lambda: {"terminal": True})
     asyncio.run(svc.maybe_switch_source())
     assert svc.source.name == "deriv"
+
+
+def test_bad_mt5_path_gives_a_clear_message(tmp_path, monkeypatch):
+    import sys
+    import types
+    from src.ingest import mt5_local
+    fake = types.ModuleType("MetaTrader5")
+    fake.initialize = lambda **k: True
+    monkeypatch.setitem(sys.modules, "MetaTrader5", fake)
+    monkeypatch.setattr(mt5_local, "_mt5", None)
+    real = tmp_path / "Deriv MT5" / "terminal64.exe"
+    real.parent.mkdir()
+    real.write_text("x")
+    monkeypatch.setenv("ProgramFiles", str(tmp_path))
+    monkeypatch.setenv("MT5_PATH", r'"C:\Program Files\MetaTrader 5\terminal64.exe"')
+    try:
+        mt5_local.connect()
+        assert False, "should have raised"
+    except RuntimeError as e:
+        msg = str(e)
+    assert "doesn't exist" in msg and str(real) in msg
+    monkeypatch.setenv("MT5_PATH", f'"{real}"')      # quotes in .env are fine
+    assert mt5_local.connect() is fake

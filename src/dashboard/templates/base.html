@@ -51,6 +51,7 @@
             {% if acct.account.login %}{% if acct.account.type in ('DEMO','CONTEST') %}<span class="akind demo">DEMO</span> {% elif acct.account.type == 'REAL' %}<span class="akind live">LIVE</span> {% endif %}{{ acct.account.broker or 'MT5' }} · {{ acct.account.login }}{% if acct.sync %}<span class="sync-age{{ ' stale' if acct.sync.stale }}" title="Account mirrored from your PC{{ ' - PC offline, figures may be out of date' if acct.sync.stale }}"> · synced {{ acct.sync.ago }}</span>{% endif %}{% elif feed.online %}Feed online{% else %}Kora service offline{% endif %}
           </span>
         </div>
+        {% if afresh.age_s is not none and afresh.age_s > 90 and not acct.sync %}<div class="acct-stale" title="Kora hasn't read this account from MT5 recently">updated {{ D.duration((D.utcnow() - D.timedelta_s(afresh.age_s)).isoformat()) }} ago</div>{% endif %}
         <div class="eq" data-live="equity">{{ D.money(acct.equity if acct.equity is not none else acct.balance) }}</div>
         <div class="opl c-{{ D.tone(acct.open_pl) }}" data-live="openpl-side">{{ D.smoney(acct.open_pl) }} open</div>
         {% for x in xaccts %}<div class="xacct" title="{{ x.account.broker or 'MT5' }} {{ x.login }} · seen {{ '%.0f'|format(x.age_h * 60) }} min ago">
@@ -95,6 +96,8 @@
     {% if not feed.hb %}{% set fw = "Prices aren't live: the Kora service isn't running. Start it with  py -3.13 scripts/run_kora.py  (or double-click update_kora.bat)." %}
     {% elif not feed.online %}{% set fw = "Prices are frozen: the Kora service stopped " ~ D.duration(feed.hb.ts) ~ " ago (PC asleep, or its window was closed). Start it again with  py -3.13 scripts/run_kora.py" %}
     {% elif feed.feed_ok == false %}{% set fw = "Prices are frozen: the data feed is failing (" ~ (feed.feed_error or 'unknown error')[:140] ~ "). Check MT5 is open and logged in." %}
+    {% elif afresh.reading_demo_only %}{% set fw = "Your live balance isn't updating: Kora is reading your DEMO terminal (" ~ afresh.terminal_login ~ "). Add MT5_PATH (your LIVE terminal64.exe) to .env, keep the demo in MT5_DEMO_PATH, and restart Kora." %}
+    {% elif feed.online and feed.source != 'mt5' and acct.account.login and not acct.sync %}{% set fw = "Prices are live, but your balance and positions aren't: Kora is on the Deriv feed because MT5 isn't connected. Open MT5 and log in; Kora switches over within a minute." %}
     {% elif feed.broker_connected == false %}{% set fw = "Prices are frozen: MT5 isn't connected to the broker. In MT5: File → Login to Trade Account." %}{% endif %}
     <div class="feed-warn" id="feed-warn" {% if not fw %}style="display:none"{% endif %}><i data-lucide="wifi-off"></i><span>{{ fw or '' }}</span></div>
     {% if feed.sim %}<div class="sim-banner">SIMULATED DATA — the Kora service is running with KORA_DATA_SOURCE=sim. Prices, positions and account figures are not real.</div>{% endif %}

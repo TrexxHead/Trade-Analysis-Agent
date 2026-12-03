@@ -103,6 +103,22 @@ def all_positions(conn) -> list[dict]:
     return out
 
 
+def freshness(conn) -> dict:
+    """How current the main (live) account figures are, and which account the terminal is showing."""
+    seen = kv_get(conn, "account_seen") or {}
+    term = kv_get(conn, "terminal_account") or {}
+    out = {"age_s": None, "terminal_login": term.get("login"), "terminal_type": term.get("type"), "reading_demo_only": False}
+    if seen.get("at"):
+        out["age_s"] = (datetime.now(timezone.utc) - datetime.fromisoformat(seen["at"])).total_seconds()
+    if term.get("type") in ("DEMO", "CONTEST") and live_seen(conn):
+        try:
+            tage = (datetime.now(timezone.utc) - datetime.fromisoformat(term["at"])).total_seconds()
+        except (KeyError, ValueError):
+            tage = 9e9
+        out["reading_demo_only"] = tage < 120 and (out["age_s"] is None or out["age_s"] > 120)
+    return out
+
+
 def apply_snapshot(conn, acct: dict, positions: list[dict], orders: list[dict] | None = None,
                    specs: dict | None = None, trades: list[dict] | None = None, via: str = "") -> str:
     """Store one account's state in the right place. Returns 'primary' or 'extra'."""
@@ -114,6 +130,7 @@ def apply_snapshot(conn, acct: dict, positions: list[dict], orders: list[dict] |
         store_extra(conn, acct, positions, orders, via)
         return "extra"
     kv_set(conn, "account", acct)
+    kv_set(conn, "account_seen", {"at": _now(), "login": acct.get("login"), "via": via})
     kv_set(conn, "positions", tag_positions(positions, acct))
     if orders is not None:
         kv_set(conn, "orders", orders)

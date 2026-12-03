@@ -420,3 +420,7 @@ def spark_path(values: list[float], w: int = 120, h: int = 28) -> str:
     lo, hi = min(values), max(values)
     sx, sy = w / (len(values) - 1), (h - 4) / ((hi - lo) or 1)
     return " ".join(f"{'L' if i else 'M'}{i * sx:.1f} {h - 2 - (v - lo) * sy:.1f}" for i, v in enumerate(values))
+
+
+def timedelta_s(seconds: float):
+    return timedelta(seconds=seconds)

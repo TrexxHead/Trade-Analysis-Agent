@@ -69,3 +69,22 @@ def test_pages_show_badges(tmp_path, monkeypatch):
     assert "mt5:d1" in only and "mt5:l1" not in only
     p = c.get("/positions").get_data(as_text=True)
     assert "DEMO" in p and "40123456" in p          # demo position + sidebar demo line
+
+
+def test_warns_when_terminal_is_the_demo(tmp_path, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from src.dashboard import app as A
+    from src.store.db import kv_set
+    db = tmp_path / "f.db"
+    monkeypatch.setattr(A, "_conn", lambda: get_connection(db))
+    monkeypatch.setattr(A, "DASHBOARD_PASSWORD", None)
+    conn = get_connection(db)
+    AC.apply_snapshot(conn, LIVE, [], [])
+    kv_set(conn, "account_seen", {"at": (datetime.now(timezone.utc) - timedelta(minutes=30)).isoformat()})
+    kv_set(conn, "terminal_account", {"login": DEMO["login"], "type": "DEMO", "at": datetime.now(timezone.utc).isoformat()})
+    AC.apply_snapshot(conn, DEMO, POS, [])
+    kv_set(conn, "heartbeat", {"ts": datetime.now(timezone.utc).isoformat(), "source": "mt5", "feed_ok": True})
+    f = AC.freshness(conn)
+    assert f["reading_demo_only"] and f["age_s"] > 1000
+    page = A.app.test_client().get("/").get_data(as_text=True)
+    assert "Kora is reading your DEMO terminal" in page and "updated" in page

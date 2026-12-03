@@ -98,7 +98,9 @@ class KoraService:
         else:
             # live account -> primary; a demo (when a live one exists) is kept alongside with a DEMO badge
             from src.store import accounts
-            if accounts.apply_snapshot(self.conn, snap["account"], snap["positions"], snap.get("orders", []), via="terminal") == "primary":
+            a = snap["account"]
+            kv_set(self.conn, "terminal_account", {"login": a.get("login"), "type": a.get("type"), "at": now().isoformat()})
+            if accounts.apply_snapshot(self.conn, a, snap["positions"], snap.get("orders", []), via="terminal") == "primary":
                 self.track_equity(snap["account"])
         state = self.control()
         kv_set(self.conn, "heartbeat", {

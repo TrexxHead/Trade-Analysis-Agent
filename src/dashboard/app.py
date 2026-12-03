@@ -258,7 +258,7 @@ def _shell():
     from src.store import accounts as AC
     areg = AC.registry(conn)
     return {
-        "akind": lambda account_id: AC.kind(areg, account_id), "xaccts": AC.extras(conn),
+        "akind": lambda account_id: AC.kind(areg, account_id), "xaccts": AC.extras(conn), "afresh": AC.freshness(conn),
         "PAGES": PAGES, "SUBPAGES": SUBPAGES, "NAV_GROUPS": NAV_GROUPS, "TABBED": TABBED, "TAB_SETS": TAB_SETS,
         "TAB_LABELS": TAB_LABELS, "nav_parent": _parent, "feed": feed, "acct": acct, "D": D,
         "settings": settings, "search_index": search, "my_strategies": _my_strategy_names(settings), "n_positions": len(acct["positions"]),

@@ -56,6 +56,7 @@ def main():
             raise SystemExit("Set MT5_DEMO_PATH in .env to your demo terminal64.exe (see docs/alerts_setup.md, 'Live + demo').")
     if args.path:
         os.environ["MT5_PATH"] = args.path
+        os.environ["KORA_MT5_PATH_LOCKED"] = "1"
         for k in ("MT5_LOGIN", "MT5_PASSWORD", "MT5_SERVER"):   # those belong to the main terminal
             os.environ.pop(k, None)
     url, token = os.environ.get("KORA_CLOUD_URL"), os.environ.get("KORA_SYNC_TOKEN")

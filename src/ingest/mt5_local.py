@@ -48,6 +48,28 @@ def find_terminals() -> list[str]:
     return sorted({os.path.normpath(p) for p in out})[:6]
 
 
+MT5_KEYS = ("MT5_PATH", "MT5_LOGIN", "MT5_PASSWORD", "MT5_SERVER")
+ENV_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), ".env")
+
+
+def refresh_env() -> None:
+    """Re-read the MT5_* lines from .env, so a corrected MT5_PATH applies on the next retry - no restart.
+    .env wins over a stale Windows environment variable of the same name."""
+    try:
+        from dotenv import dotenv_values
+        vals = dotenv_values(ENV_FILE)
+    except Exception:
+        return
+    if os.environ.get("KORA_MT5_PATH_LOCKED"):     # set by the demo reader, which passes its own --path
+        return
+    for k in MT5_KEYS:
+        if k in vals:
+            if vals[k]:
+                os.environ[k] = vals[k]
+            else:
+                os.environ.pop(k, None)
+
+
 def connect():
     """Initialise (once) and return the MetaTrader5 module, or raise with a
     readable reason."""
@@ -58,6 +80,7 @@ def connect():
         import MetaTrader5 as mt5
     except ImportError as e:
         raise RuntimeError("The MetaTrader5 package isn't installed (Windows only): pip install MetaTrader5") from e
+    refresh_env()
     kwargs = {}
     if os.environ.get("MT5_PATH"):
         path = os.environ["MT5_PATH"].strip().strip('"').strip("'")

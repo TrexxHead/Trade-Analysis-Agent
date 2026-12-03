@@ -84,3 +84,19 @@ def test_bad_mt5_path_gives_a_clear_message(tmp_path, monkeypatch):
     assert "doesn't exist" in msg and str(real) in msg
     monkeypatch.setenv("MT5_PATH", f'"{real}"')      # quotes in .env are fine
     assert mt5_local.connect() is fake
+
+
+def test_env_edit_applies_without_restart(tmp_path, monkeypatch):
+    from src.ingest import mt5_local
+    env = tmp_path / ".env"
+    env.write_text('MT5_PATH="C:\\\\new\\\\terminal64.exe"\n')
+    monkeypatch.setattr(mt5_local, "ENV_FILE", str(env))
+    monkeypatch.setenv("MT5_PATH", r"C:\old\terminal64.exe")       # stale value from startup / Windows env
+    monkeypatch.delenv("KORA_MT5_PATH_LOCKED", raising=False)
+    mt5_local.refresh_env()
+    import os
+    assert os.environ["MT5_PATH"] == r"C:\new\terminal64.exe"
+    monkeypatch.setenv("KORA_MT5_PATH_LOCKED", "1")
+    monkeypatch.setenv("MT5_PATH", r"C:\demo\terminal64.exe")
+    mt5_local.refresh_env()
+    assert os.environ["MT5_PATH"] == r"C:\demo\terminal64.exe"    # the demo reader keeps its own path

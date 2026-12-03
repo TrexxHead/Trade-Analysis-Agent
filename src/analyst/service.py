@@ -56,6 +56,7 @@ class KoraService:
         self.wl = load_watchlist()
         self.all_instruments = instruments()
         self.source = make_source(self.all_instruments)
+        self._mt5_down_since = None
         self.started_at = now()
         self.last_cycle: datetime | None = None
         self.last_calendar: datetime | None = None
@@ -69,10 +70,13 @@ class KoraService:
         except Exception as e:
             # keep the heartbeat alive so the hub shows *why* data stopped, and retry next tick
             kv_set(self.conn, "feed_error", {"at": now().isoformat(), "error": str(e)})
+            if self.source.name == "mt5" and self._mt5_down_since is None:
+                self._mt5_down_since = now()
             hb = kv_get(self.conn, "heartbeat") or {}
             kv_set(self.conn, "heartbeat", {**hb, "ts": now().isoformat(), "source": self.source.name,
                                             "feed_ok": False, "feed_error": str(e)})
             return
+        self._mt5_down_since = None
         if kv_get(self.conn, "feed_error"):
             self.conn.execute("DELETE FROM kv WHERE key = 'feed_error'")
             self.conn.commit()
@@ -463,6 +467,45 @@ class KoraService:
             photo = lambda: snapshot.photos_for(rep, best, candles, settings)   # noqa: E731
         notify.notify_once(self.conn, key, notify.setup_message(rep, best), within_hours=cool, html=html, photo=photo)
 
+    async def _switch_to(self, name: str, why: str):
+        from src.live.sources import DerivSource, MT5Source
+        new = MT5Source(self.all_instruments) if name == "mt5" else DerivSource(self.all_instruments)
+        await new.start()
+        old, self.source = self.source, new
+        try:
+            await old.close()
+        except Exception:
+            pass
+        self._mt5_down_since = None
+        print(f"Data source switched to {name}: {why}")
+        add_decision(self.conn, f"FEED — now using {'your MT5 terminal' if name == 'mt5' else 'the Deriv public feed'}", "b", why)
+        if name == "mt5":
+            self.sync_history(days=365)
+
+    async def maybe_switch_source(self):
+        """Auto mode: use MT5 whenever it's open and logged in, and fall back to Deriv's free feed when it isn't.
+        Kora no longer needs a restart after you open MT5."""
+        if (os.environ.get("KORA_DATA_SOURCE") or "auto").lower() != "auto":
+            return
+        from src.ingest import mt5_local
+        if not mt5_local.available():
+            return
+        try:
+            if self.source.name == "mt5":
+                if self._mt5_down_since and now() - self._mt5_down_since > timedelta(minutes=2):
+                    await self._switch_to("deriv", "MT5 stopped answering for 2 minutes (closed or disconnected). "
+                                                   "Prices and analysis continue on the Deriv feed; I'll switch back as soon as MT5 is available.")
+                return
+            if self.source.name not in ("deriv", "metaapi"):
+                return
+            h = await asyncio.to_thread(mt5_local.health)
+            kv_set(self.conn, "mt5_probe", {"at": now().isoformat(), "ok": bool(h.get("terminal")), "broker": h.get("broker"),
+                                             "error": h.get("error")})
+            if h.get("terminal"):
+                await self._switch_to("mt5", "Your MT5 terminal is available, so I'm reading prices, positions and history straight from it.")
+        except Exception as e:
+            kv_set(self.conn, "mt5_probe", {"at": now().isoformat(), "ok": False, "error": str(e)})
+
     def watch_my_strategies(self, candles, reports, settings, stats, active, state):
         """Scan every saved strategy of yours, forward-test its signals, and message new ones with Kora's take."""
         from src.analyst import strategy_watch as SW
@@ -732,6 +775,7 @@ class KoraService:
                             kv_set(self.conn, "agent_control", {**ctl, "run_now": False})
                         await self.cycle(ctl["state"])
                     if tick % 30 == 0:  # ~every minute
+                        await self.maybe_switch_source()
                         try:
                             from src.analyst import journal as JR
                             from src.store import accounts as ACC

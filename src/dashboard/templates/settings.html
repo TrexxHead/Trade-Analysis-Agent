@@ -8,7 +8,10 @@
       {% set hb = feed.hb or {} %}
       {% for name, desc, ok, status in [
         ('Kora service', 'Live feed + scheduled analysis (scripts/run_kora.py)', feed.online, ('Running · ' ~ (feed.source or '') ~ (' · ' ~ (feed.latency|round|int) ~ ' ms' if feed.latency else '')) if feed.online else 'Offline'),
-        ('MT5 terminal (free)', 'Live prices, positions, balance and history straight from your Deriv MT5 app', feed.source == 'mt5', 'In use' if feed.source == 'mt5' else ('Package installed — open MT5 and restart Kora' if mt5_pkg else 'Windows only · pip install MetaTrader5')),
+        ('MT5 terminal (free)', 'Live prices, positions, balance and history straight from your Deriv MT5 app', feed.source == 'mt5' and feed.online,
+         ('In use' ~ ('' if feed.broker_connected != false else ' · not logged in to the broker')) if feed.source == 'mt5' and feed.online
+         else ('Not connected: ' ~ ((mt5_probe.error or 'MT5 not open')[:110]) ~ ' · Kora retries every minute, no restart needed' if mt5_pkg and mt5_probe
+               else ('Waiting for MT5 · Kora checks every minute, no restart needed' if mt5_pkg else 'Windows only · pip install MetaTrader5'))),
         ('Deriv public feed (free)', 'Live prices and candles for every instrument, no account needed', feed.source == 'deriv', 'In use' if feed.source == 'deriv' else 'Fallback when MT5 is closed'),
         ('MetaApi (optional, paid)', 'Cloud bridge to MT5 — only needed if MT5 can\'t run on this PC', metaapi_ok, 'Configured' if metaapi_ok else 'Not needed'),
         ('Deriv API token', 'Deriv-native (non-MT5) trade history, optional', deriv_ok, 'Configured' if deriv_ok else 'Not configured'),

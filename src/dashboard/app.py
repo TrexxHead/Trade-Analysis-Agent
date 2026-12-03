@@ -1073,6 +1073,7 @@ def settings_page():
                            instruments=instruments(), defaults=DEFAULT_SETTINGS, llm_ok=llm.available(), llm_st=llm.status(),
                            deriv_ok=bool(os.environ.get("DERIV_API_TOKEN")),
                            mt5_pkg=__import__("src.ingest.mt5_local", fromlist=["available"]).available(),
+                           mt5_probe=kv_get(conn, "mt5_probe"),
                            metaapi_ok=bool(os.environ.get("METAAPI_TOKEN") and os.environ.get("METAAPI_ACCOUNT_ID")))
 
 

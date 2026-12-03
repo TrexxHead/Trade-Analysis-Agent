@@ -379,8 +379,13 @@ def resolve_source_name() -> str:
         if mt5_local.available():
             mt5_local.connect()
             return "mt5"
-    except Exception:
-        pass
+    except Exception as e:
+        try:
+            from datetime import datetime, timezone
+            from src.store.db import kora_connection, kv_set
+            kv_set(kora_connection(), "mt5_probe", {"at": datetime.now(timezone.utc).isoformat(), "ok": False, "error": str(e)})
+        except Exception:
+            pass
     if os.environ.get("METAAPI_TOKEN") and os.environ.get("METAAPI_ACCOUNT_ID"):
         return "metaapi"
     return "deriv"

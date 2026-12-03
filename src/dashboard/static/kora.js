@@ -94,6 +94,15 @@
         K.lastDecisionId = ld.id;
       }
       K.onLive.forEach((fn) => fn(d));
+      const fw = document.getElementById('feed-warn');
+      if (fw) {   // show / clear the frozen-prices warning without a reload
+        const f = d.feed, span = fw.querySelector('span');
+        const msg = !f.online ? 'Prices are frozen: the Kora service has stopped (PC asleep, or its window was closed). Start it again with  py -3.13 scripts/run_kora.py'
+          : f.feed_ok === false ? `Prices are frozen: the data feed is failing (${(f.feed_error || 'unknown error').slice(0, 140)}). Check MT5 is open and logged in.`
+          : f.broker_connected === false ? "Prices are frozen: MT5 isn't connected to the broker. In MT5: File → Login to Trade Account." : '';
+        fw.style.display = msg ? '' : 'none';
+        if (msg) span.textContent = msg;
+      }
     } catch (e) { /* offline - keep last values */ }
   }
   setInterval(poll, 2000);

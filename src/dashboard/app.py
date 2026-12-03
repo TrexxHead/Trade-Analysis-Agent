@@ -1215,7 +1215,9 @@ def api_live():
     last = list_decisions(conn, 1)
     return jsonify({
         "values": vals, "quotes": quotes, "feed": {"online": feed["online"], "source": feed["source"],
-                                                   "latency": feed.get("latency"), "state": feed["state"]},
+                                                   "latency": feed.get("latency"), "state": feed["state"],
+                                                   "feed_ok": feed.get("feed_ok", True), "feed_error": feed.get("feed_error"),
+                                                   "broker_connected": feed.get("broker_connected", True)},
         "positions": len(acct["positions"]), "mood": "content" if (acct["day_pl"] or 0) >= 0 else "concerned",
         "last_decision": last[0] if last else None, "next_cycle": hb.get("next_cycle"),
     })

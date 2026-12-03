@@ -91,6 +91,12 @@
     </header>
     {% if feed.online and not feed.feed_ok %}<div class="sim-banner" style="background:rgba(255,107,97,.1);border-color:rgba(255,107,97,.25);color:var(--r)">{{ 'MT5' if feed.source == 'mt5' else 'The data feed' }} isn't responding: {{ feed.feed_error }}. Kora retries every few seconds; check the MT5 app is open and logged in. Figures on screen may be stale.</div>
     {% elif feed.online and not feed.broker_connected %}<div class="sim-banner">MT5 is open but not connected to the Deriv server, so prices aren't updating. Check your internet connection and MT5 login.</div>{% endif %}
+    {% set fw = none %}
+    {% if not feed.hb %}{% set fw = "Prices aren't live: the Kora service isn't running. Start it with  py -3.13 scripts/run_kora.py  (or double-click update_kora.bat)." %}
+    {% elif not feed.online %}{% set fw = "Prices are frozen: the Kora service stopped " ~ D.duration(feed.hb.ts) ~ " ago (PC asleep, or its window was closed). Start it again with  py -3.13 scripts/run_kora.py" %}
+    {% elif feed.feed_ok == false %}{% set fw = "Prices are frozen: the data feed is failing (" ~ (feed.feed_error or 'unknown error')[:140] ~ "). Check MT5 is open and logged in." %}
+    {% elif feed.broker_connected == false %}{% set fw = "Prices are frozen: MT5 isn't connected to the broker. In MT5: File → Login to Trade Account." %}{% endif %}
+    <div class="feed-warn" id="feed-warn" {% if not fw %}style="display:none"{% endif %}><i data-lucide="wifi-off"></i><span>{{ fw or '' }}</span></div>
     {% if feed.sim %}<div class="sim-banner">SIMULATED DATA — the Kora service is running with KORA_DATA_SOURCE=sim. Prices, positions and account figures are not real.</div>{% endif %}
     <main>
       {% for title, keys in TAB_SETS.items() %}{% if active in keys %}

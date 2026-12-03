@@ -230,6 +230,17 @@ PRESETS += [
     },
 ]
 
+PRESETS += [{
+    "id": "atg_ema60_macd", "name": "60 EMA + MACD zero cross (ATG)", "family": "Trend following", "styles": ["scalp", "intraday"],
+    "instruments": ["V75", "V10", "V10S"],
+    "evidence": "ATG Traders' V75 / V10 (1s) M5 method: price crosses the 60 EMA and the MACD bars (12/26, signal 2) cross zero the same way. A YouTube method; stop, target and timing rules are Kora's testing choices.",
+    "params": {"long": [c(px(), "crosses_above", ind("ema", period=60), within=3), c(ind("macd", "macd", fast=12, slow=26, signal=2), "crosses_above", v(0), within=3),
+                        c(px(), ">", ind("ema", period=60)), c(ind("macd", "macd", fast=12, slow=26, signal=2), ">", v(0))],
+               "mirror": True, "stop": {"type": "swing", "bars": 6}, "exit": "fixed_r", "tp_r": 2.0, "max_hold": 36},
+    "variants": [{}, {"exit": "opposite"},
+                 {"max_ext": {"ref": ind("ema", period=60), "atr": 1.5}, "chop": {"ref": ind("ema", period=60), "bars": 24, "max": 4}, "cooldown": 3}],
+}]
+
 # Which trading styles each library setup suits, and the timeframes each style is tested on.
 STYLE_TFS = {"scalp": ["M5"], "intraday": ["M15", "H1"], "swing": ["H4"]}
 STYLE_HOLD = {"scalp": "minutes to an hour", "intraday": "a few hours", "swing": "a day to a few days"}
@@ -238,6 +249,7 @@ _DEFAULT_STYLES = {
     "rsi2": ["scalp", "intraday", "swing"], "bb_reversion": ["scalp", "intraday"], "squeeze": ["scalp", "intraday", "swing"],
     "macd_trend": ["intraday", "swing"], "adx_pullback": ["intraday", "swing"], "us_open_breakout": ["intraday"],
     "ichimoku": ["intraday", "swing"], "stoch_trend": ["scalp", "intraday", "swing"],
+    "atg_ema60_macd": ["scalp", "intraday"],
     "struct_choch_fvg": ["scalp", "intraday"], "struct_sweep_demand": ["scalp", "intraday", "swing"], "struct_ote": ["intraday", "swing"],
 }
 for _p in PRESETS:

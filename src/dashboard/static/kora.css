@@ -468,3 +468,4 @@ fieldset:disabled .bx,fieldset:disabled [data-add]{display:none}
 @media (max-width:800px){.pbrow{grid-template-columns:1fr}.pbstyles{grid-template-columns:1fr}}
 .feed-warn{display:flex;gap:10px;align-items:center;padding:10px 22px;background:rgba(255,98,89,.12);border-bottom:1px solid rgba(255,98,89,.35);color:#ffb1ab;font-size:13px;font-weight:500}.feed-warn svg{width:16px;height:16px;flex:none}
 .acct-stale{font-size:11px;color:#ffc34d;margin-top:2px}
+.bref{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:10px 12px}.bref summary{cursor:pointer}.bref-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 0;border-top:1px solid var(--line)}.bref-row .bchk{min-width:250px;margin:0}

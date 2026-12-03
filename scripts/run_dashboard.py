@@ -28,7 +28,14 @@ def main():
                         help="127.0.0.1 = this machine only (default). The cloud server runs behind Caddy on 127.0.0.1 too.")
     args = parser.parse_args()
 
-    from src.analyst import llm
+    from src.analyst import llm, strategy_fixes
+    from src.store.db import kora_connection
+    try:
+        msg = strategy_fixes.apply(kora_connection())
+        if msg:
+            print(msg)
+    except Exception as e:
+        print(f"strategy update skipped: {e}")
     llm.warm_up()   # load the Claude SDK in the background so Kora's first answer isn't slow
     print(f"Dashboard running at http://{args.host}:{args.port} (Ctrl+C to stop)")
     try:

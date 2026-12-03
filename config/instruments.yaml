@@ -13,6 +13,7 @@
 instruments:
   - {code: STEP,     symbol: "Step Index", deriv_symbol: stpRNG,            name: "Step Index",     kind: Synthetics, digits: 1, currencies: []}
   - {code: V10,      symbol: "Volatility 10 Index", deriv_symbol: R_10,   name: "Volatility 10",  kind: Synthetics, digits: 3, currencies: []}
+  - {code: V10S,     symbol: "Volatility 10 (1s) Index", deriv_symbol: 1HZ10V, name: "Volatility 10 (1s)", kind: Synthetics, digits: 2, currencies: []}
   - {code: V25,      symbol: "Volatility 25 Index", deriv_symbol: R_25,   name: "Volatility 25",  kind: Synthetics, digits: 3, currencies: []}
   - {code: V75,      symbol: "Volatility 75 Index", deriv_symbol: R_75,   name: "Volatility 75",  kind: Synthetics, digits: 2, currencies: []}
   - {code: V100,     symbol: "Volatility 100 Index", deriv_symbol: R_100,  name: "Volatility 100", kind: Synthetics, digits: 2, currencies: []}

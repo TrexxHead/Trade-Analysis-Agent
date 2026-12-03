@@ -52,7 +52,7 @@
       if ('value' in o) return String(o.value);
       let s;
       if ('price' in o) s = o.price;
-      else { const c = this.cat[o.ind] || { name: o.ind, params: {}, outputs: [] }; const ps = Object.values({ ...c.params, ...(o.params || {}) }).join(',');
+      else { const c = this.cat[o.ind] || { name: o.ind, params: {}, outputs: [] }; const ps = Object.keys(c.params).map((k) => (o.params || {})[k] ?? c.params[k]).join(',');
         s = `${c.name}${ps ? '(' + ps + ')' : ''}${c.outputs.length > 1 ? ' ' + (o.out || c.outputs[0]) : ''}`; }
       return o.shift ? `${s} [${o.shift} ago]` : s;
     }
@@ -68,7 +68,7 @@
       if ('value' in o) extra = `<input class="field bnum" data-path="${path}.value" type="number" step="any" value="${o.value}">`;
       else if (o.ind) {
         const c = this.cat[o.ind] || { params: {}, outputs: [] };
-        extra = Object.entries({ ...c.params, ...(o.params || {}) }).map(([k, v]) => `<label class="bp">${k}<input class="field bnum" data-path="${path}.params.${k}" type="number" step="any" value="${v}"></label>`).join('');
+        extra = [...Object.keys(c.params), ...Object.keys(o.params || {}).filter((k) => !(k in c.params))].map((k) => [k, (o.params || {})[k] ?? c.params[k]]).map(([k, v]) => `<label class="bp">${k}<input class="field bnum" data-path="${path}.params.${k}" type="number" step="any" value="${v}"></label>`).join('');
         if (c.outputs.length > 1) extra += `<select class="field bsel" data-path="${path}.out">${c.outputs.map((x) => `<option ${x === (o.out || c.outputs[0]) ? 'selected' : ''}>${x}</option>`).join('')}</select>`;
       }
       if (!('value' in o)) extra += `<label class="bp adv" title="Use the value from N candles ago">ago<input class="field bnum" data-path="${path}.shift" type="number" min="0" value="${o.shift || 0}" style="width:46px"></label>`;
@@ -120,11 +120,25 @@
             <input class="field" type="number" min="0" max="24" data-session="0" value="${p.session ? p.session[0] : ''}" placeholder="any" style="width:70px">–
             <input class="field" type="number" min="0" max="24" data-session="1" value="${p.session ? p.session[1] : ''}" placeholder="any" style="width:70px"></div></div>
         </div>
+        ${this.refineHTML()}
         ${p.exit === 'cond' ? this.listHTML('exit_long', 'Exit a buy when ALL of these are true', p.mirror ? 'sells use the mirror' : '') + (p.mirror ? '' : this.listHTML('exit_short', 'Exit a sell when ALL of these are true', '')) : ''}
         </fieldset>
         <div class="bplain"><b>In plain English:</b> ${this.plain()}</div>`;
       this.bind();
       if (window.lucide) lucide.createIcons();
+    }
+    refineHTML() {
+      const p = this.p, me = p.max_ext, ch = p.chop, on = !!(me || ch || p.cooldown);
+      const ref = (o, path) => this.operandHTML(o || { ind: 'ema', params: { period: 60 } }, path);
+      return `<details class="bref" ${on ? 'open' : ''}><summary><b>Refinements</b> <span class="note">optional nuance: late entries, choppy markets, spacing between trades${on ? ' · on' : ''}</span></summary>
+        <div class="note" style="margin:6px 0 8px">Every rule is checked when the candle <b>closes</b>, so a wick that pokes through a line and falls back doesn't count. Use <b>⋯ → within N candles</b> on a rule to let two crosses happen close together instead of on the same candle.</div>
+        <div class="bref-row"><label class="bchk"><input type="checkbox" data-refine="max_ext" ${me ? 'checked' : ''}> Too late? Skip if price is more than</label>
+          ${me ? `<input class="field bnum" type="number" step="0.1" data-path="max_ext.atr" value="${me.atr}"> <span class="bp">ATR from</span> ${ref(me.ref, 'max_ext.ref')}` : '<span class="note">e.g. 1 ATR from the 60 EMA: stops you buying a candle that already ran far</span>'}</div>
+        <div class="bref-row"><label class="bchk"><input type="checkbox" data-refine="chop" ${ch ? 'checked' : ''}> Choppy? Skip if price crossed</label>
+          ${ch ? `${ref(ch.ref, 'chop.ref')} <span class="bp">more than</span><input class="field bnum" type="number" min="0" data-path="chop.max" value="${ch.max}"><span class="bp">times in the last</span><input class="field bnum" type="number" min="2" data-path="chop.bars" value="${ch.bars}"><span class="bp">candles</span>`
+            : '<span class="note">avoids flip-flopping when price keeps crossing the same line</span>'}</div>
+        <div class="bref-row"><label class="bchk" style="min-width:0">Wait</label><input class="field bnum" type="number" min="0" data-path="cooldown" value="${p.cooldown || 0}"><span class="bp">candles after a signal before the next one</span></div>
+      </details>`;
     }
     plain() {
       const p = this.p, j = (l) => l.map((c) => this.describe(c)).join(', and ');
@@ -133,12 +147,20 @@
       const st = p.stop.type === 'atr' ? `${p.stop.mult} ATR away` : p.stop.type === 'swing' ? `beyond the last ${p.stop.bars} candles` : `${p.stop.pct}% away`;
       s += ` Stop ${st}. Exit rule: ${((this.exits || {})[p.exit] || p.exit).replace(/^Exit when /, 'when ')}${p.exit === 'fixed_r' ? ` (${p.tp_r}R)` : ''}.`;
       if (p.session) s += ` New trades only ${p.session[0]}:00–${p.session[1]}:00 UTC.`;
+      if (p.max_ext) s += ` Skip if price is more than ${p.max_ext.atr} ATR from ${this.describeOp(p.max_ext.ref)} (too late).`;
+      if (p.chop) s += ` Skip if price crossed ${this.describeOp(p.chop.ref)} more than ${p.chop.max} times in the last ${p.chop.bars} candles (choppy).`;
+      if (p.cooldown) s += ` At least ${p.cooldown} candles between signals.`;
       return esc(s);
     }
     get(path) { return path.split('.').reduce((o, k) => (o == null ? o : o[k]), this.p); }
     put(path, val) { const ks = path.split('.'), last = ks.pop(); let o = this.p; for (const k of ks) { o[k] ??= {}; o = o[k]; } o[last] = val; }
     bind() {
       const R = this.root;
+      R.querySelectorAll("[data-refine]").forEach((el) => el.onchange = () => {
+        const k = el.dataset.refine;
+        this.p[k] = el.checked ? (k === 'max_ext' ? { ref: { ind: 'ema', params: { period: 60 } }, atr: 1.0 } : { ref: { ind: 'ema', params: { period: 60 } }, bars: 20, max: 3 }) : null;
+        this.render(); this.onChange();
+      });
       R.querySelectorAll('[data-path]').forEach((el) => {
         el.onchange = () => {
           const path = el.dataset.path; let v = el.type === 'checkbox' ? el.checked : el.value;

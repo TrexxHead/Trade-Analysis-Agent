@@ -42,6 +42,8 @@ DASHBOARD_PASSWORD = os.environ.get("DASHBOARD_PASSWORD")
 SYNC_TOKEN = os.environ.get("KORA_SYNC_TOKEN")   # shared secret the PC sync agent sends (cloud mode)
 
 app = Flask(__name__)
+app.json.sort_keys = False   # keep indicator settings in their natural order (MACD fast, slow, signal)
+app.jinja_env.policies["json.dumps_kwargs"] = {"sort_keys": False}
 
 
 def _secret_key() -> str:
@@ -732,7 +734,7 @@ def api_strategies():
         elif not params.get("long") and not params.get("short"):
             return jsonify({"ok": False, "message": "Add at least one entry rule"}), 400
         find.update({"template": "rules", "params": params, "name": (body.get("name") or find["name"]).strip()[:48],
-                     "notes": (body.get("notes") or "").strip()[:600], "instruments": clean_instruments(body.get("instruments"))})
+                     "notes": (body.get("notes") or "").strip()[:3000], "instruments": clean_instruments(body.get("instruments"))})
         return save(f"Saved {find['name']}")
     if act == "save" and find:
         d = body.get("data") or {}

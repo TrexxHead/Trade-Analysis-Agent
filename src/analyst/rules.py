@@ -13,6 +13,10 @@ tested, paper-traded and used live by Kora:
     "tp_r": 1.5, "trail": 14, "trail_atr": 3.0, "max_hold": 48,
     "session": [7, 17] | null,     # UTC hours when new entries are allowed
     "directions": "both" | "long" | "short" | "drift",
+    # optional refinements (nuance without more rules):
+    "max_ext":  {"ref": operand, "atr": 1.0},              # too late: skip if price is > N ATR from the reference line
+    "chop":     {"ref": operand, "bars": 20, "max": 3},     # choppy: skip if price crossed the line > max times in the last bars
+    "cooldown": 0,                                          # candles to wait after a signal before taking another
   }
   cond    = {"a": operand, "op": ">" | "<" | ">=" | "<=" | "crosses_above" | "crosses_below" | "rising" | "falling",
              "b": operand, "within": 1}
@@ -46,7 +50,7 @@ DEFAULT_PARAMS = {
     "entry_tf": "M15", "long": [], "short": [], "mirror": False, "exit_long": [], "exit_short": [],
     "stop": {"type": "atr", "mult": 1.5, "bars": 10, "pct": 0.5, "max_atr": 4.0},
     "exit": "fixed_r", "tp_r": 1.5, "trail": 14, "trail_atr": 3.0, "max_hold": 48,
-    "session": None, "directions": "both",
+    "session": None, "directions": "both", "max_ext": None, "chop": None, "cooldown": 0,
 }
 
 # oscillators whose 'mirror' value for shorts is not just the same number
@@ -257,6 +261,28 @@ def allowed_dirs(p: dict, meta: dict) -> set:
     return {"long", "short"} if d == "both" else {d}
 
 
+def refinements_ok(ctx: Ctx, i: int, p: dict) -> bool:
+    """The optional nuance: not too far from the line (late entry), not in a chop zone."""
+    a = ctx.atr[i]
+    me = p.get("max_ext") or {}
+    if me.get("ref") and me.get("atr"):
+        ref = ctx.val(me["ref"], i)
+        if ref is not None and a and abs(ctx.c[i]["close"] - ref) > float(me["atr"]) * a:
+            return False
+    ch = p.get("chop") or {}
+    if ch.get("ref") and ch.get("max") is not None:
+        bars, crosses = int(ch.get("bars") or 20), 0
+        for j in range(max(1, i - bars + 1), i + 1):
+            r0, r1 = ctx.val(ch["ref"], j - 1), ctx.val(ch["ref"], j)
+            if r0 is None or r1 is None:
+                continue
+            if (ctx.c[j - 1]["close"] - r0) * (ctx.c[j]["close"] - r1) < 0:
+                crosses += 1
+        if crosses > int(ch["max"]):
+            return False
+    return True
+
+
 def signal_at(ctx: Ctx, i: int, p: dict, dirs: set) -> dict | None:
     if i < 1 or ctx.atr[i] is None:
         return None
@@ -265,6 +291,8 @@ def signal_at(ctx: Ctx, i: int, p: dict, dirs: set) -> dict | None:
         h = _hour(ctx.c[i]["time"])
         if not (lo <= h < hi if lo <= hi else (h >= lo or h < hi)):
             return None
+    if not refinements_ok(ctx, i, p):
+        return None
     for direction, conds in (("long", p["long"]), ("short", p["short"])):
         if direction not in dirs or not ctx.all_true(conds, i):
             continue
@@ -372,12 +400,14 @@ def signals(ctx: Ctx, p: dict, meta: dict, start: int = 0) -> list[dict]:
     dirs = allowed_dirs(p, meta)
     out = []
     prev = {"long": False, "short": False}
+    cool, last = int(p.get("cooldown") or 0), -10 ** 9
     for i in range(max(start, 1), ctx.n - 1):
         s = signal_at(ctx, i, p, dirs)
         # a rule that stays true for many candles is one signal, not one per candle
         cur = {"long": bool(s and s["direction"] == "long"), "short": bool(s and s["direction"] == "short")}
-        if s and not prev[s["direction"]]:
+        if s and not prev[s["direction"]] and i - last > cool:
             out.append(s)
+            last = i
         prev = cur
     return out
 
@@ -479,6 +509,9 @@ def live_signal(candles: list[dict], params: dict, meta: dict) -> dict | None:
         return None
     # don't re-fire a rule that was already true on the previous candle
     if signal_at(ctx, i - 1, p, {s["direction"]}):
+        return None
+    cool = int(p.get("cooldown") or 0)
+    if cool and any(signal_at(ctx, j, p, allowed_dirs(p, meta)) for j in range(max(1, i - cool), i)):
         return None
     return s
 

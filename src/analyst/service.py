@@ -757,6 +757,13 @@ class KoraService:
         telegram_bot.start_in_background()
         await self.source.start()
         self.purge_simulation()
+        try:
+            from src.analyst import strategy_fixes
+            msg = strategy_fixes.apply(self.conn)
+            if msg:
+                print(msg)
+        except Exception as e:
+            print(f"strategy update skipped: {e}", file=sys.stderr)
         self.sync_history(days=365)
         if not kv_get(self.conn, "agent_control"):
             kv_set(self.conn, "agent_control", {"state": "RUNNING", "run_now": False})

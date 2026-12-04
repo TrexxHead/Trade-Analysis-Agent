@@ -25,8 +25,9 @@ try:
 except Exception:  # Windows without the tzdata package
     NY = None
 
-MODELS = {"A": "4H sweep + 15m BOS + FVG", "B": "NY one-box opening range", "C": "Daily open sweep + 1H BOS"}
-MODEL_TF = {"A": "M15", "B": "M5", "C": "H1"}
+MODELS = {"A": "4H sweep + 15m BOS + FVG", "B": "NY one-box opening range", "C": "Daily open sweep + 1H BOS",
+          "D": "5 AM 4H range: 4H close outside sets the day's direction"}
+MODEL_TF = {"A": "M15", "B": "M5", "C": "H1", "D": "M15"}
 EXITS = {"target": "The model's own target", "fixed_2r": "Take profit at 2R", "scale": "Half at the model's target, rest to the next level (breakeven after)"}
 
 DEFAULTS = {
@@ -34,6 +35,8 @@ DEFAULTS = {
     "B": {"box_time": "09:30", "box_minutes": 15, "valid_until": "12:00", "stop_mode": "mid", "target_mode": "level",
           "min_rr": 1.0, "max_hold": 78, "exit": "target"},
     "C": {"day_start_utc": 0, "bias": "prev_day", "entry_frac": 0.5, "min_rr": 1.0, "max_hold": 24, "exit": "target"},
+    "D": {"zone_hour": 5, "zone_clock": "new_york", "zone": "wicks", "confirm_candles": 2, "entry_mode": "retest", "stop_mode": "opposite",
+          "target_mode": "2r", "valid_until": "17:00", "min_rr": 1.0, "max_hold": 48, "exit": "target"},
 }
 # For the Build & test form
 SCHEMA = {
@@ -46,6 +49,14 @@ SCHEMA = {
     "C": [("day_start_utc", "Day starts at (UTC hour; broker server midnight)", "int"), ("bias", "Daily bias", ["prev_day", "ema", "both"]),
           ("entry_frac", "Entry depth into the open-to-break zone (0 = at the break, 1 = at the open)", "float"),
           ("min_rr", "Minimum reward:risk", "float"), ("max_hold", "Max hold (1H candles)", "int")],
+    "D": [("zone_hour", "Zone candle: the 4H candle opening at (hour)", "int"),
+          ("zone_clock", "On which clock", ["new_york", "jamaica_utc-5"]),
+          ("zone", "Zone lines at the candle's", ["wicks", "bodies"]),
+          ("confirm_candles", "4H candles allowed to confirm (close outside)", "int"),
+          ("entry_mode", "15M entry", ["retest", "close"]),
+          ("stop_mode", "Stop", ["opposite", "mid", "atr"]), ("target_mode", "Target", ["2r", "3r", "zone"]),
+          ("valid_until", "No new entries after (New York)", "str"), ("min_rr", "Minimum reward:risk", "float"),
+          ("max_hold", "Max hold (15M candles)", "int")],
 }
 
 
@@ -286,10 +297,89 @@ def setups_c(c, p, atr, start=0, end=None):
     return out
 
 
-SETUPS = {"A": setups_a, "B": setups_b, "C": setups_c}
 
 
 # --------------------------------------------------------------- simulation
+def _clock(p):
+    """New York time (moves with US daylight saving) or a fixed UTC-5 clock (Jamaica)."""
+    if p.get("zone_clock") == "jamaica_utc-5":
+        return lambda t: (t - timedelta(hours=5)).replace(tzinfo=None)
+    return _ny
+
+
+def setups_d(c, p, atr, start=0, end=None):
+    """Model D on 15M candles: the 4H candle that opens at 05:00 New York (OANDA / TradingView alignment:
+    4H candles open 01, 05, 09, 13, 17, 21 NY) marks the zone. The next 4H candles' CLOSES decide the day:
+    close above -> buys only, close below -> sells only, inside -> wait for the next 4H close. Wicks back
+    into the zone don't count. Entry on 15M: a limit on the retest of the broken edge, or at the 4H close."""
+    T = _times(c)
+    clk = _clock(p)
+    NYT = [clk(t) for t in T]
+    zh = int(p["zone_hour"])
+    vh, vm = _parse_hm(p["valid_until"])
+    n, out = len(c), []
+    end = n if end is None else end
+
+    def block(i0, h0):
+        """15M indices of the 4H candle starting at NY hour h0 on the day of bar i0 (None if incomplete)."""
+        d = NYT[i0].date()
+        idx = [k for k in range(i0, min(n, i0 + 20)) if NYT[k].date() == d and h0 <= NYT[k].hour < h0 + 4]
+        return idx if len(idx) >= 12 else None    # need most of the 16 bars
+
+    i = 0
+    while i < n:
+        t = NYT[i]
+        if t.hour == zh and t.minute == 0:
+            z = block(i, zh)
+            if not z:
+                i += 1
+                continue
+            zc = [c[k] for k in z]
+            if p.get("zone") == "bodies":
+                hi = max(zc[0]["open"], zc[-1]["close"])
+                lo = min(zc[0]["open"], zc[-1]["close"])
+            else:
+                hi, lo = max(x["high"] for x in zc), min(x["low"] for x in zc)
+            if hi <= lo:
+                i = z[-1] + 1
+                continue
+            j0, sign, conf = z[-1] + 1, 0, None
+            for step in range(int(p.get("confirm_candles", 2))):
+                h0 = zh + 4 * (step + 1)
+                if j0 >= n or NYT[j0].hour != h0 or NYT[j0].date() != t.date():
+                    break
+                b = block(j0, h0)
+                if not b:
+                    break
+                close = c[b[-1]]["close"]
+                if close > hi or close < lo:
+                    sign, conf = (1 if close > hi else -1), b[-1]
+                    break
+                j0 = b[-1] + 1
+            if sign and start <= conf < end:
+                edge = hi if sign > 0 else lo
+                a = atr[conf] or (hi - lo)
+                market = p.get("entry_mode") == "close"
+                entry = c[conf]["close"] if market else edge
+                stop = {"opposite": lo if sign > 0 else hi, "mid": (hi + lo) / 2, "atr": entry - sign * a}[p.get("stop_mode", "opposite")]
+                risk = abs(entry - stop)
+                if risk > 0:
+                    tp = {"2r": entry + sign * 2 * risk, "3r": entry + sign * 3 * risk,
+                          "zone": edge + sign * max(hi - lo, 2 * risk)}[p.get("target_mode", "2r")]
+                    expire = conf
+                    while expire + 1 < n and NYT[expire + 1].date() == t.date() and (NYT[expire + 1].hour, NYT[expire + 1].minute) < (vh, vm):
+                        expire += 1
+                    out.append({"placed": conf, "sign": sign, "entry": entry, "stop": stop, "tp": tp, "tp2": entry + sign * 3 * risk,
+                                "expire": max(expire, conf + 1), "cancel_through": lo if sign > 0 else hi, "market": market,
+                                "zone": [lo, hi],
+                                "why": f"{zh:02d}:00 NY 4H zone {lo:.5g}-{hi:.5g}; 4H closed {'above' if sign > 0 else 'below'} it"
+                                       f" -> {'buys' if sign > 0 else 'sells'} today, {'enter at the 4H close' if market else 'buy/sell the retest of the edge'}"})
+            i = (j0 if j0 > i else i + 1)
+            continue
+        i += 1
+    return out
+
+
 def simulate(c, s, exit_style, max_hold, cost=0.0):
     """Limit order -> fill -> exit. Returns (r, fill_index, bars_held, reason) or None if never filled."""
     sign, entry, stop = s["sign"], s["entry"], s["stop"]
@@ -298,8 +388,8 @@ def simulate(c, s, exit_style, max_hold, cost=0.0):
         return None
     tp = s["tp"] if exit_style in ("target", "scale") else entry + sign * 2 * risk
     n = len(c)
-    fill = None
-    for j in range(s["placed"] + 1, min(n, s["expire"] + 1)):
+    fill = s["placed"] if s.get("market") else None
+    for j in ([] if s.get("market") else range(s["placed"] + 1, min(n, s["expire"] + 1))):
         k = c[j]
         touched = (k["low"] <= entry) if sign > 0 else (k["high"] >= entry)
         if not touched:
@@ -417,3 +507,61 @@ def live_setup(candles, params, meta):
             return {**s, "i": s["placed"], "direction": "long" if s["sign"] > 0 else "short", "risk": abs(s["entry"] - s["stop"]),
                     "entry_type": "limit"}
     return None
+
+
+SETUPS = {"A": setups_a, "B": setups_b, "C": setups_c, "D": setups_d}
+
+
+def zone_today(c, p) -> dict | None:
+    """Model D status for the latest New York day in the candles: zone, bias and what Kora is waiting for."""
+    if not c:
+        return None
+    p = params_for({**p, "model": "D"})
+    T = _times(c)
+    NYT = [_clock(p)(t) for t in T]
+    d = NYT[-1].date()
+    zh = int(p["zone_hour"])
+    z = [k for k in range(len(c)) if NYT[k].date() == d and zh <= NYT[k].hour < zh + 4]
+    if NYT[-1].hour < zh + 4 or len(z) < 12:
+        return {"state": "forming", "text": f"Zone forming: the {zh:02d}:00 4H candle closes at {zh + 4:02d}:00."}
+    zc = [c[k] for k in z]
+    if p.get("zone") == "bodies":
+        hi, lo = max(zc[0]["open"], zc[-1]["close"]), min(zc[0]["open"], zc[-1]["close"])
+    else:
+        hi, lo = max(x["high"] for x in zc), min(x["low"] for x in zc)
+    out = {"zone": [lo, hi], "state": "inside", "bias": None}
+    for step in range(int(p.get("confirm_candles", 2))):
+        h0 = zh + 4 * (step + 1)
+        b = [k for k in range(len(c)) if NYT[k].date() == d and h0 <= NYT[k].hour < h0 + 4]
+        if not b:
+            break
+        complete = NYT[-1].hour >= h0 + 4 or NYT[-1].date() > d
+        if not complete:
+            last = c[b[-1]]["close"]
+            side = "above" if last > hi else "below" if last < lo else "inside"
+            out["text"] = (f"Zone {lo:,.2f}-{hi:,.2f} ({zh:02d}:00 NY 4H). The {h0:02d}:00 4H candle is still open, currently {side} "
+                           f"the zone; only its close at {h0 + 4:02d}:00 NY counts.")
+            return out
+        close = c[b[-1]]["close"]
+        if close > hi or close < lo:
+            sign = 1 if close > hi else -1
+            edge = hi if sign > 0 else lo
+            out.update(state="bias", bias="long" if sign > 0 else "short")
+            out["text"] = (f"Zone {lo:,.2f}-{hi:,.2f} ({zh:02d}:00 NY 4H). The {h0:02d}:00 4H candle closed {'above' if sign > 0 else 'below'} "
+                           f"it at {close:,.2f}: {'BUYS' if sign > 0 else 'SELLS'} today. "
+                           + (f"Watching 15M for the retest of {edge:,.2f}." if p.get("entry_mode") != "close" else "Entry was at that close."))
+            return out
+    out["text"] = f"Zone {lo:,.2f}-{hi:,.2f} ({zh:02d}:00 NY 4H). No 4H close outside it yet today: no trade, no bias."
+    return out
+
+
+def state(candles, params) -> dict:
+    """Plain-English status of a structure model, for the live strategy scan."""
+    p = params_for(params)
+    if p["model"] == "D":
+        z = zone_today(candles[:-1], p)
+        return {"ok": True, "text": (z or {}).get("text", "Waiting for data"), "zone": z}
+    s = live_setup(candles, p, {})
+    if s:
+        return {"ok": True, "text": f"Pending {s['direction']} limit at {s['entry']:.5g}: {s.get('why', '')}"}
+    return {"ok": True, "text": f"Model {p['model']}: no setup forming right now"}

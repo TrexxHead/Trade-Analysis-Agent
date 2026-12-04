@@ -31,9 +31,9 @@ def main():
     from src.analyst import llm, strategy_fixes
     from src.store.db import kora_connection
     try:
-        msg = strategy_fixes.apply(kora_connection())
-        if msg:
-            print(msg)
+        for msg in (strategy_fixes.apply(kora_connection()), strategy_fixes.add_gold_daily(kora_connection())):
+            if msg:
+                print(msg)
     except Exception as e:
         print(f"strategy update skipped: {e}")
     llm.warm_up()   # load the Claude SDK in the background so Kora's first answer isn't slow

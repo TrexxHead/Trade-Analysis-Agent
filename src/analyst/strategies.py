@@ -412,6 +412,9 @@ def history(meta: dict, tf: str, bars: int, source_name: str | None = None) -> l
 # --------------------------------------------------------------------------- live
 def _rules_state(candles: list[dict], strategy: dict, meta: dict | None = None) -> dict:
     from src.analyst import rules as R
+    if R.is_smc(strategy["params"]):
+        from src.analyst import smc
+        return smc.state(candles, strategy["params"])
     p = R.norm(strategy["params"])
     ctx = R.Ctx(candles)
     if ctx.n < 60:

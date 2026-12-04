@@ -1360,6 +1360,15 @@ def api_chart_templates():
     return jsonify(store)
 
 
+def _platform_ctx(conn, question):
+    from src.analyst import knowledge
+    try:
+        return knowledge.platform(conn, question)
+    except Exception as e:
+        print(f"platform context failed: {e}", file=sys.stderr)
+        return {}
+
+
 def _growth_ctx(conn) -> dict:
     from src.analyst import growth
     try:
@@ -1369,7 +1378,7 @@ def _growth_ctx(conn) -> dict:
         return {}
 
 
-def _chat_context(conn) -> dict:
+def _chat_context(conn, question: str | None = None) -> dict:
     trades = get_trades(conn)
     acct = D.account_state(conn, trades)
     q = D.quant_stats(trades, acct["balance"])
@@ -1405,6 +1414,7 @@ def _chat_context(conn) -> dict:
                           for code, r in reps.items()},
         "recent_decisions": [f"{d['created_at'][:16]} {d['action']}: {d['explanation'][:220]}" for d in list_decisions(conn, 8)],
         **_growth_ctx(conn),
+        "platform": _platform_ctx(conn, question),
     }
 
 
@@ -1540,6 +1550,15 @@ def api_kora_ask():
     q = body.get("question") or ""
     if not enrich and q:
         growth.log_question(conn, q, growth.topic_of(q))
+    from src.analyst import knowledge
+    if knowledge.wants_ltf(q) and not body.get("region"):
+        from src.analyst import ltf
+        text = ltf.text(code)
+        if enrich and llm.available():
+            rich = llm.tutor(q, {"kora_draft": text, "lower_timeframes": ltf.read(code)}, body.get("history") or [])
+            return jsonify({"ok": True, "text": rich or text, "llm": bool(rich)})
+        return jsonify({"ok": True, "text": text, "annotations": [], "followups": ["What's your plan here?", "Mark the key levels", "Is M5 aligned with H4?"],
+                        "plan": False, "enrich": llm.available()})
     if re.search(r"\b(habit|how am i doing|improv|kaizen|better|weakness|mistake|my trading|focus today|advice|advise)", q.lower()) and not body.get("region"):
         text = _habits_answer(conn)
         if enrich and llm.available():
@@ -1578,7 +1597,8 @@ def api_chat():
     history = body.get("history") or []
     if not llm.available():
         return jsonify({"text": "Ask Kora needs an Anthropic API key - add ANTHROPIC_API_KEY to .env and restart the dashboard."})
-    return jsonify({"text": llm.chat(_chat_context(_conn()), history)})
+    q = next((m.get("text") for m in reversed(history) if m.get("role") == "user"), "")
+    return jsonify({"text": llm.chat(_chat_context(_conn(), q), history)})
 
 
 @app.route("/api/settings", methods=["POST"])

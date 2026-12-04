@@ -130,6 +130,8 @@ or use the menu commands:
 
 | Command | What you get |
 |---|---|
+| `/ltf XAUUSD` | lower timeframes (M15 / M5 / M1): trend, structure, momentum, VWAP, and whether they agree with her H1/H4 read |
+| `/zone` | today's XAUUSD 5 AM zone and the day's bias |
 | `/report` | today's evening report, now |
 | `/strategies` | your strategies, scanned live, with Kora's take |
 | `/positions` | each open trade with Kora's next step (hold / protect / partial / tighten / close) |

@@ -84,3 +84,34 @@ def apply(conn) -> str | None:
     except Exception:
         pass
     return msg
+
+
+GOLD_DAILY = {
+    "id": "xau_daily_5am", "name": "XAUUSD Daily · 5 AM 4H range", "template": "rules", "instruments": ["XAUUSD"],
+    "params": {"engine": "smc", "model": "D", "entry_tf": "M15", "zone_hour": 5, "zone_clock": "new_york", "zone": "wicks", "confirm_candles": 2,
+               "entry_mode": "retest", "stop_mode": "opposite", "target_mode": "2r", "valid_until": "17:00", "min_rr": 1.0,
+               "max_hold": 48, "exit": "target"},
+    "notes": ("Your daily XAUUSD plan. 4H: mark the high and low of the 4H candle that opens at 05:00 New York (OANDA / "
+              "TradingView). Watch the next 4H closes (09:00-13:00, then 13:00-17:00): a CLOSE above the zone = buys for the day, "
+              "below = sells; a close inside = wait. Wicks back into the zone (fakeouts, retests) don't change the bias. 1H: read "
+              "how price is behaving around the edge. 15M: enter on the retest of the broken edge. Stop beyond the far side of "
+              "the zone, target 2R; no new entries after 17:00 NY. Open choices to test: wicks vs bodies, retest vs entry at the "
+              "4H close, stop at the zone middle."),
+}
+
+
+def add_gold_daily(conn) -> str | None:
+    """Add the XAUUSD daily strategy once."""
+    if kv_get(conn, "fix_gold_daily_done"):
+        return None
+    from src.analyst import strategies as ST
+    cur = kv_get(conn, "settings", {}) or {}
+    saved = cur.get("strategies")
+    if saved is None:
+        saved = copy.deepcopy(ST.saved(cur))
+    if not any(s.get("id") == GOLD_DAILY["id"] for s in saved):
+        saved.append(copy.deepcopy(GOLD_DAILY))
+    cur["strategies"] = saved
+    kv_set(conn, "settings", cur)
+    kv_set(conn, "fix_gold_daily_done", datetime.now(timezone.utc).isoformat())
+    return f"Added '{GOLD_DAILY['name']}' to your strategies."

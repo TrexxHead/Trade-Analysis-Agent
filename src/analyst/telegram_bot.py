@@ -36,7 +36,8 @@ from datetime import datetime, timedelta, timezone
 
 from src.analyst import notify
 
-COMMANDS = [("report", "Today's evening report, right now"), ("strategies", "Your strategies, scanned live"),
+COMMANDS = [("ltf", "Lower timeframes (M15/M5/M1), e.g. /ltf XAUUSD"), ("zone", "Today's XAUUSD 5 AM zone and bias"),
+            ("report", "Today's evening report, right now"), ("strategies", "Your strategies, scanned live"),
             ("brief", "The brief, right now"), ("positions", "Your open trades + next step"),
             ("setups", "Best setups on the board"), ("focus", "Today's 1% focus and streak"),
             ("chart", "Chart snapshot, e.g. /chart XAUUSD"), ("mute", "Pause alerts, e.g. /mute 2 (hours)"),
@@ -149,6 +150,20 @@ def cmd_strategies() -> str:
     return "\n".join(out)
 
 
+def cmd_zone() -> str:
+    from src.analyst import smc
+    from src.analyst import strategy_fixes as F
+    from src.analyst.config import by_code
+    from src.live.sources import fetch_candles_sync
+    from src.store.db import kv_get
+    try:
+        c = fetch_candles_sync(by_code()["XAUUSD"], "M15", 200, (kv_get(_conn(), "heartbeat") or {}).get("source"))
+        z = smc.zone_today(c[:-1], F.GOLD_DAILY["params"])
+    except Exception as e:
+        return f"Couldn't read the XAUUSD zone right now ({notify.esc(str(e))[:80]})."
+    return "<b>XAUUSD · 5 AM zone</b>\n" + notify.esc((z or {}).get("text", "No data yet."))
+
+
 def cmd_focus() -> str:
     from src.analyst import growth
     conn = _conn()
@@ -218,7 +233,7 @@ def chat(text: str) -> str:
     if llm.available():
         try:
             from src.dashboard.app import _chat_context
-            ctx = _chat_context(conn)
+            ctx = _chat_context(conn, text)
         except Exception as e:
             print(f"telegram context failed: {e}", file=sys.stderr)
             ctx = growth.context_for_llm(conn)
@@ -226,7 +241,13 @@ def chat(text: str) -> str:
         answer = llm.chat(ctx, hist)
         answer = notify.esc(answer) if answer else None
     if not answer:
-        if re.search(r"position|my trade|hold|close|partial", q):
+        from src.analyst import knowledge
+        if knowledge.wants_ltf(q):
+            from src.analyst import ltf
+            answer = ltf.text((knowledge.mentioned_codes(text) or ["XAUUSD"])[0], html=True)
+        elif "zone" in q or "5am" in q.replace(" ", ""):
+            answer = cmd_zone()
+        elif re.search(r"position|my trade|hold|close|partial", q):
             answer = cmd_positions()
         elif re.search(r"setup|trade today|play|opportunit|what.*(buy|sell)", q):
             answer = cmd_setups()
@@ -257,6 +278,12 @@ def handle(text: str) -> None:
             reply(html, briefing.focus_snapshot(_conn()))
         elif cmd == "positions":
             reply(cmd_positions())
+        elif cmd == "ltf":
+            from src.analyst import knowledge, ltf
+            code = (knowledge.mentioned_codes(arg) or ["XAUUSD"])[0]
+            reply(ltf.text(code, html=True))
+        elif cmd == "zone":
+            reply(cmd_zone())
         elif cmd == "report":
             from src.analyst import evening
             reply(notify.text_to_html(evening.build(_conn())))

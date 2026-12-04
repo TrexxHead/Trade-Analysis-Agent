@@ -35,7 +35,7 @@ DEFAULTS = {
     "B": {"box_time": "09:30", "box_minutes": 15, "valid_until": "12:00", "stop_mode": "mid", "target_mode": "level",
           "min_rr": 1.0, "max_hold": 78, "exit": "target"},
     "C": {"day_start_utc": 0, "bias": "prev_day", "entry_frac": 0.5, "min_rr": 1.0, "max_hold": 24, "exit": "target"},
-    "D": {"zone_hour": 5, "zone_clock": "new_york", "zone": "wicks", "confirm_candles": 2, "entry_mode": "confirm", "stop_mode": "opposite",
+    "D": {"zone_hour": 5, "zone_clock": "new_york", "zone": "wicks", "confirm_candles": 2, "entry_mode": "retest", "stop_mode": "opposite",
           "target_mode": "2r", "valid_until": "17:00", "min_rr": 1.0, "max_hold": 48, "exit": "target"},
 }
 # For the Build & test form
@@ -53,7 +53,7 @@ SCHEMA = {
           ("zone_clock", "Clock (New York follows your chart's 4H candles all year; Jamaica = New York in winter only)", ["new_york", "jamaica_utc-5"]),
           ("zone", "Zone lines at the candle's", ["wicks", "bodies"]),
           ("confirm_candles", "4H candles allowed to confirm (close outside)", "int"),
-          ("entry_mode", "15M entry", ["confirm", "retest", "close"]),
+          ("entry_mode", "15M entry", ["retest", "confirm", "close"]),
           ("stop_mode", "Stop", ["opposite", "mid", "atr"]), ("target_mode", "Target", ["2r", "3r", "zone"]),
           ("valid_until", "No new entries after (New York)", "str"), ("min_rr", "Minimum reward:risk", "float"),
           ("max_hold", "Max hold (15M candles)", "int")],

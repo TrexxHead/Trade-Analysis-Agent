@@ -93,8 +93,7 @@ def test_confirm_entry_waits_for_retest_then_15m_close_back_out():
     path = {h: 2650.0 for h in range(24)}
     path.update({5: 2650, 6: 2656, 7: 2648, 8: 2652, 9: 2653, 10: 2660, 11: 2666, 12: 2668, 13: 2664, 14: 2654, 15: 2662, 16: 2672, 17: 2675})
     c = _day(path)
-    p = smc.params_for({"model": "D", "zone_clock": "new_york"})
-    assert p["entry_mode"] == "confirm"
+    p = smc.params_for({"model": "D", "zone_clock": "new_york", "entry_mode": "confirm"})
     s = smc.setups_d(c, p, ta.atr(c, 14))
     assert len(s) == 1 and s[0]["sign"] == 1 and s[0]["market"]
     lo, hi = s[0]["zone"]
@@ -108,7 +107,7 @@ def test_confirm_entry_cancelled_if_price_closes_through_the_far_side():
     path = {h: 2650.0 for h in range(24)}
     path.update({5: 2650, 6: 2656, 7: 2648, 8: 2652, 9: 2653, 10: 2660, 11: 2666, 12: 2668, 13: 2650, 14: 2630, 15: 2620})
     c = _day(path)
-    assert smc.setups_d(c, smc.params_for({"model": "D", "zone_clock": "new_york"}), ta.atr(c, 14)) == []
+    assert smc.setups_d(c, smc.params_for({"model": "D", "zone_clock": "new_york", "entry_mode": "confirm"}), ta.atr(c, 14)) == []
 
 
 def test_saved_strategy_gets_your_answers(tmp_path):
@@ -121,3 +120,15 @@ def test_saved_strategy_gets_your_answers(tmp_path):
     p = kv_get(conn, "settings")["strategies"][0]["params"]
     assert p["zone_clock"] == "new_york" and p["entry_mode"] == "confirm" and p["zone"] == "wicks"
     assert F.update_gold_daily(conn) is None
+
+
+def test_switch_to_limit_on_retest(tmp_path):
+    from src.analyst import strategy_fixes as F
+    from src.store.db import get_connection, kv_get, kv_set
+    conn = get_connection(tmp_path / "r.db")
+    kv_set(conn, "settings", {"strategies": [{**F.GOLD_DAILY, "params": {**F.GOLD_DAILY["params"], "entry_mode": "confirm"}}]})
+    F.update_gold_daily(conn)                      # the earlier one-time update runs first on startup...
+    assert "limit order on the retest" in F.gold_daily_retest(conn)    # ...then your latest choice wins
+    p = kv_get(conn, "settings")["strategies"][0]["params"]
+    assert p["entry_mode"] == "retest" and p["zone"] == "wicks" and p["zone_clock"] == "new_york"
+    assert F.GOLD_DAILY["params"]["entry_mode"] == "retest"   # and a fresh install starts that way

@@ -278,7 +278,7 @@ PRESETS += [{
     "id": "smc_d", "name": "5 AM 4H range: close decides the day (yours)", "family": "Opening range", "styles": ["intraday"],
     "evidence": "Your XAUUSD daily strategy: mark the 05:00 New York 4H candle; the next 4H close above / below it sets buys / sells for the day; enter on 15M. Opening-range effects documented by Crabel (1990); tested here on your data.",
     "params": {"engine": "smc", "model": "D", "exit": "target"},
-    "variants": [{}, {"entry_mode": "close"}, {"zone": "bodies"}, {"stop_mode": "mid"}],
+    "variants": [{}, {"entry_mode": "retest"}, {"entry_mode": "close"}, {"stop_mode": "mid"}],
     "tf_only": ["M15"], "instruments": ["XAUUSD", "XAGUSD"],
 }]
 

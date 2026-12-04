@@ -89,14 +89,16 @@ def apply(conn) -> str | None:
 GOLD_DAILY = {
     "id": "xau_daily_5am", "name": "XAUUSD Daily · 5 AM 4H range", "template": "rules", "instruments": ["XAUUSD"],
     "params": {"engine": "smc", "model": "D", "entry_tf": "M15", "zone_hour": 5, "zone_clock": "new_york", "zone": "wicks", "confirm_candles": 2,
-               "entry_mode": "retest", "stop_mode": "opposite", "target_mode": "2r", "valid_until": "17:00", "min_rr": 1.0,
+               "entry_mode": "confirm", "stop_mode": "opposite", "target_mode": "2r", "valid_until": "17:00", "min_rr": 1.0,
                "max_hold": 48, "exit": "target"},
     "notes": ("Your daily XAUUSD plan. 4H: mark the high and low of the 4H candle that opens at 05:00 New York (OANDA / "
               "TradingView). Watch the next 4H closes (09:00-13:00, then 13:00-17:00): a CLOSE above the zone = buys for the day, "
               "below = sells; a close inside = wait. Wicks back into the zone (fakeouts, retests) don't change the bias. 1H: read "
-              "how price is behaving around the edge. 15M: enter on the retest of the broken edge. Stop beyond the far side of "
-              "the zone, target 2R; no new entries after 17:00 NY. Open choices to test: wicks vs bodies, retest vs entry at the "
-              "4H close, stop at the zone middle."),
+              "how price is behaving around the edge. 15M: after price retests the broken edge, enter when a 15M candle CLOSES back "
+              "out of the zone. Lines at the wicks. The zone candle is the 4H candle that opens at 05:00 Jamaica in winter - Kora "
+              "uses New York time so it keeps tracking that same chart candle in summer, when it opens at 04:00 Jamaica (OANDA's 4H "
+              "candles follow New York; a 05:00 Jamaica 'candle' in summer isn't a real candle and tested at -0.40R). Stop beyond "
+              "the far side of the zone, target 2R; no new entries after 17:00 NY; one trade a day."),
 }
 
 
@@ -115,3 +117,18 @@ def add_gold_daily(conn) -> str | None:
     kv_set(conn, "settings", cur)
     kv_set(conn, "fix_gold_daily_done", datetime.now(timezone.utc).isoformat())
     return f"Added '{GOLD_DAILY['name']}' to your strategies."
+
+
+def update_gold_daily(conn) -> str | None:
+    """Apply your answers (Jamaica clock, wicks, 15M close back out) to the saved strategy once."""
+    if kv_get(conn, "fix_gold_daily_v2"):
+        return None
+    cur = kv_get(conn, "settings", {}) or {}
+    hit = next((s for s in cur.get("strategies") or [] if s.get("id") == GOLD_DAILY["id"]), None)
+    kv_set(conn, "fix_gold_daily_v2", datetime.now(timezone.utc).isoformat())
+    if not hit:
+        return None
+    hit["params"].update({"zone_clock": "new_york", "zone": "wicks", "entry_mode": "confirm"})
+    hit["notes"] = GOLD_DAILY["notes"]
+    kv_set(conn, "settings", cur)
+    return f"Updated '{hit['name']}': your 5 AM candle (New York clock, = Jamaica in winter), wicks, 15M close back out of the zone."

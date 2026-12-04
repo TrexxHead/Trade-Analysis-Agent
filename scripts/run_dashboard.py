@@ -31,7 +31,8 @@ def main():
     from src.analyst import llm, strategy_fixes
     from src.store.db import kora_connection
     try:
-        for msg in (strategy_fixes.apply(kora_connection()), strategy_fixes.add_gold_daily(kora_connection())):
+        for msg in (strategy_fixes.apply(kora_connection()), strategy_fixes.add_gold_daily(kora_connection()),
+                    strategy_fixes.update_gold_daily(kora_connection())):
             if msg:
                 print(msg)
     except Exception as e:

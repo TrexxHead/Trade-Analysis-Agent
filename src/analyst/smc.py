@@ -35,7 +35,7 @@ DEFAULTS = {
     "B": {"box_time": "09:30", "box_minutes": 15, "valid_until": "12:00", "stop_mode": "mid", "target_mode": "level",
           "min_rr": 1.0, "max_hold": 78, "exit": "target"},
     "C": {"day_start_utc": 0, "bias": "prev_day", "entry_frac": 0.5, "min_rr": 1.0, "max_hold": 24, "exit": "target"},
-    "D": {"zone_hour": 5, "zone_clock": "new_york", "zone": "wicks", "confirm_candles": 2, "entry_mode": "retest", "stop_mode": "opposite",
+    "D": {"zone_hour": 5, "zone_clock": "new_york", "zone": "wicks", "confirm_candles": 2, "entry_mode": "confirm", "stop_mode": "opposite",
           "target_mode": "2r", "valid_until": "17:00", "min_rr": 1.0, "max_hold": 48, "exit": "target"},
 }
 # For the Build & test form
@@ -50,10 +50,10 @@ SCHEMA = {
           ("entry_frac", "Entry depth into the open-to-break zone (0 = at the break, 1 = at the open)", "float"),
           ("min_rr", "Minimum reward:risk", "float"), ("max_hold", "Max hold (1H candles)", "int")],
     "D": [("zone_hour", "Zone candle: the 4H candle opening at (hour)", "int"),
-          ("zone_clock", "On which clock", ["new_york", "jamaica_utc-5"]),
+          ("zone_clock", "Clock (New York follows your chart's 4H candles all year; Jamaica = New York in winter only)", ["new_york", "jamaica_utc-5"]),
           ("zone", "Zone lines at the candle's", ["wicks", "bodies"]),
           ("confirm_candles", "4H candles allowed to confirm (close outside)", "int"),
-          ("entry_mode", "15M entry", ["retest", "close"]),
+          ("entry_mode", "15M entry", ["confirm", "retest", "close"]),
           ("stop_mode", "Stop", ["opposite", "mid", "atr"]), ("target_mode", "Target", ["2r", "3r", "zone"]),
           ("valid_until", "No new entries after (New York)", "str"), ("min_rr", "Minimum reward:risk", "float"),
           ("max_hold", "Max hold (15M candles)", "int")],
@@ -359,21 +359,42 @@ def setups_d(c, p, atr, start=0, end=None):
             if sign and start <= conf < end:
                 edge = hi if sign > 0 else lo
                 a = atr[conf] or (hi - lo)
-                market = p.get("entry_mode") == "close"
+                mode = p.get("entry_mode", "retest")
+                market = mode in ("close", "confirm")
                 entry = c[conf]["close"] if market else edge
+                placed = conf
+                if mode == "confirm":
+                    # after the bias: price comes back to the edge (retest), then a 15M candle CLOSES back out -> enter at that close
+                    placed, touched = None, False
+                    k = conf + 1
+                    while k < n and NYT[k].date() == t.date() and (NYT[k].hour, NYT[k].minute) < (vh, vm):
+                        bar = c[k]
+                        if sign * (bar["close"] - (lo if sign > 0 else hi)) < 0:
+                            break                                   # closed through the far side: the day's idea failed
+                        if (bar["low"] <= edge) if sign > 0 else (bar["high"] >= edge):
+                            touched = True
+                        if touched and sign * (bar["close"] - edge) > 0:
+                            placed, entry = k, bar["close"]
+                            break
+                        k += 1
+                    if placed is None:
+                        i = (j0 if j0 > i else i + 1)
+                        continue
                 stop = {"opposite": lo if sign > 0 else hi, "mid": (hi + lo) / 2, "atr": entry - sign * a}[p.get("stop_mode", "opposite")]
                 risk = abs(entry - stop)
                 if risk > 0:
                     tp = {"2r": entry + sign * 2 * risk, "3r": entry + sign * 3 * risk,
                           "zone": edge + sign * max(hi - lo, 2 * risk)}[p.get("target_mode", "2r")]
-                    expire = conf
+                    expire = placed
                     while expire + 1 < n and NYT[expire + 1].date() == t.date() and (NYT[expire + 1].hour, NYT[expire + 1].minute) < (vh, vm):
                         expire += 1
-                    out.append({"placed": conf, "sign": sign, "entry": entry, "stop": stop, "tp": tp, "tp2": entry + sign * 3 * risk,
+                    how = {"close": "enter at the 4H close", "retest": "limit on the retest of the edge",
+                           "confirm": "retest, then a 15M close back out of the zone"}[mode]
+                    out.append({"placed": placed, "sign": sign, "entry": entry, "stop": stop, "tp": tp, "tp2": entry + sign * 3 * risk,
                                 "expire": max(expire, conf + 1), "cancel_through": lo if sign > 0 else hi, "market": market,
                                 "zone": [lo, hi],
                                 "why": f"{zh:02d}:00 NY 4H zone {lo:.5g}-{hi:.5g}; 4H closed {'above' if sign > 0 else 'below'} it"
-                                       f" -> {'buys' if sign > 0 else 'sells'} today, {'enter at the 4H close' if market else 'buy/sell the retest of the edge'}"})
+                                       f" -> {'buys' if sign > 0 else 'sells'} today, {how}"})
             i = (j0 if j0 > i else i + 1)
             continue
         i += 1
@@ -549,7 +570,9 @@ def zone_today(c, p) -> dict | None:
             out.update(state="bias", bias="long" if sign > 0 else "short")
             out["text"] = (f"Zone {lo:,.2f}-{hi:,.2f} ({zh:02d}:00 NY 4H). The {h0:02d}:00 4H candle closed {'above' if sign > 0 else 'below'} "
                            f"it at {close:,.2f}: {'BUYS' if sign > 0 else 'SELLS'} today. "
-                           + (f"Watching 15M for the retest of {edge:,.2f}." if p.get("entry_mode") != "close" else "Entry was at that close."))
+                           + ({"close": "Entry was at that close.",
+                               "confirm": f"Waiting for price to retest {edge:,.2f}, then a 15M candle to close back {'above' if sign > 0 else 'below'} it."}
+                              .get(p.get("entry_mode"), f"Watching 15M for the retest of {edge:,.2f}.")))
             return out
     out["text"] = f"Zone {lo:,.2f}-{hi:,.2f} ({zh:02d}:00 NY 4H). No 4H close outside it yet today: no trade, no bias."
     return out

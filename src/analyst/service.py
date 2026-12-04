@@ -759,7 +759,7 @@ class KoraService:
         self.purge_simulation()
         try:
             from src.analyst import strategy_fixes
-            for msg in (strategy_fixes.apply(self.conn), strategy_fixes.add_gold_daily(self.conn)):
+            for msg in (strategy_fixes.apply(self.conn), strategy_fixes.add_gold_daily(self.conn), strategy_fixes.update_gold_daily(self.conn)):
                 if msg:
                     print(msg)
         except Exception as e:

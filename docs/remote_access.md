@@ -31,6 +31,11 @@ the public internet. Free personal plan: up to 100 devices.
 
 To stop sharing: `tailscale serve --https=443 off`.
 
+**Make it survive restarts:** double-click `install_autostart.bat` once. It makes your live MT5,
+your demo MT5 (if `MT5_DEMO_PATH` is set), the Kora service, the dashboard and the demo reader start
+by themselves whenever you log in to Windows. Kora waits a minute for MT5 to log in first.
+Undo with `python scripts\install_autostart.py --remove`.
+
 ## Option B — Cloudflare Tunnel on your own domain (any browser, no app)
 
 Gives a normal web address such as `https://kora.yourdomain.com` that opens

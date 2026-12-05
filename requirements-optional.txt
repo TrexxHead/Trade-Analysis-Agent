@@ -1,0 +1,4 @@
+# Optional extras - Kora runs fully without them.
+# On Windows, anthropic needs long paths enabled: https://pip.pypa.io/warnings/enable-long-paths
+metaapi-cloud-sdk>=27.0       # optional paid bridge; MT5 terminal or Deriv feed are free
+anthropic>=0.40          # Ask Kora chat + optional narratives (needs ANTHROPIC_API_KEY)

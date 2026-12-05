@@ -1,0 +1,360 @@
+"""Talk to Kora through your Telegram bot, like a personal assistant.
+
+Runs inside the Kora service (scripts/run_kora.py) and long-polls Telegram
+for messages. It ONLY answers your own chat (TELEGRAM_CHAT_ID); messages
+from anyone else are ignored, so finding your bot gives a stranger nothing.
+
+Commands (also shown in Telegram's menu):
+  /brief       the brief, right now
+  /positions   your open trades with Kora's next step for each
+  /setups      the best setups on the board
+  /focus       today's 1% focus, streak and what she's learned
+  /chart XAUUSD   chart snapshot (MT5 + Kora) for an instrument
+  /mute 2      no alerts for 2 hours (urgent close-now calls still come)
+  /unmute
+  /help
+Anything else is a normal question: "should I hold my gold buy?",
+"what's the play on V75 today?", "how did I do this week?". With an
+Anthropic key Claude answers (Haiku); without one Kora answers from her
+own analysis.
+
+Only one copy of Kora may poll the bot. If you run Kora both on your PC and
+on the cloud server, set KORA_TELEGRAM_CHAT=0 in one of the .env files.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+
+from src.analyst import notify
+
+COMMANDS = [("ltf", "Lower timeframes (M15/M5/M1), e.g. /ltf XAUUSD"), ("zone", "Today's XAUUSD 5 AM zone and bias"),
+            ("report", "Today's evening report, right now"), ("strategies", "Your strategies, scanned live"),
+            ("brief", "The brief, right now"), ("positions", "Your open trades + next step"),
+            ("setups", "Best setups on the board"), ("focus", "Today's 1% focus and streak"),
+            ("chart", "Chart snapshot, e.g. /chart XAUUSD"), ("mute", "Pause alerts, e.g. /mute 2 (hours)"),
+            ("unmute", "Resume alerts"), ("help", "What I can do")]
+_started = False
+
+
+def enabled() -> bool:
+    return bool(os.environ.get("TELEGRAM_BOT_TOKEN") and os.environ.get("TELEGRAM_CHAT_ID")) and \
+        os.environ.get("KORA_TELEGRAM_CHAT", "1") != "0"
+
+
+def _api(method: str, params: dict | None = None, timeout: float = 35) -> dict:
+    url = f"https://api.telegram.org/bot{os.environ['TELEGRAM_BOT_TOKEN']}/{method}"
+    data = json.dumps(params or {}).encode()
+    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json", "User-Agent": "kora-terminal/1.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read() or b"{}")
+
+
+def reply(text_html: str, photos=None) -> None:
+    plain = re.sub(r"<[^>]+>", "", text_html)
+    try:
+        notify._telegram(plain, text_html, photos)
+    except Exception as e:
+        print(f"telegram reply failed: {e}", file=sys.stderr)
+        try:
+            notify._telegram(plain, None, None)
+        except Exception:
+            pass
+
+
+# ------------------------------------------------------------------ answers
+def _conn():
+    from src.store.db import kora_connection
+    return kora_connection()
+
+
+def cmd_help() -> str:
+    lines = ["<b>Hi, I'm Kora.</b> Ask me anything about the markets, your positions or your trading. Or use:"]
+    lines += [f"/{c} - {notify.esc(d)}" for c, d in COMMANDS]
+    lines.append("<i>I analyse and advise; I never place trades.</i>")
+    return "\n".join(lines)
+
+
+def cmd_brief() -> tuple[str, list | None]:
+    from src.analyst import briefing
+    conn = _conn()
+    text = briefing.build(conn)
+    return notify.text_to_html(text), None
+
+
+def cmd_positions() -> str:
+    from src.analyst import position_watch as PW
+    from src.store.db import kv_get, latest_analyses
+    from src.store import accounts
+    conn = _conn()
+    pos = accounts.all_positions(conn)
+    if not pos:
+        return "No open positions. Flat is a position too. /setups shows what I'd look at."
+    reps = latest_analyses(conn)
+    st = kv_get(conn, "position_watch", {}) or {}
+    out = []
+    for p in pos:
+        a = PW.assess(p, reps.get(p.get("code")), None, [], st.get(str(p["id"]), {}))
+        out.append(PW.message(p, a).replace("\n<i>Your decision, your execution.</i>", ""))
+    sync = kv_get(conn, "account_sync")
+    tail = ""
+    if sync and sync.get("at"):
+        age = (datetime.now(timezone.utc) - datetime.fromisoformat(sync["at"])).total_seconds() / 60
+        if age > 3:
+            tail = f"\n\n<i>Account last synced {age:.0f} min ago - figures may be out of date.</i>"
+    return "\n\n".join(out) + tail + "\n<i>Your decision, your execution.</i>"
+
+
+def cmd_setups() -> str:
+    from src.analyst import style as SY
+    from src.analyst.config import get_settings
+    from src.store.db import latest_analyses
+    conn = _conn()
+    s = get_settings(conn)
+    rows = sorted(((r, c) for r in latest_analyses(conn).values() for c in (r.get("candidates") or [])[:1] if c["confidence"] >= 50),
+                  key=lambda rc: -(rc[1].get("rating") or 0))
+    if not rows:
+        return "Nothing worth trading on the board right now. I'll message you when something lines up."
+    out = ["<b>Best on the board</b>"]
+    for r, c in rows[:5]:
+        d = r.get("digits", 2)
+        side = "BUY" if c["direction"] == "long" else "SELL"
+        out.append(f"\n<b>{r['code']} {side}</b> · {SY.style_of(c)} ({c['timeframe']}) · {c['grade']}-grade {c['confidence']}%\n"
+                   f"Entry <b>{c['entry']:,.{d}f}</b> · SL <b>{c['stop']:,.{d}f}</b> · TP1 {c['tp1']:,.{d}f} ({c['rr1']}R) · TP2 {c['tp2']:,.{d}f} ({c['rr2']}R)\n"
+                   f"{notify.esc(SY.call(c, s.get('min_rr', 2.0), s.get('appetite', 'bold')))}")
+    out.append("\nSend /chart CODE for a picture of any of them.")
+    return "\n".join(out)
+
+
+def cmd_strategies() -> str:
+    from src.analyst import strategy_watch as SW
+    from src.store.db import kv_get
+    conn = _conn()
+    st = sorted((kv_get(conn, SW.STATE, {}) or {}).values(), key=lambda e: (e.get("signal") is None, e["name"], e["code"]))
+    if not st:
+        return "No scans yet. I scan your saved strategies every cycle once Kora is running."
+    out = ["<b>🧪 Your strategies</b>"]
+    for e in st[:12]:
+        if e.get("signal"):
+            out.append("\n" + SW.message(e).replace("\n<i>Your strategy, your decision.</i>", ""))
+        else:
+            out.append(f"\n<b>{notify.esc(e['name'])}</b> · {e['code']} {e['tf']}: {notify.esc(e.get('text', ''))}")
+    return "\n".join(out)
+
+
+def cmd_zone() -> str:
+    from src.analyst import smc
+    from src.analyst import strategy_fixes as F
+    from src.analyst.config import by_code
+    from src.live.sources import fetch_candles_sync
+    from src.store.db import kv_get
+    try:
+        c = fetch_candles_sync(by_code()["XAUUSD"], "M15", 200, (kv_get(_conn(), "heartbeat") or {}).get("source"))
+        z = smc.zone_today(c[:-1], F.GOLD_DAILY["params"])
+    except Exception as e:
+        return f"Couldn't read the XAUUSD zone right now ({notify.esc(str(e))[:80]})."
+    return "<b>XAUUSD · 5 AM zone</b>\n" + notify.esc((z or {}).get("text", "No data yet."))
+
+
+def cmd_focus() -> str:
+    from src.analyst import growth
+    conn = _conn()
+    adv = growth.advice_lines(conn)
+    parts = ["<b>📈 1% better today</b>"]
+    if adv["focus"]:
+        parts.append(notify.esc(adv["focus"]))
+    if adv["yesterday"]:
+        parts.append(notify.esc(adv["yesterday"]))
+    parts += [notify.esc(x) for x in adv["learned"][:3]]
+    if adv["kora"]:
+        parts += ["", "<b>🤖 Me</b>"] + [notify.esc(x) for x in adv["kora"]]
+    return "\n".join(parts)
+
+
+def cmd_chart(arg: str):
+    from src.analyst import snapshot
+    from src.analyst.config import by_code, get_settings
+    from src.store.db import latest_analyses
+    conn = _conn()
+    code = (arg or "").strip().upper()
+    reps = latest_analyses(conn)
+    if not code:
+        best = max((r for r in reps.values() if r.get("candidates")), key=lambda r: r["candidates"][0]["confidence"], default=None)
+        code = best["code"] if best else ""
+    if code not in by_code() or code not in reps:
+        return f"I don't have {notify.esc(code) or 'that'} analysed. Try one of: {', '.join(sorted(reps))}.", None
+    rep = reps[code]
+    cand = (rep.get("candidates") or [None])[0]
+    pics = snapshot.photos_for(rep, cand, None, get_settings(conn))
+    cap = f"<b>{code}</b> · {rep['bias']} {rep['confidence']}%"
+    if cand:
+        cap += "\n" + notify.setup_message_html(rep, cand)
+    else:
+        cap += f"\n{notify.esc(rep.get('headline') or rep['verdict'])}"
+    return cap, pics or None
+
+
+def cmd_mute(arg: str) -> str:
+    from src.store.db import kv_set
+    try:
+        hours = max(0.25, min(48.0, float(arg or 2)))
+    except ValueError:
+        hours = 2.0
+    until = datetime.now(timezone.utc) + timedelta(hours=hours)
+    kv_set(_conn(), "notify_mute", until.isoformat())
+    return f"🔕 Muted until {until.astimezone().strftime('%H:%M')}. I'll still message you if a position needs closing. /unmute to resume."
+
+
+def cmd_unmute() -> str:
+    conn = _conn()
+    conn.execute("DELETE FROM kv WHERE key = 'notify_mute'")
+    conn.commit()
+    return "🔔 Alerts back on."
+
+
+def chat(text: str) -> str:
+    """Free-text question -> Claude (with your full context), or Kora's offline answer."""
+    from src.analyst import growth, llm
+    from src.store.db import kv_get, kv_set
+    conn = _conn()
+    growth.log_question(conn, text, growth.topic_of(text))
+    hist = (kv_get(conn, "tg_history", []) or [])[-10:]
+    hist.append({"role": "user", "text": text})
+    q = text.lower()
+    answer = None
+    if llm.available():
+        try:
+            from src.dashboard.app import _chat_context
+            ctx = _chat_context(conn, text)
+        except Exception as e:
+            print(f"telegram context failed: {e}", file=sys.stderr)
+            ctx = growth.context_for_llm(conn)
+        ctx["channel"] = "Telegram chat on the user's phone: keep it short (under 120 words), plain text, no markdown."
+        answer = llm.chat(ctx, hist)
+        answer = notify.esc(answer) if answer else None
+    if not answer:
+        from src.analyst import knowledge
+        if knowledge.wants_ltf(q):
+            from src.analyst import ltf
+            answer = ltf.text((knowledge.mentioned_codes(text) or ["XAUUSD"])[0], html=True)
+        elif "zone" in q or "5am" in q.replace(" ", ""):
+            answer = cmd_zone()
+        elif re.search(r"position|my trade|hold|close|partial", q):
+            answer = cmd_positions()
+        elif re.search(r"setup|trade today|play|opportunit|what.*(buy|sell)", q):
+            answer = cmd_setups()
+        elif re.search(r"habit|improv|focus|better|doing|kaizen|mistake", q):
+            answer = cmd_focus()
+        elif re.search(r"brief|summary|overview", q):
+            answer = cmd_brief()[0]
+        else:
+            answer = ("I can answer that properly once Claude is switched on (ANTHROPIC_API_KEY in .env). "
+                      "Meanwhile try /positions, /setups, /focus, /brief or /chart XAUUSD.")
+    hist.append({"role": "assistant", "text": re.sub(r"<[^>]+>", "", answer)[:1500]})
+    kv_set(conn, "tg_history", hist[-12:])
+    return answer
+
+
+def handle(text: str) -> None:
+    text = (text or "").strip()
+    if not text:
+        return
+    m = re.match(r"^/(\w+)(?:@\w+)?\s*(.*)$", text, re.S)
+    cmd, arg = (m.group(1).lower(), m.group(2)) if m else (None, text)
+    try:
+        if cmd in ("start", "help"):
+            reply(cmd_help())
+        elif cmd == "brief":
+            from src.analyst import briefing
+            html, _ = cmd_brief()
+            reply(html, briefing.focus_snapshot(_conn()))
+        elif cmd == "positions":
+            reply(cmd_positions())
+        elif cmd == "ltf":
+            from src.analyst import knowledge, ltf
+            code = (knowledge.mentioned_codes(arg) or ["XAUUSD"])[0]
+            reply(ltf.text(code, html=True))
+        elif cmd == "zone":
+            reply(cmd_zone())
+        elif cmd == "report":
+            from src.analyst import evening
+            reply(notify.text_to_html(evening.build(_conn())))
+        elif cmd == "strategies":
+            reply(cmd_strategies())
+        elif cmd == "setups":
+            reply(cmd_setups())
+        elif cmd == "focus":
+            reply(cmd_focus())
+        elif cmd == "chart":
+            cap, pics = cmd_chart(arg)
+            reply(cap, pics)
+        elif cmd == "mute":
+            reply(cmd_mute(arg))
+        elif cmd == "unmute":
+            reply(cmd_unmute())
+        elif cmd:
+            reply(f"I don't know /{notify.esc(cmd)}. " + cmd_help())
+        else:
+            reply(chat(text))
+    except Exception as e:
+        print(f"telegram command failed: {e}", file=sys.stderr)
+        reply("Something went wrong on my side answering that. Try again in a moment.")
+
+
+# ------------------------------------------------------------------ polling
+def poll_forever() -> None:
+    from src.store.db import kv_get, kv_set
+    chat_id = str(os.environ["TELEGRAM_CHAT_ID"]).strip()
+    try:
+        _api("setMyCommands", {"commands": [{"command": c, "description": d} for c, d in COMMANDS]}, timeout=15)
+    except Exception as e:
+        print(f"telegram setMyCommands failed: {e}", file=sys.stderr)
+    offset = kv_get(_conn(), "tg_offset") or 0
+    backoff = 5
+    print("Telegram assistant listening - message your bot to talk to Kora.")
+    while True:
+        try:
+            res = _api("getUpdates", {"offset": offset, "timeout": 25, "allowed_updates": ["message"]}, timeout=40)
+            backoff = 5
+            for u in res.get("result", []):
+                offset = u["update_id"] + 1
+                kv_set(_conn(), "tg_offset", offset)
+                msg = u.get("message") or {}
+                if str((msg.get("chat") or {}).get("id")) != chat_id:
+                    continue        # not you: ignore silently
+                if msg.get("text"):
+                    try:
+                        _api("sendChatAction", {"chat_id": chat_id, "action": "typing"}, timeout=10)
+                    except Exception:
+                        pass
+                    handle(msg["text"])
+        except urllib.error.HTTPError as e:
+            if e.code == 409:
+                print("Telegram: another copy of Kora is already polling this bot (PC and cloud?). "
+                      "Set KORA_TELEGRAM_CHAT=0 in one of them. Retrying in 5 min.", file=sys.stderr)
+                time.sleep(300)
+            else:
+                print(f"Telegram poll error {e.code}; retrying in {backoff}s", file=sys.stderr)
+                time.sleep(backoff)
+                backoff = min(backoff * 2, 300)
+        except Exception as e:
+            print(f"Telegram poll failed: {e}; retrying in {backoff}s", file=sys.stderr)
+            time.sleep(backoff)
+            backoff = min(backoff * 2, 300)
+
+
+def start_in_background() -> bool:
+    global _started
+    if _started or not enabled():
+        return False
+    _started = True
+    threading.Thread(target=poll_forever, name="kora-telegram", daemon=True).start()
+    return True

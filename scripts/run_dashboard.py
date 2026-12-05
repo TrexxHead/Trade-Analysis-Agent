@@ -24,10 +24,27 @@ from src.dashboard.app import app
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=5000)
+    parser.add_argument("--host", default="127.0.0.1",
+                        help="127.0.0.1 = this machine only (default). The cloud server runs behind Caddy on 127.0.0.1 too.")
     args = parser.parse_args()
 
-    print(f"Dashboard running at http://127.0.0.1:{args.port} (Ctrl+C to stop)")
-    app.run(host="127.0.0.1", port=args.port, debug=False)
+    from src.analyst import llm, strategy_fixes
+    from src.store.db import kora_connection
+    try:
+        for msg in (strategy_fixes.apply(kora_connection()), strategy_fixes.add_gold_daily(kora_connection()),
+                    strategy_fixes.update_gold_daily(kora_connection()),
+                    strategy_fixes.gold_daily_retest(kora_connection())):
+            if msg:
+                print(msg)
+    except Exception as e:
+        print(f"strategy update skipped: {e}")
+    llm.warm_up()   # load the Claude SDK in the background so Kora's first answer isn't slow
+    print(f"Dashboard running at http://{args.host}:{args.port} (Ctrl+C to stop)")
+    try:
+        from waitress import serve   # production-grade, multi-threaded, works on Windows and Linux
+        serve(app, host=args.host, port=args.port, threads=12, channel_timeout=60, ident="kora")
+    except ImportError:
+        app.run(host=args.host, port=args.port, debug=False, threaded=True)
 
 
 if __name__ == "__main__":

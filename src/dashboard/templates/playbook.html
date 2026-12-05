@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% macro row(e) %}
+<div class="pbrow">
+  <div class="pbname"><b>{{ e.name }}</b>
+    <span class="tag">{{ e.kind }}</span><span class="tag sty-{{ e.style }}">{{ e.style|title }}</span>
+    <div class="note">{{ e.evidence }}</div></div>
+  <div class="pbfwd" title="Forward-tested results (Kora's plans / your strategy's signals) - {{ PB.PROMOTE_N }} at +{{ PB.PROMOTE_R }}R earns live status">
+    <div class="note">{{ e.forward.n }}/{{ PB.PROMOTE_N }} results{% if e.forward.n %} · {{ e.forward.won }} won · {{ '%+.2f'|format(e.forward.avg_r) }}R{% endif %}</div>
+    <div class="bar t5"><i class="{{ 'grad' if e.forward.avg_r >= 0 else 'bg-r' }}" style="width:{{ (e.progress * 100)|round|int }}%"></i></div></div>
+  <div class="seg pbseg" data-setup="{{ e.setup }}" data-code="{{ e.code }}">{% for s in PB.STATUSES %}<button type="button" data-v="{{ s }}" class="{{ 'on' if e.status == s }} s-{{ s }}">{{ {'live': 'Live', 'training': 'Training', 'off': 'Off'}[s] }}</button>{% endfor %}</div>
+</div>
+{% endmacro %}
+{% block content %}
+<div class="screen">
+  <div class="panel hero">
+    <div class="ph"><h3 class="h3 lg">Your playbook</h3><span class="r">{% if not decided %}<button class="btn-pri" id="pb-apply">Use Kora's proposal</button>{% endif %}</span></div>
+    <div class="note" style="line-height:1.6"><b>Live</b>: traded and alerted. <b>Training</b>: Kora keeps forward-testing it on paper (she still learns), but it never reaches your phone. <b>Off</b>: ignored.
+      A setup earns live status at <b>{{ PB.PROMOTE_N }} forward results averaging +{{ PB.PROMOTE_R }}R</b>, or by passing out-of-sample research. It drops back after {{ PB.DEMOTE_N }} results below zero or {{ PB.DEMOTE_STREAK }} losses in a row. Kora only suggests; you decide.</div>
+  </div>
+
+  {% if sug %}
+  <div class="panel">
+    <div class="ph"><h3 class="h3">Kora suggests</h3><span class="r note">based on the numbers above</span></div>
+    {% for s in sug %}<div class="pbsug"><span><b>{{ s.name }}</b> on {{ s.code }}: {{ s.status }} → <b>{{ s.to }}</b>. {{ s.why }}</span>
+      <button class="obtn g pb-ok" data-setup="{{ s.setup }}" data-code="{{ s.code }}" data-v="{{ s.to }}">Approve</button></div>{% endfor %}
+  </div>
+  {% endif %}
+
+  {% for code, ents in by_code.items() %}
+  {% set live = ents|selectattr('status', 'equalto', 'live')|list %}
+  {% set watch = ents|rejectattr('status', 'equalto', 'live')|selectattr('forward.n')|list %}
+  {% set rest = ents|rejectattr('status', 'equalto', 'live')|rejectattr('forward.n')|list %}
+  <div class="panel">
+    <div class="ph"><h3 class="h3 lg">{{ code }}</h3><span class="r note">{{ live|length }} live · {{ ents|length - live|length }} training/off</span></div>
+    <div class="pbstyles">
+      {% for st in ['scalp', 'intraday', 'swing'] %}{% set b = styles[code].get(st) %}
+      <div class="pbst"><span class="note">Best {{ st }} setup in research</span>
+        {% if b %}<b>{{ b.name }}</b><span class="{{ 'c-g' if b.promoted else ('c-a' if (b.oos_stats.expectancy or 0) > 0 else 'c-r') }}" style="font-size:12px">{{ '%+.2f'|format(b.oos_stats.expectancy) }}R over {{ b.oos_stats.n }} unseen trades · {{ b.tf }}{% if b.promoted %} · PROVEN{% elif (b.oos_stats.expectancy or 0) > 0 %} · not proven yet{% else %} · loses{% endif %}</span>
+        {% else %}<b class="faint">Not tested yet</b><span class="note">runs with the next research pass</span>{% endif %}</div>
+      {% endfor %}
+    </div>
+    {% if live %}<div class="pbgroup">Live</div>{% for e in live %}{{ row(e) }}{% endfor %}{% else %}<div class="note" style="margin:8px 0">Nothing live on {{ code }}. That's fine: no proven edge means no trade.</div>{% endif %}
+    {% if watch %}<div class="pbgroup">In training with results</div>{% for e in watch %}{{ row(e) }}{% endfor %}{% endif %}
+    {% if rest %}<details><summary class="pbgroup" style="cursor:pointer">Everything else ({{ rest|length }})</summary>{% for e in rest %}{{ row(e) }}{% endfor %}</details>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  const K = window.KORA;
+  K.$$('.pbseg').forEach((g) => g.addEventListener('click', async (e) => {
+    const b = e.target.closest('button'); if (!b || b.classList.contains('on')) return;
+    const r = await K.post('/api/playbook', { setup: g.dataset.setup, code: g.dataset.code, status: b.dataset.v });
+    if (!r.ok) return K.toast('Could not save');
+    g.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); K.toast(`${g.dataset.code}: ${b.textContent}`);
+  }));
+  K.$$('.pb-ok').forEach((b) => b.onclick = async () => {
+    const r = await K.post('/api/playbook', { setup: b.dataset.setup, code: b.dataset.code, status: b.dataset.v });
+    if (r.ok) { b.parentElement.remove(); K.toast('Approved'); }
+  });
+  const ap = K.$('#pb-apply');
+  if (ap) ap.onclick = async () => { const r = await K.post('/api/playbook', { action: 'apply_proposal' }); K.toast(`Applied to ${r.n} setups`); setTimeout(() => location.reload(), 400); };
+})();
+</script>
+{% endblock %}

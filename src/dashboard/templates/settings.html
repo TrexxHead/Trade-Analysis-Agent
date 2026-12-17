@@ -133,7 +133,7 @@
     <div style="margin-top:12px"><label class="fl">Rest days · no briefs at all</label>
       <div class="chips" id="b-rest">{% for d in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] %}<button class="chip {{ 'on' if loop.index0 in (settings.get('rest_days', [6]) or []) }}" data-day="{{ loop.index0 }}">{{ d }}</button>{% endfor %}</div></div>
     <div style="display:flex;align-items:center;gap:13px;padding:12px 4px 0">
-      <div><div style="font-weight:600;font-size:13.5px">Small-account growth mode</div><div class="note">When your minimum lot is too big for a plan's stop, offer a precision entry (lower-timeframe confirmation, tighter stop, same targets) instead of a skip, and show which markets unlock at which balance.</div></div>
+      <div><div style="font-weight:600;font-size:13.5px">Small-account growth mode</div><div class="note">When your minimum lot is too big for a plan's stop, offer a precision entry (lower-timeframe confirmation, tighter stop, same targets) instead of a skip, (watch / demo only: a precision entry is a different trade with no evidence of its own).</div></div>
       <button class="switch {{ 'on' if settings.get('growth_mode', True) }}" id="b-growth" aria-label="Small-account growth mode"><span></span></button>
     </div>
     <details style="margin-top:14px"><summary style="cursor:pointer;font-weight:500;color:var(--b)">Preview the brief</summary>

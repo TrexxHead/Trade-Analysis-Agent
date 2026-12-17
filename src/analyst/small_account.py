@@ -70,9 +70,9 @@ def precision(cand: dict, sizing: dict, equity: float | None, max_risk_pct: floa
                  f"{ltf} break of structure back in the trade's direction. Enter on that, stop beyond the "
                  f"confirmation candle and no further than {_f(stop, digits)} ({vmin:g} lot risks ${risk_usd:,.2f}, "
                  f"{risk_usd / equity * 100:.1f}%). Targets unchanged, so TP1 is about {rr1:.1f}R. "
-                 f"No confirmation, no trade. The full-size version unlocks at about ${unlock:,.0f}."),
-        "caveat": "Tighter stops get hit more often - a precision entry trades hit rate for R. Kora is still "
-                  "forward-testing these, so start on demo unless the parent setup is already live in your playbook.",
+                 f"No confirmation, no trade."),
+        "caveat": "Tighter stops get hit more often - a precision entry trades hit rate for R. It is a different "
+                  "trade from the parent setup with no evidence of its own, so it is watch / demo only (policy P1).",
     }
 
 
@@ -135,8 +135,9 @@ def ladder_line(lad: dict | None) -> str | None:
     if lad["fits"]:
         s += " · fits now: " + ", ".join(r["code"] for r in lad["fits"][:6])
     if lad["locked"]:
-        r = lad["locked"][0]
-        s += f" · next unlock: {r['code']} at ${r['unlock']:,.0f}"
+        # Policy P1: say what doesn't fit and why - never a balance to deposit up to.
+        s += " · too big for your cap at a normal stop: " + ", ".join(
+            f"{r['code']} (min lot ≈ ${r['min_lot_risk']:,.2f})" for r in lad["locked"][:3])
     return s
 
 

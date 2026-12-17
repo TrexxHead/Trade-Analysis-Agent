@@ -293,7 +293,7 @@ def _live_block(conn, r: dict, c: dict, settings: dict, prof: dict, now: datetim
     if c.get("fit") == "precision" and pr.get("possible"):
         out += [f"   Zone {_f(c['entry'], d)} · precision stop ≤ {_f(pr['stop'], d)} ({pr['tf']} confirmation)",
                 f"   TP1 {_f(c['tp1'], d)} (~{pr['rr1']}R) · TP2 {_f(c['tp2'], d)}" + (f" (~{pr['rr2']}R)" if pr.get("rr2") else ""),
-                f"   Size {pr['lots']:g} lot · risk ${pr['risk_usd']:,.2f} ({pr['risk_pct']:.1f}%) · full size unlocks at ${pr['unlock_equity']:,.0f}",
+                f"   Size {pr['lots']:g} lot · risk ${pr['risk_usd']:,.2f} ({pr['risk_pct']:.1f}%)",
                 f"   How: {pr['text'].split(': ', 1)[-1].split(' No confirmation')[0]}"]
     else:
         out += [f"   Entry {_f(c['entry'], d)} {c['entry_type']} · SL {_f(c['stop'], d)}",
@@ -345,40 +345,64 @@ def _demo_line(conn, r: dict, c: dict, why: str, now: datetime | None = None) ->
     return out + [f"   Why demo: {why}"]
 
 
+def _nothing_eligible(conn) -> list[str]:
+    from src.governance import policy as GP
+    n = 0
+    try:
+        n = conn.execute("SELECT COUNT(DISTINCT scope) FROM gov_lifecycle_events WHERE to_state = 'APPROVED'").fetchone()[0]
+    except Exception:
+        pass
+    if not n:
+        return ["Nothing is eligible: no setup is approved yet. Under policy " + GP.POLICY_VERSION + " approval needs a "
+                "qualified forward record on the cost-aware simulator and your OK (Governance page). A quiet day is a valid day."]
+    return ["Nothing is eligible right now: no approved setup passed every check this scan. Waiting is a position."]
+
+
+def _why_not(d: dict) -> str:
+    """One plain line from a decision: why this isn't eligible for review (policy P1)."""
+    codes = [r["code"] for r in d.get("reasons") or []]
+    if "EXCEPTION_WATCH_ONLY" in codes:
+        return "your experimental exception - watch / demo only, not approved"
+    if any(c in codes for c in ("SIZE_MIN_LOT_EXCEEDS_CAP", "MARGIN_INSUFFICIENT")):
+        return "your live account can't size it within your cap - demo only (never size up to fit)"
+    if "SCOPE_NOT_APPROVED" in codes:
+        return "not approved - shadow tracking; a demo fill adds real execution data"
+    first = next((r for r in d.get("reasons") or [] if r["status"] == d.get("status")), None)
+    return (first or {}).get("message", d.get("label", "not eligible")).rstrip(".")
+
+
 def _classify(conn, reps: dict, wl: list, now_utc: datetime):
-    """Split today's setups into live-account trades, demo trades and near-misses."""
-    from src.analyst import playbook as PB
+    """Split today's setups by their policy decision: ELIGIBLE FOR REVIEW (live account), watch / demo
+    (not approved, or blocked by a gate that a demo fill doesn't care about), and the rest. The decision
+    is the one the service attached at scan time - the same one Telegram alerts and the hub show."""
+    from src.governance import gate as GATE
+    from src.governance import policy as GP
     cat = by_code()
-    pstore = kv_get(conn, PB.KEY, {}) or {}
     ranked = focus_ranking(reps, wl, cat, now_utc)
     closed = {r["code"] for _, r, _ in ranked if not market_open((cat.get(r["code"]) or {}).get("kind", ""), now_utc)}
     allc = [(r, c) for _, r, _ in ranked for c in (r.get("candidates") or [])[:3]
             if c["confidence"] >= 45 and r["code"] not in closed]
+    env = None
     live, demo, seen = [], [], set()
     for r, c in sorted(allc, key=lambda rc: (rc[1].get("fit") == "precision", -rc[1].get("rating", 0))):
         key = (r["code"], c["direction"])
         if key in seen:
             continue
-        st = PB.status(conn, PB.setup_key(c), r["code"], pstore)
-        fit = c.get("fit") or ("unfit" if (c.get("sizing") or {}).get("tradable") is False else "full")
-        if st == "live" and fit in ("full", "precision") and c["confidence"] >= 55:
+        if not c.get("decision"):
+            env = env or GATE.Env.load(conn)
+        d = GATE.decision_for_candidate(conn, r, c, env)
+        if d.get("actionable"):
             live.append((r, c))
             seen.add(key)
-        elif st == "live" and fit == "unfit":
-            pr = c.get("precision") or {}
-            unlock = pr.get("unlock_equity") or (c.get("sizing") or {}).get("min_lot_risk")
-            demo.append((r, c, "in your live playbook, but your live account can't size it yet"
-                         + (f" (fits from about ${unlock:,.0f})" if pr.get("unlock_equity") else "")
-                         + " - a demo fill keeps the record honest until it does"))
+        elif d.get("status") in (GP.WATCH, GP.WAIT_FOR_CONFIRMATION, GP.NOT_ELIGIBLE) and c["confidence"] >= 50 \
+                and not set(d.get("blockers") or []) & {"SCOPE_OFF", "SCOPE_QUARANTINED", "SCOPE_RETIRED", "MARKET_CLOSED",
+                                                        "PRICE_THROUGH_STOP", "GEOMETRY_INVALID", "KILL_SWITCH"}:
+            demo.append((r, c, _why_not(d)))
             seen.add(key)
-        elif st == "training" and c["confidence"] >= 50:
-            f = PB.forward(conn, PB.setup_key(c), r["code"])
-            demo.append((r, c, f"in training - {f['n']}/{PB.PROMOTE_N} forward plans so far"
-                         + (f" at {f['avg_r']:+.2f}R" if f["n"] else "")
-                         + ". Real demo fills (spread, your timing) are the evidence that promotes it to live"))
-            seen.add(key)
-    # Kora-made strategies firing now
+    # Kora-made strategies firing now (never approved by being Kora-made)
+    from src.analyst import playbook as PB
     from src.analyst import strategy_watch as SW
+    pstore = kv_get(conn, PB.KEY, {}) or {}
     for e in (kv_get(conn, SW.STATE, {}) or {}).values():
         sig = e.get("signal")
         if not sig or not str(e.get("strategy", "")).startswith("kora_") or e["code"] in closed:
@@ -391,9 +415,7 @@ def _classify(conn, reps: dict, wl: list, now_utc: datetime):
              "confidence": sig.get("confidence") or 50, "entry_type": "market", "entry": sig["entry"], "stop": sig["stop"],
              "tp1": sig.get("tp1") or sig["entry"], "rr1": round(abs((sig.get("tp1") or sig["entry"]) - sig["entry"]) /
                                                                    (abs(sig["entry"] - sig["stop"]) or 1), 1)}
-        why = ("a strategy I invented and proved on an untouched holdout; it's now forward-testing"
-               if st != "live" else "Kora-made and forward-proven - live in your playbook")
-        demo.append((r, c, why))
+        demo.append((r, c, "a strategy I invented and passed on a historical holdout; it's in shadow forward-testing, not approved"))
         seen.add((e["code"], sig["direction"]))
     return ranked, live[:MAX_LIVE], demo[:MAX_DEMO]
 
@@ -603,7 +625,8 @@ def compose(conn, now: datetime | None = None, kind: str | None = None, save: bo
     ranked, live, demo = _classify(conn, reps, wl, now_utc)
     items = [_item(r, c, "live") for r, c in live] + [_item(r, c, "demo") for r, c, _ in demo]
     news_h = 16 if kind == "night" else 8
-    lines += ["", "⚡ LIVE ACCOUNT · " + ("orders for tonight & tomorrow" if kind == "night" else "take these")]
+    lines += ["", "⚡ ELIGIBLE FOR REVIEW · live account" + (" · tonight & tomorrow" if kind == "night" else "")
+              + " (your call - not an instruction)"]
     if live:
         for i, (r, c) in enumerate(live):
             if i:
@@ -615,10 +638,10 @@ def compose(conn, now: datetime | None = None, kind: str | None = None, save: bo
                       for _, c in live)
             lines.append(f"• All of them = {tot:.1f}% risk (cap {HEAT_CAP_PCT:g}%)." + (" Over the cap - take the top one or two." if tot > HEAT_CAP_PCT else ""))
     else:
-        lines.append("Nothing from your live playbook fits right now. Waiting is a position; I'll message you the moment one lines up.")
+        lines += _nothing_eligible(conn)
 
     if demo:
-        lines += ["", "🧪 DEMO · worth taking to learn"]
+        lines += ["", "🧪 WATCH · demo / paper only (not eligible for your live account)"]
         for r, c, why in demo:
             lines += _demo_line(conn, r, c, why, now)
 

@@ -12,12 +12,12 @@ def _plans(conn, code, setup, rs):
         resolve_plan_row(conn, p["id"], "won" if r > 0 else "lost", r)
 
 
-def test_proposal_only_proven_is_live(tmp_path):
+def test_proposal_never_makes_anything_live(tmp_path):
     conn = get_connection(tmp_path / "p.db")
     kv_set(conn, "research", {"instruments": {"XAGUSD": {"rows": [
         {"preset": "bb_reversion@intraday", "name": "BB fade", "status": "tested", "promoted": True, "confidence": 87, "oos_stats": {"n": 40, "expectancy": 0.2}},
         {"preset": "ema_trend@swing", "name": "EMA trend", "status": "tested", "promoted": False, "oos_stats": {"n": 30, "expectancy": 0.05}}]}}})
-    assert PB.status(conn, "res:bb_reversion@intraday", "XAGUSD") == "live"
+    assert PB.status(conn, "res:bb_reversion@intraday", "XAGUSD") == "training"   # policy P1: research pass != live
     assert PB.status(conn, "res:ema_trend@swing", "XAGUSD") == "training"
     assert PB.status(conn, "breakout_retest", "V75") == "training"
     PB.set_status(conn, "breakout_retest", "V75", "live")

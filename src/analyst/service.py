@@ -144,6 +144,49 @@ class KoraService:
         except Exception as e:
             print(f"paper rule management failed: {e}", file=sys.stderr)
 
+    def _backup_bg(self):
+        """Consistent snapshots off the scan loop: trades.db hourly, candles.db daily, a restore check
+        of the newest snapshot once a day, then retention. Never blocks prices, alerts or scans."""
+        conn = None
+        try:
+            from src.ops import backup as BK
+            conn = kora_connection()          # this runs in a worker thread: never share the loop's connection
+            cfg = get_settings(conn).get("backup") or {}
+            if not cfg.get("enabled", True):
+                return
+            st, state = BK.status(), kv_get(conn, "backup_state", {}) or {}
+            t = now()
+
+            def older(key, hours):
+                at = state.get(key)
+                return not at or (t - datetime.fromisoformat(at)).total_seconds() >= float(hours) * 3600 - 60
+
+            dbs = {}
+            if older("trades_at", cfg.get("every_hours", 1)):
+                dbs["trades"] = BK.DATA / "trades.db"
+            if older("candles_at", cfg.get("candles_every_hours", 24)):
+                dbs["candles"] = BK.DATA / "candles.db"
+            if dbs:
+                snap = BK.snapshot(dbs, label="daily" if "candles" in dbs else "hourly", offsite=cfg.get("offsite_dir"))
+                for k in dbs:
+                    state[f"{k}_at"] = t.isoformat()
+                state["last"] = snap.name
+                if older("verified_at", 24):
+                    res = BK.verify(snap)
+                    state["verified_at"], state["verified_ok"] = t.isoformat(), res.get("ok")
+                    if not res.get("ok"):
+                        add_decision(conn, "BACKUP — restore check FAILED", "r", f"{snap.name}: {res}")
+                BK.prune()
+                kv_set(conn, "backup_state", state)
+            elif st.get("count") == 0:
+                kv_set(conn, "backup_state", {})
+        except Exception:
+            traceback.print_exc()
+        finally:
+            if conn is not None:
+                conn.close()
+            self._backing_up = False
+
     def _refine_bg(self):
         try:
             self.refine()
@@ -277,6 +320,12 @@ class KoraService:
         exec_tf = self.wl.get("execution_timeframe", "H1")
         from src.analyst import context_model as CM
         ctx_model = CM.load(self.conn)
+        from src.governance import gate as GATE
+        try:   # point-in-time inputs for every hard gate, gathered once per scan
+            self.gov_env = GATE.Env.load(self.conn, settings, getattr(self.source, "name", None), last_cycle_at=None)
+        except Exception:
+            traceback.print_exc()
+            self.gov_env = None    # no env -> no decisions -> nothing is eligible (fail closed)
 
         # first pass: technical reads, so fundamentals can use cross-asset context
         from src.analyst.technical import Features, read_at
@@ -301,6 +350,11 @@ class KoraService:
                 self.apply_research(rep, m, candles.get(code, {}), settings, candles)
                 self.structure_context(rep, candles.get(code, {}), settings)
                 self.size_candidates(rep, m, settings, candles.get(code, {}))
+                if self.gov_env is not None:
+                    try:
+                        GATE.evaluate_report(self.gov_env, rep, m, candles.get(code, {}))
+                    except Exception:
+                        traceback.print_exc()
                 if rep.get("day_open"):
                     self.day_open[code] = rep["day_open"]
                 best = rep["candidates"][0] if rep["candidates"] else None
@@ -327,6 +381,14 @@ class KoraService:
                         from src.analyst import paper
                         from src.store.db import list_plans
                         pid = (list_plans(self.conn, code, 1) or [{}])[0].get("id")
+                        try:   # forward outcome on the shared, cost-aware simulator (engine-versioned)
+                            from src.governance import forward as FWD
+                            q = quotes.get(code) or {}
+                            spr = (q["ask"] - q["bid"]) if q.get("ask") and q.get("bid") and q["ask"] >= q["bid"] else None
+                            FWD.tag_plan(self.conn, pid, (best.get("decision") or {}).get("signal_id"), spr, rep.get("atr"),
+                                         now().isoformat())
+                        except Exception:
+                            traceback.print_exc()
                         spec = (kv_get(self.conn, "symbol_specs", {}) or {}).get(code)
                         paper.open_for_plan(self.conn, pid, code, best, spec, settings.get("risk_pct", 1.0))
                 if state == "RUNNING" and best:
@@ -353,7 +415,39 @@ class KoraService:
         kv_set(self.conn, "last_cycle", {"id": cycle_id, "at": now().isoformat(), "seconds": secs,
                                          "instruments": len(reports), "setups": n_setups, "errors": errors})
         self.last_cycle = now()
+        self.governance_sweep(cycle_id, reports, secs)
         prune_analyses(self.conn)
+        try:   # external heartbeat (optional): lets a monitor outside this PC notice when Kora stops
+            from src.ops import health as HL
+            if os.environ.get("KORA_HEARTBEAT_URL"):
+                await asyncio.to_thread(HL.ping, HL.health(self.conn))
+        except Exception:
+            traceback.print_exc()
+
+    def governance_sweep(self, cycle_id: str, reports: dict, secs: float):
+        """Per-scan decision counts (bounded diagnostics), automatic qualification of scopes whose
+        cost-aware forward record passes every gate, and automatic quarantine of approved scopes whose
+        record turns. Never approves anything."""
+        try:
+            from src.governance import ledger as GL
+            from src.governance import lifecycle as LC
+            from src.governance import policy as GP
+            counts: dict = {}
+            for r in reports.values():
+                st = (r.get("decision") or {}).get("status", "NONE")
+                counts[st] = counts.get(st, 0) + 1
+            GL.record_scan(self.conn, cycle_id, counts, secs)
+            rows = self.conn.execute(
+                "SELECT setup, code, COUNT(*) n FROM kora_plans WHERE engine_version IS NOT NULL AND status IN ('won','lost','expired') "
+                "GROUP BY setup, code HAVING n >= ?", (GP.REVIEW_MIN_N,)).fetchall()
+            for r in rows:
+                LC.qualify(self.conn, LC.scope_of(r["setup"], r["code"]))
+            for (sc,) in self.conn.execute("SELECT DISTINCT scope FROM gov_lifecycle_events WHERE to_state = 'APPROVED'").fetchall():
+                why = LC.watch_quarantine(self.conn, sc)
+                if why:
+                    add_decision(self.conn, f"QUARANTINE — {sc}", "r", f"Approved setup suppressed automatically: {why}.")
+        except Exception:
+            traceback.print_exc()
 
     def apply_strategy(self, rep: dict, meta: dict, candles: dict, settings: dict, stats: dict):
         """Your saved strategy for this instrument: 'kora' leaves Kora's plans,
@@ -388,9 +482,10 @@ class KoraService:
         best = cands[0] if cands else None
         if best and best.get("source") == "mine":
             rep["headline"] = f"{best['setup_name']} {best['direction']} · {best['confidence']}%"
-            rep["verdict"] = (f"{'Actionable' if best['confidence'] >= 55 else 'Marginal'}: your strategy ({st['name']}) signals "
-                              f"{best['direction']} — {best['confidence']}% calibrated confidence. Exit plan: {best['exit_rule']}.")
-            rep["verdict_tone"] = "g" if best["confidence"] >= 55 else "a"
+            rep["verdict"] = (f"{'Signal' if best['confidence'] >= 55 else 'Marginal'}: your strategy ({st['name']}) signals "
+                              f"{best['direction']} — {best['confidence']}% calibrated confidence. Exit plan: {best['exit_rule']}. "
+                              "Not yet checked against the live gates.")
+            rep["verdict_tone"] = "a"
         elif mode == "mine":
             rep["headline"] = f"{st['name']}: no signal"
             rep["verdict"] = f"Your strategy has no signal on {tf}. {rep['strategy'].get('text', '')}"
@@ -472,12 +567,16 @@ class KoraService:
             c["rating"] = rating(c)
 
     def maybe_alert(self, rep: dict, best: dict, settings: dict, candles: dict | None = None):
+        """Policy P1: a setup alert goes out only for a candidate whose decision is ELIGIBLE FOR REVIEW
+        (approved scope + every hard gate passed this scan). Your experimental exceptions may send a
+        clearly labelled WATCH note. Everything else is tracked silently."""
         thr = settings["alert_threshold"]
         n = settings["notify"]
-        from src.analyst import playbook as PB
-        live = [c for c in rep.get("candidates") or [] if PB.is_live(self.conn, c, rep["code"])]
+        from src.governance import gate as GATE
+        live = [c for c in rep.get("candidates") or [] if GATE.eligible(c)]
         if not live:
-            return                       # nothing on this instrument is in your live playbook: train silently
+            self.maybe_watch_exception(rep, settings)
+            return
         best = live[0]
         if best["confidence"] >= thr and n.get("setups") and n.get("focused", True):
             # focused mode: collect this cycle's candidates, send only the best one afterwards
@@ -490,8 +589,9 @@ class KoraService:
             if n.get("snapshots", True):
                 from src.analyst import snapshot
                 photo = lambda: snapshot.photos_for(rep, best, candles, settings)   # noqa: E731 - only rendered if it'll be sent
-            notify.notify_once(self.conn, key, notify.setup_message(rep, best),
-                               html=notify.setup_message_html(rep, best), photo=photo)
+            if notify.notify_once(self.conn, key, notify.setup_message(rep, best),
+                                  html=notify.setup_message_html(rep, best), photo=photo):
+                self._mark_alerted(best)
         elif 55 <= best["confidence"] < thr and n.get("watch"):
             key = f"watch:{rep['code']}:{best['setup']}:{best['direction']}"
             notify.notify_once(self.conn, key, f"KORA · watch · {rep['code']} {best['direction']} "
@@ -520,7 +620,38 @@ class KoraService:
         if n.get("snapshots", True):
             from src.analyst import snapshot
             photo = lambda: snapshot.photos_for(rep, best, candles, settings)   # noqa: E731
-        notify.notify_once(self.conn, key, notify.setup_message(rep, best), within_hours=cool, html=html, photo=photo)
+        if notify.notify_once(self.conn, key, notify.setup_message(rep, best), within_hours=cool, html=html, photo=photo):
+            self._mark_alerted(best)
+
+    def _mark_alerted(self, cand: dict):
+        d = cand.get("decision") or {}
+        if d.get("decision_id"):
+            try:
+                from src.governance import ledger as GL
+                GL.mark_alerted(self.conn, d["decision_id"])
+            except Exception:
+                traceback.print_exc()
+
+    def maybe_watch_exception(self, rep: dict, settings: dict):
+        """Your experimental exceptions: a labelled WATCH note (demo / paper only), once per signal."""
+        from src.governance import policy as GP
+        if not GP.setting(settings.get("governance"), "notify_exceptions") or not settings["notify"].get("setups"):
+            return
+        for c in rep.get("candidates") or []:
+            d = c.get("decision") or {}
+            codes = {r["code"] for r in d.get("reasons") or []}
+            if d.get("status") != GP.WATCH or "EXCEPTION_WATCH_ONLY" not in codes or not d.get("signal_id"):
+                continue
+            from src.governance import ledger as GL
+            if GL.was_alerted(self.conn, d["signal_id"]):
+                continue
+            text = (f"KORA · WATCH ONLY · {rep['code']} {c['direction']} - {c['setup_name']}\n"
+                    f"Not approved: your experimental exception (demo / paper only). Entry {c['entry']:.{rep.get('digits', 2)}f}, "
+                    f"SL {c['stop']:.{rep.get('digits', 2)}f}, TP1 {c['tp1']:.{rep.get('digits', 2)}f}. "
+                    f"Valid until {str(d.get('expires_at'))[11:16]} UTC.")
+            if notify.notify_once(self.conn, f"watchx:{d['signal_id']}", text, within_hours=24):
+                self._mark_alerted(c)
+            return
 
     async def _switch_to(self, name: str, why: str):
         from src.live.sources import DerivSource, MT5Source
@@ -576,17 +707,40 @@ class KoraService:
         if state != "RUNNING" or not n.get("my_strategies", True):
             return
         cool = n.get("cooldown_hours", 6)
-        from src.analyst import playbook as PB
         for e in fresh:
             s = e["signal"]
-            if PB.status(self.conn, f"my:{e['strategy']}", e["code"]) != "live":
-                continue                 # in training: tracked and forward-tested, not alerted
+            d = self.decide_strategy_signal(e, cat.get(e["code"]) or {}, settings, candles)
+            if not d.get("actionable"):
+                continue                 # not approved / blocked: tracked and forward-tested, not alerted
             if notify.sent_since(self.conn, "mysig:%", 24) >= 8:
                 break
             key = f"mysig:{e['strategy']}:{e['code']}:{s['direction']}"
             notify.notify_once(self.conn, key, SW.message(e, html=False), within_hours=cool, html=SW.message(e))
             add_decision(self.conn, f"YOUR STRATEGY — {e['name']}: {e['code']} {s['direction']}", "b",
                          " ".join(s.get("feedback") or [])[:600], code=e["code"])
+
+    def decide_strategy_signal(self, e: dict, meta: dict, settings: dict, candles: dict) -> dict:
+        """Same decision policy for your strategies' signals as for Kora's own plans."""
+        from src.governance import gate as GATE
+        from src.governance import policy as GP
+        if getattr(self, "gov_env", None) is None:
+            return {"status": GP.DATA_UNAVAILABLE, "actionable": False}
+        s = e["signal"]
+        cand = {"setup": f"my:{e['strategy']}", "source": "mine", "strategy_id": e["strategy"], "setup_name": e["name"],
+                "direction": s["direction"], "entry_type": "market", "entry": s["entry"], "stop": s["stop"],
+                "tp1": s.get("tp1") or s["entry"], "tp2": s.get("tp2"), "confidence": s.get("confidence"),
+                "rr1": round(abs((s.get("tp1") or s["entry"]) - s["entry"]) / (abs(s["entry"] - s["stop"]) or 1), 2)}
+        rep = {"code": e["code"], "kind": meta.get("kind"), "exec_tf": e["tf"], "candidates": [cand],
+               "digits": meta.get("digits", 2), "atr": None}
+        try:
+            self.size_candidates(rep, meta, settings, (candles or {}).get(e["code"], {}))
+            d = GATE.evaluate_candidate(self.gov_env, rep, meta, cand, e["tf"],
+                                        (((candles or {}).get(e["code"]) or {}).get(e["tf"]) or [{}])[-1].get("time"))
+        except Exception:
+            traceback.print_exc()
+            return {"status": GP.NOT_ELIGIBLE, "actionable": False}
+        s["decision"] = {k: d.get(k) for k in ("status", "label", "summary", "signal_id", "expires_at")}
+        return d
 
     def evening_report_if_due(self):
         """The evening slot: the night brief Mon-Fri, the weekly recap on Saturday, nothing on rest days."""
@@ -666,6 +820,25 @@ class KoraService:
                 except Exception:
                     h1 = None
             if not h1:
+                continue
+            if p.get("engine_version"):
+                try:
+                    from src.governance import forward as FWD
+                    o = FWD.resolve(h1, p)
+                except Exception:
+                    traceback.print_exc()
+                    o = None
+                if not o:
+                    continue
+                FWD.store_plan_outcome(self.conn, p["id"], o)
+                rr = f"{o['net_r']:+.2f}R net" if o.get("net_r") is not None else "no fill"
+                add_decision(self.conn, f"RESULT — {p['code']} {p['direction']} {p['setup_name']}: {o['status']} ({rr})",
+                             "g" if (o.get("net_r") or 0) > 0 else "r" if o.get("net_r") is not None else "b",
+                             f"Plan logged {p['created_at'][:16]} UTC. Resolved on simulator {p['engine_version']} "
+                             f"(conservative costs; exit: {o.get('exit_reason')}"
+                             + (", ambiguous bar - stop assumed first" if o.get("ambiguous") else "")
+                             + (", spread unknown - excluded from qualification" if not o.get("cost_known") else "") + ").",
+                             code=p["code"])
                 continue
             res = resolve_plan(h1, p["created_at"], p)
             if res:
@@ -825,6 +998,13 @@ class KoraService:
                     print(msg)
         except Exception as e:
             print(f"strategy update skipped: {e}", file=sys.stderr)
+        try:
+            from src.governance import lifecycle as LC
+            n = LC.migrate_legacy_playbook(self.conn)
+            if n:
+                print(f"Policy P1: recorded {n} legacy playbook choice(s) in the governance ledger (none count as approvals).")
+        except Exception as e:
+            print(f"governance migration skipped: {e}", file=sys.stderr)
         self.sync_history(days=365)
         if not kv_get(self.conn, "agent_control"):
             kv_set(self.conn, "agent_control", {"state": "RUNNING", "run_now": False})
@@ -861,6 +1041,9 @@ class KoraService:
                         self.sync_history(days=7)
                     if tick % 900 == 0:  # ~every 30 min
                         await self.snapshot_trades()
+                    if tick % 300 == 60 and not getattr(self, "_backing_up", False):   # ~every 10 min: is a backup due?
+                        self._backing_up = True
+                        asyncio.get_running_loop().run_in_executor(None, self._backup_bg)
                     if (tick % 10800 == 300 or kv_get(self.conn, "retrain_now") or kv_get(self.conn, "research_now")
                             or kv_get(self.conn, "autopilot_now")) and not getattr(self, "_refining", False):
                         # runs beside the loop, so prices, positions and alerts keep flowing during long research

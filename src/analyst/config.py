@@ -33,7 +33,7 @@ DEFAULT_SETTINGS = {
     "learn_from_demo": True,
     # markets Kora researches beyond your watchlist (more data = better learning; they don't alert unless you watch them)
     "research_universe": ["EURUSD", "GBPUSD", "USDJPY", "XPTUSD", "US30", "NAS100", "BTCUSD"],
-    "autopilot": {"enabled": True, "auto_promote": True, "budget_minutes": 12, "every_hours": 24},      # Kora's habit learning includes your demo account's trades           # bold | balanced | careful - how hard Kora pushes on strong setups
+    "autopilot": {"enabled": True, "auto_promote": False, "budget_minutes": 12, "every_hours": 24},      # Kora's habit learning includes your demo account's trades           # bold | balanced | careful - how hard Kora pushes on strong setups
     "max_risk_pct": 3.0,
     "growth_mode": True,          # small account: offer precision (lower-timeframe) entries when the min lot is too big
     "auto_tune": True,
@@ -42,6 +42,11 @@ DEFAULT_SETTINGS = {
     "research_live": True,        # let strategies that passed out-of-sample research feed Kora's plans                  # per instrument: kora | mine | both
     "active_strategy": {},        # per instrument: which saved strategy is switched on            # let Kora switch off setups that keep losing in paper trading          # a plan whose minimum lot risks more than this is marked not tradable             # {code: [setup ids Kora should not look for on that instrument]}
     "user_initial": "D",
+    # Evidence governance (policy P1). Values are clamped to hard floors in src/governance/policy.py.
+    "governance": {"kill_switch": False, "max_quote_age_s": 300, "max_spread_frac": 0.15, "min_net_rr": 1.0,
+                   "news_guard_min": 60, "calendar_max_age_h": 36, "account_max_age_s": 900, "max_open_positions": 3,
+                   "notify_exceptions": True},
+    "backup": {"enabled": True, "every_hours": 1, "candles_every_hours": 24, "offsite_dir": None},
     "pnl_mode": "usd",
 }
 

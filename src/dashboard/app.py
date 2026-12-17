@@ -75,6 +75,7 @@ PAGES = {
     "strategies": ("Build & test", "Every strategy in one place: build, backtest, compare", "/strategies", "git-branch"),
     "research": ("Research", "What has actually worked on your instruments, out of sample", "/research", "microscope"),
     "lab": ("Paper trading", "Kora's paper account & self-refinement", "/lab", "flask-conical"),
+    "governance": ("Approvals", "Evidence, approvals and why each idea is or isn't eligible", "/governance", "shield-check"),
     "backtests": ("Kora setups", "Replay Kora's built-in setups on real history", "/backtests", "history"),
     "positions": ("Positions", "Open trades & history", "/positions", "layers"),
     "risk": ("Risk", "Exposure, limits & stress", "/risk", "shield"),
@@ -490,6 +491,98 @@ def kora_report(code):
     return render_template("kora_report.html", active="kora", sub="report", rep=rep, meta=meta,
                            stats=stats, decisions=decs, llm_ok=llm.available(),
                            plans=list_plans(conn, code, 20), pstats=D.plan_stats(list_plans(conn, code, 10000)))
+
+
+# ------------------------------------------------------------------ governance (policy P1)
+def _gov_scopes(conn) -> list[str]:
+    """Every scope worth showing: anything with lifecycle events, plus every playbook entry with
+    forward evidence or a manual status."""
+    from src.analyst import playbook as PB
+    from src.governance import ledger as GL
+    GL.ensure(conn)
+    seen = [r[0] for r in conn.execute("SELECT DISTINCT scope FROM gov_lifecycle_events")]
+    for e in PB.entries(conn):
+        if e.get("decided") or (e.get("forward") or {}).get("n"):
+            seen.append(f"{e['setup']}|{e['code']}")
+    return list(dict.fromkeys(seen))
+
+
+@app.route("/governance")
+def governance_page():
+    from src.analyst import playbook as PB
+    from src.governance import ledger as GL
+    from src.governance import lifecycle as LC
+    from src.governance import policy as GP
+    from src.ops import health as HL
+    conn = _conn()
+    names = {f"{e['setup']}|{e['code']}": e["name"] for e in PB.entries(conn)}
+    order = {GP.APPROVED: 0, GP.QUALIFIED: 1, GP.QUARANTINED: 2, GP.SHADOW: 3, GP.DISCOVERED: 4,
+             GP.HISTORICAL_VALIDATION: 4, GP.RETIRED: 5}
+    rows = LC.board(conn, _gov_scopes(conn))
+    for r in rows:
+        r["setup"], r["code"] = LC.split(r["scope"])
+        r["name"] = names.get(r["scope"]) or r["setup"]
+    rows.sort(key=lambda r: (order.get(r["state"], 9), -(r["evidence"]["n"] or 0), r["scope"]))
+    decs = GL.decisions(conn, limit=60)
+    counts: dict = {}
+    for d in decs:
+        counts[d["status"]] = counts.get(d["status"], 0) + 1
+    return render_template("governance.html", active="governance", rows=rows, decs=decs, counts=counts, GP=GP,
+                           health=HL.health(conn), events=GL.events(conn, limit=40))
+
+
+@app.route("/api/governance", methods=["POST"])
+def api_governance():
+    """Your decisions about one setup on one market. Every action is recorded (append-only) with your reason.
+    Approval is only possible for a QUALIFIED scope whose evidence still passes - Kora can't approve anything."""
+    from src.governance import lifecycle as LC
+    if not request.is_json:      # JSON only: a cross-site form post can't send this without a CORS preflight
+        return jsonify({"ok": False, "message": "JSON required"}), 415
+    conn = _conn()
+    b = request.get_json() or {}
+    scope, action, why = (b.get("scope") or "").strip(), b.get("action"), (b.get("reason") or "").strip()
+    if "|" not in scope or not action:
+        return jsonify({"ok": False, "message": "bad request"}), 400
+    if len(why) < 4:
+        return jsonify({"ok": False, "message": "Write a short reason - it's kept in the audit trail."}), 400
+    try:
+        if action == "approve":
+            LC.approve(conn, scope, why, days=int(b.get("days") or 90), actor="user")
+        elif action == "revoke":
+            LC.revoke(conn, scope, why, actor="user")
+        elif action == "quarantine":
+            LC.quarantine(conn, scope, why, actor="user")
+        elif action == "retire":
+            LC.retire(conn, scope, why, actor="user")
+        elif action == "reinstate":
+            LC.transition(conn, scope, "SHADOW", "user", why)
+        elif action == "exception":
+            LC.grant_exception(conn, scope, why, days=int(b.get("days") or 14), actor="user")
+        elif action == "end_exception":
+            LC.revoke_exception(conn, scope, why)
+        else:
+            return jsonify({"ok": False, "message": "unknown action"}), 400
+    except (ValueError, PermissionError) as e:
+        return jsonify({"ok": False, "message": str(e)}), 409
+    return jsonify({"ok": True, "state": LC.state(conn, scope)["state"]})
+
+
+@app.route("/api/decisions")
+def api_decisions():
+    from src.governance import ledger as GL
+    conn = _conn()
+    lim = max(1, min(int(request.args.get("limit", 100)), 1000))
+    return jsonify({"decisions": GL.decisions(conn, code=request.args.get("code"), status=request.args.get("status"), limit=lim)})
+
+
+@app.route("/healthz")
+def healthz():
+    """Machine-readable health. 200 when ok, 503 when degraded or down. No account data."""
+    from src.ops import health as HL
+    h = HL.health(_conn())
+    bk = h.get("backup") or {}
+    h["backup"] = {k: bk.get(k) for k in ("age_h", "verified_at", "count", "encrypted", "error") if k in bk}
+    return jsonify(h), (200 if h["state"] == "ok" else 503)
 
 
 @app.route("/lab")

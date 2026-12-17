@@ -161,6 +161,7 @@
     const d = new Date(el.dataset.localtime);
     const fmt = el.dataset.fmt || 'time';
     el.textContent = fmt === 'datetime' ? d.toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+      : fmt === 'date' ? d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
       : d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   }
   // ---- live countdowns ("in 2h 08m")

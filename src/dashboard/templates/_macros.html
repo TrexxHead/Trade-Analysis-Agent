@@ -28,7 +28,7 @@
       <td class="faint" data-localtime="{{ p.created_at }}" data-fmt="datetime"></td>
       {% if show_code %}<td><a href="/kora/{{ p.code }}" style="color:#fff;font-weight:600">{{ p.code }}</a></td>{% endif %}
       <td><span class="dir {{ p.direction }}">{{ p.direction|upper }}</span> <span class="muted">{{ p.setup_name }}</span></td>
-      <td><span class="grade {{ p.grade }}">{{ p.grade }}</span> <span class="faint">{{ '%.0f'|format(p.confidence) }}%</span></td>
+      <td><span class="grade {{ p.grade }}">{{ p.grade }}</span> <span class="faint">{{ ('%.0f'|format(p.confidence)) ~ '%' if p.confidence is not none else '—' }}</span></td>
       <td class="mono">{{ D.price(p.entry, p.digits) }}</td><td class="mono c-r">{{ D.price(p.stop, p.digits) }}</td><td class="mono c-g">{{ D.price(p.tp1, p.digits) }}</td>
       <td style="text-align:right">
         {% if p.status == 'open' %}<span class="tint b">Live</span>

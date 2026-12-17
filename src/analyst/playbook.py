@@ -1,10 +1,11 @@
-"""Your playbook: which setups are LIVE (traded and alerted), which are in
+"""Your playbook: which setups you WANT live, which are in
 TRAINING (tracked silently on paper so Kora keeps learning) and which are OFF.
 
 Kora keeps learning from everything in training - her forward tests don't
-need you to place a trade - but only LIVE setups reach your phone. Setups move
-between the two by numbers agreed in advance, and Kora only ever SUGGESTS a
-move; you approve it.
+need you to place a trade. Since policy P1 a 'live' choice here is a request,
+not permission: a setup only reaches your phone as ELIGIBLE FOR REVIEW when it
+is APPROVED in src/governance (qualified cost-aware forward record + your
+explicit approval) and every hard gate passes. Kora never promotes by itself.
 
     promote  : >= 30 forward results, average >= +0.15R
     demote   : negative after >= 20 forward results, or 6 losses in a row
@@ -99,13 +100,9 @@ def research_row(conn, setup: str, code: str, store: dict | None = None) -> dict
 
 
 def proposal(conn, setup: str, code: str) -> str:
-    """Kora's default before you decide: only what's PROVEN is live."""
-    r = research_row(conn, setup, code)
-    if r is not None:
-        return "live" if r.get("promoted") else "training"
-    f = forward(conn, setup, code)
-    if f["n"] >= PROMOTE_N and f["avg_r"] >= PROMOTE_R:
-        return "live"
+    """Kora's default before you decide. Policy P1: nothing becomes live by itself - an undecided setup
+    trains. Even a 'live' choice here is only your request: alerts additionally need a qualified,
+    cost-aware forward record and your approval (src/governance)."""
     return "training"
 
 
@@ -150,8 +147,7 @@ def entries(conn) -> list[dict]:
         f = forward(conn, setup, code, by_code_plans.get(code, []), sigs)
         e = (store.get("entries") or {}).get(_key(setup, code))
         r = research_row(conn, setup, code, research) if setup.startswith("res:") else None
-        prop = ("live" if r and r.get("promoted") else "training") if r is not None else \
-            ("live" if f["n"] >= PROMOTE_N and f["avg_r"] >= PROMOTE_R else "training")
+        prop = "training"                    # policy P1: no automatic live status
         out.append({"setup": setup, "code": code, "name": name, "kind": kind, "style": style, "evidence": evidence, "row": r,
                     "status": e["status"] if e else prop, "decided": bool(e), "forward": f,
                     "progress": min(1.0, f["n"] / PROMOTE_N)})

@@ -1,0 +1,138 @@
+"""Forward evidence for one scope, from engine-compatible outcomes only (K01/K02).
+
+Only outcomes resolved by the current simulator version (kora_plans.engine_version) with a known
+spread count. Legacy rows (no engine_version) are reported separately as INCOMPATIBLE and are never
+used to qualify anything.
+
+The interval is a plain t-interval on per-trade net R. It assumes independent trades, which overlapping
+or clustered signals violate - so it is a floor on the uncertainty, not the whole of it. Block bootstrap
+and effective-n are backlog K07.
+"""
+from __future__ import annotations
+
+import math
+
+from src.governance import policy as P
+from src.sim.engine import ENGINE_VERSION
+
+RESOLVED = ("won", "lost", "expired")      # legacy column vocabulary; 'expired' = engine timeout
+
+T975 = {1: 12.71, 2: 4.30, 3: 3.18, 4: 2.78, 5: 2.57, 6: 2.45, 7: 2.36, 8: 2.31, 9: 2.26, 10: 2.23, 12: 2.18, 15: 2.13,
+        20: 2.09, 25: 2.06, 30: 2.04, 40: 2.02, 60: 2.00, 120: 1.98}
+
+
+def t975(df: int) -> float:
+    if df <= 0:
+        return float("inf")
+    keys = sorted(T975)
+    for k in keys:
+        if df <= k:
+            return T975[k]
+    return 1.96
+
+
+def stats(rs: list[float]) -> dict:
+    n = len(rs)
+    if not n:
+        return {"n": 0, "mean": None, "sd": None, "lo": None, "hi": None}
+    m = sum(rs) / n
+    sd = math.sqrt(sum((x - m) ** 2 for x in rs) / (n - 1)) if n > 1 else None
+    half = t975(n - 1) * sd / math.sqrt(n) if sd is not None else None
+    return {"n": n, "mean": m, "sd": sd, "lo": None if half is None else m - half, "hi": None if half is None else m + half}
+
+
+def _rows(conn, setup: str, code: str) -> tuple[list[dict], int]:
+    from src.governance import ledger as L
+    L.ensure(conn)
+    q = ("SELECT * FROM kora_plans WHERE code = ? AND (setup = ? OR setup LIKE ?) ORDER BY COALESCE(exit_time, resolved_at, created_at)")
+    rows = [dict(r) for r in conn.execute(q, (code, setup, setup + ":%" if setup.startswith("my:") else setup))]
+    legacy = sum(1 for r in rows if not r.get("engine_version") and r["status"] in ("won", "lost", "expired"))
+    return [r for r in rows if r.get("engine_version") == ENGINE_VERSION], legacy
+
+
+def _strategy_signals(conn, setup: str, code: str) -> list[dict]:
+    if not setup.startswith("my:"):
+        return []
+    from src.analyst import strategy_watch as SW
+    from src.store.db import kv_get
+    return [s for s in kv_get(conn, SW.SIGNALS, []) or []
+            if f"my:{s.get('strategy')}" == setup and s.get("code") == code and s.get("engine_version") == ENGINE_VERSION]
+
+
+def report(conn, scope: str) -> dict:
+    from src.governance.lifecycle import split
+    setup, code = split(scope)
+    rows, legacy_n = _rows(conn, setup, code)
+    outs = [{"t": r.get("exit_time") or r.get("resolved_at"), "net": r["net_r"], "severe": r.get("net_r_severe"),
+             "cost_known": bool(r.get("cost_known")), "status": r["status"]}
+            for r in rows if r["status"] in RESOLVED and r.get("net_r") is not None]
+    for s in _strategy_signals(conn, setup, code):
+        if s.get("status") in RESOLVED and s.get("net_r") is not None:
+            outs.append({"t": s.get("exit_time") or s.get("resolved_at"), "net": s["net_r"], "severe": s.get("net_r_severe"),
+                         "cost_known": bool(s.get("cost_known")), "status": s["status"]})
+    outs.sort(key=lambda o: str(o["t"]))
+    unknown_cost = sum(1 for o in outs if not o["cost_known"])
+    outs = [o for o in outs if o["cost_known"]]
+    rs = [o["net"] for o in outs]
+    sev = [o["severe"] for o in outs if o["severe"] is not None]
+    st = stats(rs)
+    cum = peak = dd = 0.0
+    for x in rs:
+        cum += x
+        peak = max(peak, cum)
+        dd = max(dd, peak - cum)
+    streak = 0
+    for o in reversed(outs):
+        if o["net"] >= 0:
+            break
+        streak += 1
+    half = len(rs) // 2
+    first, second = stats(rs[:half]), stats(rs[half:])
+    unfilled = sum(1 for r in rows if r["status"] == "not_filled")
+    open_ = sum(1 for r in rows if r["status"] == "open")
+    rep = {
+        "scope": scope, "engine_version": ENGINE_VERSION, "policy_version": P.POLICY_VERSION,
+        "n": st["n"], "mean_net_r": st["mean"], "sd": st["sd"], "ci95_lo": st["lo"], "ci95_hi": st["hi"],
+        "mean_severe_r": sum(sev) / len(sev) if sev else None, "max_drawdown_r": round(dd, 3),
+        "worst_r": min(rs) if rs else None, "loss_streak": streak, "win_rate": (sum(1 for x in rs if x > 0) / len(rs)) if rs else None,
+        "first_half_mean": first["mean"], "second_half_mean": second["mean"],
+        "open": open_, "unfilled": unfilled, "excluded_unknown_cost": unknown_cost, "legacy_incompatible": legacy_n,
+        "interval_note": "t-interval assuming independent trades; clustered signals make the true interval wider",
+    }
+    failed = []
+    if st["n"] < P.REVIEW_MIN_N:
+        failed.append(f"{st['n']}/{P.REVIEW_MIN_N} resolved forward outcomes on the current simulator")
+    else:
+        if st["lo"] is None or st["lo"] <= 0:
+            failed.append(f"95% lower bound {st['lo']:+.2f}R is not above zero" if st["lo"] is not None else "no interval")
+        if rep["mean_severe_r"] is None or rep["mean_severe_r"] <= 0:
+            failed.append("loses money under the severe cost scenario")
+        if (first["mean"] or 0) <= 0 or (second["mean"] or 0) <= 0:
+            failed.append("not positive in both halves of the record")
+        if dd > P.MAX_DRAWDOWN_R:
+            failed.append(f"max drawdown {dd:.1f}R exceeds {P.MAX_DRAWDOWN_R:g}R")
+        if rs and min(rs) < P.WORST_SINGLE_R:
+            failed.append(f"a single loss of {min(rs):.1f}R breaches the {P.WORST_SINGLE_R:g}R tail limit")
+        if streak >= P.MAX_LOSS_STREAK:
+            failed.append(f"{streak} losses in a row")
+    rep["failed"] = failed
+    rep["qualifies"] = not failed
+    rep["label"] = label(rep)
+    return rep
+
+
+def label(rep: dict) -> str:
+    if not rep["n"]:
+        extra = f"; {rep['legacy_incompatible']} older results predate the cost-aware simulator and don't count" \
+            if rep.get("legacy_incompatible") else ""
+        return "No forward evidence on the current simulator yet" + extra
+    lo = rep["ci95_lo"]
+    return (f"{rep['n']} forward outcomes, {rep['mean_net_r']:+.2f}R net avg"
+            + (f" (95% range {lo:+.2f} to {rep['ci95_hi']:+.2f}R)" if lo is not None else "")
+            + ("" if rep["qualifies"] else " - not enough to qualify"))
+
+
+def compact(rep: dict) -> dict:
+    keys = ("n", "mean_net_r", "ci95_lo", "ci95_hi", "mean_severe_r", "max_drawdown_r", "worst_r", "loss_streak",
+            "first_half_mean", "second_half_mean", "legacy_incompatible", "engine_version", "policy_version", "failed")
+    return {k: rep.get(k) for k in keys}

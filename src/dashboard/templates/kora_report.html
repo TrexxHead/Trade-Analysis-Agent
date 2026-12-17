@@ -22,6 +22,7 @@
   </div>
 
   <div class="{{ 'info' if rep.verdict_tone == 'g' else 'warn' }}" style="font-size:13px"><i data-lucide="{{ 'target' if rep.verdict_tone == 'g' else 'eye' }}"></i><span><b>Verdict.</b> {{ rep.verdict }}</span></div>
+  {% if rep.decision %}<div class="note" style="margin-top:-4px">Decision <span class="tint {{ rep.decision.tone or 'm' }}">{{ rep.decision.label }}</span>{% for rr in (rep.decision.reasons or [])[:4] %} · {{ rr.message }}{% endfor %} · <a href="/governance">why &amp; approvals</a></div>{% endif %}
 
   {% if rep.narrative %}
   <div class="panel hero">

@@ -24,6 +24,11 @@ def call(c: dict, min_rr: float = 2.0, appetite: str = "bold", weak_symbol: bool
     """Kora's straight answer on a setup."""
     sz = c.get("sizing") or {}
     if sz.get("tradable") is False:
+        pr = c.get("precision") or {}
+        if pr.get("possible"):
+            return (f"Not at full size. Your minimum lot is too big for this stop, but a precision entry on the {pr['tf']} "
+                    f"fits: {pr['lots']:g} lot, stop no wider than {pr['stop']}, risking ${pr['risk_usd']:,.2f}, "
+                    f"about {pr['rr1']:.1f}R to TP1. Only take it on a {pr['tf']} confirmation.")
         return "Skip. Your account can't size this within your risk limits, so don't force it."
     grade, conf, rr = c.get("grade"), c.get("confidence", 0), best_rr(c)
     if rr < min_rr * 0.75:

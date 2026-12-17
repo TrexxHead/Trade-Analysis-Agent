@@ -37,7 +37,7 @@ from datetime import datetime, timedelta, timezone
 from src.analyst import notify
 
 COMMANDS = [("ltf", "Lower timeframes (M15/M5/M1), e.g. /ltf XAUUSD"), ("zone", "Today's XAUUSD 5 AM zone and bias"),
-            ("report", "Today's evening report, right now"), ("strategies", "Your strategies, scanned live"),
+            ("report", "Tonight's night brief, right now"), ("week", "This week's recap (Saturday-night format)"), ("strategies", "Your strategies, scanned live"),
             ("lab", "Kora's own research: what she invented and tested"),
             ("brief", "The brief, right now"), ("positions", "Your open trades + next step"),
             ("setups", "Best setups on the board"), ("focus", "Today's 1% focus and streak"),
@@ -308,8 +308,11 @@ def handle(text: str) -> None:
         elif cmd == "zone":
             reply(cmd_zone())
         elif cmd == "report":
-            from src.analyst import evening
-            reply(notify.text_to_html(evening.build(_conn())))
+            from src.analyst import briefing
+            reply(notify.text_to_html(briefing.build(_conn(), kind="night")))
+        elif cmd == "week":
+            from src.analyst import briefing
+            reply(notify.text_to_html(briefing.build_weekly(_conn())))
         elif cmd == "strategies":
             reply(cmd_strategies())
         elif cmd == "lab":

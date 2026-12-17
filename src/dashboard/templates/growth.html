@@ -56,10 +56,10 @@
   </div>
 
   <div class="panel">
-    <div class="ph"><h3 class="h3">Evening reports</h3><span class="r"><button class="obtn" id="ev-prev">Preview tonight's</button> <button class="obtn b" id="ev-send">Send now</button></span></div>
+    <div class="ph"><h3 class="h3">Night briefs &amp; weekly recaps</h3><span class="r"><button class="obtn" id="ev-prev">Preview tonight's</button> <button class="obtn" id="ev-week">Preview the weekly recap</button> <button class="obtn b" id="ev-send">Send now</button></span></div>
     <pre id="ev-box" class="evbox" style="display:none"></pre>
     {% for r in evening %}<details class="evrep" {{ 'open' if loop.first }}><summary>{{ r.date }}</summary><pre class="evbox">{{ r.text }}</pre></details>
-    {% else %}<div class="note">Your first report arrives at {{ settings.get('evening', {}).get('time', '20:00') }} (change it in Settings). Use Preview to see it now.</div>{% endfor %}
+    {% else %}<div class="note">Your first night brief arrives at {{ settings.get('evening', {}).get('time', '20:00') }} (change it in Settings). Use Preview to see it now.</div>{% endfor %}
   </div>
 
   <div class="panel">
@@ -73,6 +73,7 @@
 (function(){
   const K = window.KORA, box = K.$('#ev-box');
   K.$('#ev-prev').onclick = async () => { box.style.display = 'block'; box.textContent = 'Building…'; const r = await K.post('/api/evening', {}); box.textContent = r.text; };
+  K.$('#ev-week').onclick = async () => { box.style.display = 'block'; box.textContent = 'Building…'; const r = await K.post('/api/evening', { kind: 'weekly' }); box.textContent = r.text; };
   K.$('#ev-send').onclick = async () => { const r = await K.post('/api/evening', { send: true }); K.toast(r.message); if (r.text) { box.style.display = 'block'; box.textContent = r.text; } };
 })();
 </script>

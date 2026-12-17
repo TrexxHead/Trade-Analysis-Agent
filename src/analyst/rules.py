@@ -316,6 +316,12 @@ def signal_at(ctx: Ctx, i: int, p: dict, dirs: set) -> dict | None:
     return None
 
 
+# Stops on discrete bars never fill exactly at the level in real markets; a stop
+# that is hit is assumed to fill this many ATRs worse. Without it, tight-stop
+# ideas look better in backtests than they can ever be live.
+SLIP_ATR = 0.05
+
+
 def simulate(ctx: Ctx, s: dict, exit_style: str, p: dict, meta: dict, cost: float = 0.0,
              slip_atr: float = 0.0) -> tuple[float, int, str] | None:
     """R multiple after costs, candles held, exit reason.
@@ -419,11 +425,12 @@ def signals(ctx: Ctx, p: dict, meta: dict, start: int = 0) -> list[dict]:
 
 
 def run(candles: list[dict], params: dict, meta: dict, exits: list[str] | None = None, cost: float = 0.0,
-        start: int = 0, end: int | None = None) -> list[dict]:
+        start: int = 0, end: int | None = None, slip_atr: float | None = None) -> list[dict]:
     """One grid row per exit style: stats + trades. Signals in [start, end)."""
     if is_smc(params):
         from src.analyst import smc
-        return smc.run(candles, params, meta, exits, cost, start, end, extra=(params or {}).get("_extra"))
+        return smc.run(candles, params, meta, exits, cost, start, end, extra=(params or {}).get("_extra"),
+                       slip_atr=SLIP_ATR if slip_atr is None else slip_atr)
     p = norm(params)
     ctx = Ctx(candles)
     sigs = [s for s in signals(ctx, p, meta, start) if end is None or s["i"] < end]
@@ -435,7 +442,7 @@ def run(candles: list[dict], params: dict, meta: dict, exits: list[str] | None =
         for s in sigs:
             if s["i"] <= busy_until:
                 continue
-            res = simulate(ctx, s, ex, p, meta, cost)
+            res = simulate(ctx, s, ex, p, meta, cost, SLIP_ATR if slip_atr is None else slip_atr)
             if res is None:
                 continue
             r, bars, why = res

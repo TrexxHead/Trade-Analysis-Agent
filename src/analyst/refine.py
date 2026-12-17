@@ -35,6 +35,7 @@ def retrain(conn, history_fn, days: int = 180) -> str:
     """history_fn(meta, days) -> H1 candles from the live source."""
     cat = by_code()
     notes = []
+    samples: list[dict] = []
     for code in watchlist_codes(get_settings(conn)):
         meta = cat.get(code)
         if not meta:
@@ -44,13 +45,20 @@ def retrain(conn, history_fn, days: int = 180) -> str:
             if len(h1) < 400:
                 notes.append(f"{code}: only {len(h1)} candles, skipped")
                 continue
-            rows = train_instrument(h1, meta)
+            rows = train_instrument(h1, meta, collect=samples)
             rows += _strategy_rows(conn, meta, notes)
             save_setup_stats(conn, code, rows, "H1", days)
             best = max(rows, key=lambda r: r["expectancy"] if r["n"] >= 15 else -9, default=None)
             notes.append(f"{code}: {len(h1)} bars" + (f", best {best['setup']} {best['direction']} {best['expectancy']:+.2f}R" if best else ""))
         except Exception as e:
             notes.append(f"{code}: failed ({e})")
+    try:
+        from src.analyst import context_model as CM
+        model = CM.train(samples + CM.forward_samples(conn))
+        kv_set(conn, CM.KEY, model)
+        notes.append(model["note"])
+    except Exception as e:
+        notes.append(f"context filter: failed ({e})")
     kv_set(conn, "trained_at", _now().isoformat())
     conn.execute("DELETE FROM kv WHERE key = 'retrain_now'")
     conn.commit()

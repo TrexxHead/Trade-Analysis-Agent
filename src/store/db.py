@@ -524,13 +524,22 @@ CREATE INDEX IF NOT EXISTS idx_plans_status ON kora_plans(status);
 """
 
 
-def record_plan(conn, key: str, code: str, cand: dict, digits: int, analysis_id: int | None) -> bool:
+def _plans_schema(conn) -> None:
     conn.executescript(PLANS_SCHEMA)
+    if "context" not in {r[1] for r in conn.execute("PRAGMA table_info(kora_plans)")}:
+        conn.execute("ALTER TABLE kora_plans ADD COLUMN context TEXT")   # context-filter features at signal time (JSON)
+        conn.commit()
+
+
+def record_plan(conn, key: str, code: str, cand: dict, digits: int, analysis_id: int | None) -> bool:
+    _plans_schema(conn)
+    ctx = json.dumps(cand["ctx_x"]) if cand.get("ctx_x") else None
     cur = conn.execute(
         "INSERT OR IGNORE INTO kora_plans (dedupe_key, code, setup, setup_name, direction, grade, confidence, entry_type, "
-        "entry, stop, tp1, tp2, rr1, digits, created_at, analysis_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "entry, stop, tp1, tp2, rr1, digits, created_at, analysis_id, context) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (key, code, cand["setup"], cand["setup_name"], cand["direction"], cand["grade"], cand["confidence"],
-         cand["entry_type"], cand["entry"], cand["stop"], cand["tp1"], cand["tp2"], cand["rr1"], digits, _now(), analysis_id))
+         cand["entry_type"], cand["entry"], cand["stop"], cand["tp1"], cand["tp2"], cand["rr1"], digits, _now(), analysis_id, ctx))
     conn.commit()
     return cur.rowcount > 0
 

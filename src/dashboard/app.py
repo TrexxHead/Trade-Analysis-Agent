@@ -1651,8 +1651,10 @@ def api_settings():
                     nn[kk] = max(1, min(48, int(vv)))
                 else:
                     nn[kk] = bool(vv)
-        elif k in ("research_live", "learn_from_demo"):
+        elif k in ("research_live", "learn_from_demo", "growth_mode"):
             cur[k] = bool(v)
+        elif k == "rest_days" and isinstance(v, list):
+            cur[k] = sorted({int(d) for d in v if str(d).isdigit() and 0 <= int(d) <= 6})
         elif k == "evening" and isinstance(v, dict):
             ev = cur.setdefault("evening", {"enabled": True, "time": "20:00"})
             if "enabled" in v:
@@ -1844,10 +1846,13 @@ def api_llm_test():
 
 @app.route("/api/evening", methods=["POST"])
 def api_evening():
-    """Preview or send the evening report now."""
-    from src.analyst import evening
+    """Preview or send the evening slot now: the night brief, or the weekly recap (Saturday, or {"kind": "weekly"})."""
+    from src.analyst import briefing, evening
     conn = _conn()
-    text = evening.build(conn)
+    body = request.get_json(silent=True) or {}
+    now = datetime.now().astimezone()
+    kind = body.get("kind") or ("weekly" if now.weekday() == 5 else "night")
+    text = briefing.build(conn, now, kind="weekly" if kind == "weekly" else "night", save=bool(body.get("send")))
     if (request.get_json(silent=True) or {}).get("send"):
         if not notify.channels():
             return jsonify({"ok": False, "message": "No channel configured.", "text": text})

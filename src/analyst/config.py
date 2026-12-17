@@ -21,7 +21,8 @@ DEFAULT_SETTINGS = {
                "positions": True, "my_strategies": True, "focused": True, "quiet": True, "quiet_start": "22:00", "quiet_end": "07:00",
                "max_setups_day": 4, "cooldown_hours": 6},
     "brief": {"enabled": True, "times": ["07:00", "13:00"], "weekdays_only": False},  # local time on the PC
-    "evening": {"enabled": True, "time": "20:00"},   # Kora's end-of-day report
+    "evening": {"enabled": True, "time": "20:00"},   # night brief Mon-Fri, weekly recap on Saturday
+    "rest_days": [6],             # no briefs at all on these weekdays (0 = Monday ... 6 = Sunday)
     "llm_narratives": False,      # write a "Kora's take" paragraph per breakdown via Claude (costs API tokens)
     "watchlist": None,            # list of codes; None = config default_watchlist
     "custom_instruments": [],     # user-added instruments (same fields as the catalog)
@@ -34,6 +35,7 @@ DEFAULT_SETTINGS = {
     "research_universe": ["EURUSD", "GBPUSD", "USDJPY", "XPTUSD", "US30", "NAS100", "BTCUSD"],
     "autopilot": {"enabled": True, "auto_promote": True, "budget_minutes": 12, "every_hours": 24},      # Kora's habit learning includes your demo account's trades           # bold | balanced | careful - how hard Kora pushes on strong setups
     "max_risk_pct": 3.0,
+    "growth_mode": True,          # small account: offer precision (lower-timeframe) entries when the min lot is too big
     "auto_tune": True,
     "strategies": None,           # your saved strategies (None = the built-in Boom/Crash ones)
     "modes": {},

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+from src.analyst import context_model as CM
 from src.analyst.calibration import calibrate_confidence
 from src.analyst.setups import detect_all
 from src.analyst.technical import Features, alignment, mtf_score, read_at, regime
@@ -25,7 +26,8 @@ def grade(conf: float) -> str:
 
 
 def analyse_instrument(meta: dict, candles_by_tf: dict[str, list[dict]], exec_tf: str,
-                       fundamentals: dict, stats: dict, live_price: float | None = None) -> dict:
+                       fundamentals: dict, stats: dict, live_price: float | None = None,
+                       ctx_model: dict | None = None) -> dict:
     digits = meta.get("digits", 2)
     feats = {tf: Features(c) for tf, c in candles_by_tf.items() if c and len(c) >= 60}
     reads = {tf: read_at(f, f.n - 1, tf) for tf, f in feats.items()}
@@ -56,6 +58,8 @@ def analyse_instrument(meta: dict, candles_by_tf: dict[str, list[dict]], exec_tf
 
     # --- candidates -------------------------------------------------------
     candidates = detect_all(fx, i, htf, meta)
+    for c in candidates:   # context features use the raw rule score, exactly as in the historical replay
+        c["ctx_x"] = CM.features(fx, i, htf, c)
     ev = fundamentals.get("event_risk")
     lean = fundamentals.get("lean", 0)
     for c in candidates:
@@ -81,6 +85,14 @@ def analyse_instrument(meta: dict, candles_by_tf: dict[str, list[dict]], exec_tf
         cal = calibrate_confidence(c["score"], c["rr1"], stats.get((meta["code"], c["setup"], c["direction"])))
         c["calibration"] = cal
         c["confidence"] = cal["confidence"]
+        j = CM.judge(ctx_model, c["ctx_x"], c["rr1"], meta["code"])
+        if j:
+            c["context"] = {**j, "text": CM.describe(j)}
+            if j["live"] and j["verdict"] == "favourable":      # shadow-mode verdicts stay out of the reasons
+                c["confluence"].append(c["context"]["text"])
+            elif j["live"] and j["verdict"] == "unfavourable":
+                c["against"].append(c["context"]["text"])
+            c["confidence"] = int(max(5, min(95, c["confidence"] + j["adj"])))
         c["grade"] = grade(c["confidence"])
         c["timeframe"] = exec_tf
         c["distance_atr"] = round(abs(price - c["entry"]) / (fx.atr[i] or 1), 2)

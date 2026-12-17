@@ -15,17 +15,20 @@ lucky 6-for-7 run doesn't masquerade as an edge.
 """
 from __future__ import annotations
 
+from src.analyst import context_model as CM
 from src.analyst import ta
 from src.analyst.setups import detect_all
 from src.analyst.technical import Features, read_at
 
 MAX_HOLD_BARS = 48
 LIMIT_FILL_BARS = 6
+SLIP_ATR = 0.05  # stop fills this many ATRs past the level (see rules.SLIP_ATR)
 
 
-def simulate(candles: list[dict], i: int, plan: dict) -> float | None:
+def simulate(candles: list[dict], i: int, plan: dict, slip: float = 0.0) -> float | None:
     """R-multiple outcome of a plan generated at bar i, or None if a limit
-    entry never filled."""
+    entry never filled. `slip` is how much worse than its level a triggered
+    stop fills (price units) - stops are market orders once touched."""
     sign = 1 if plan["direction"] == "long" else -1
     entry, stop, tp = plan["entry"], plan["stop"], plan["tp1"]
     risk = abs(entry - stop)
@@ -48,7 +51,7 @@ def simulate(candles: list[dict], i: int, plan: dict) -> float | None:
         hit_stop = c["low"] <= stop if sign > 0 else c["high"] >= stop
         hit_tp = c["high"] >= tp if sign > 0 else c["low"] <= tp
         if hit_stop:
-            return -1.0
+            return -1.0 - slip / risk
         # On a limit order's fill bar we can't know whether the target printed
         # before or after the fill, so only the stop counts there (conservative).
         if hit_tp and not (plan["entry_type"] == "limit" and j == start):
@@ -89,19 +92,23 @@ def replay(candles: list[dict], meta: dict, htf_hours: int = 4, setups: set | No
             if i - last_signal.get(key, -999) < 6:  # one signal per setup per 6 bars - avoid counting the same move repeatedly
                 continue
             last_signal[key] = i
-            r = simulate(h1, i, cand)
+            r = simulate(h1, i, cand, SLIP_ATR * (f.atr[i] or 0.0))
             if r is not None:
-                trades.append({"time": h1[i]["time"], "setup": cand["setup"], "setup_name": cand["setup_name"],
+                trades.append({"x": CM.features(f, i, htf, cand), "time": h1[i]["time"], "setup": cand["setup"], "setup_name": cand["setup_name"],
                                "direction": cand["direction"], "entry_type": cand["entry_type"], "entry": cand["entry"],
                                "stop": cand["stop"], "tp1": cand["tp1"], "rr1": cand["rr1"], "score": cand["score"],
                                "r": round(r, 3)})
     return trades
 
 
-def train_instrument(h1: list[dict], meta: dict, step: int = 1) -> list[dict]:
-    """Returns stats rows [{setup, direction, n, wins, avg_r, expectancy}]."""
+def train_instrument(h1: list[dict], meta: dict, step: int = 1, collect: list | None = None) -> list[dict]:
+    """Returns stats rows [{setup, direction, n, wins, avg_r, expectancy}]. If `collect` is
+    given, every replayed trade is appended to it (training data for the context filter)."""
     outcomes: dict[tuple, list[float]] = {}
     for t in replay(h1, meta, step=step):
+        if collect is not None:
+            collect.append({"time": t["time"], "x": t["x"], "r": t["r"], "rr1": t["rr1"], "code": meta.get("code"),
+                            "setup": t["setup"]})
         outcomes.setdefault((t["setup"], t["direction"]), []).append(t["r"])
     rows = []
     for (setup, direction), rs in outcomes.items():

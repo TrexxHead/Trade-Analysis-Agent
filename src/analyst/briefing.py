@@ -1,6 +1,8 @@
-"""Kora's scheduled briefing: a plain-text read of your account and the board,
-sent before the sessions you trade (default 07:00 and 13:00 your PC's local
-time) to every configured channel (Telegram, ntfy, email, webhook).
+"""Kora's scheduled briefs: plain text, sent to every configured channel
+(Telegram, ntfy, email, webhook) at your PC's local time - morning and
+afternoon (default 07:00 and 13:00), a night brief at the evening slot
+(20:00) Monday to Friday, the weekly recap on Saturday night, and nothing on
+your rest day (Sunday).
 
     python scripts/send_brief.py        # send one now
 """
@@ -11,7 +13,7 @@ import re
 from datetime import datetime, timedelta, timezone
 
 from src.analyst.config import by_code, get_settings, watchlist_codes
-from src.store.db import get_trades, kv_get, latest_analyses, list_plans
+from src.store.db import get_trades, kv_get, kv_set, latest_analyses, list_plans
 
 
 def _money(v):
@@ -185,154 +187,599 @@ def _corr_lines(entries, corr) -> list[str]:
     return out
 
 
-def build(conn, now: datetime | None = None) -> str:
-    from src.analyst import growth
-    now = now or datetime.now().astimezone()
-    now_utc = now.astimezone(timezone.utc)
-    settings = get_settings(conn)
-    wl = watchlist_codes(settings)
+# ---------------------------------------------------------------------------
+# The briefs
+#
+#   Mon-Sat  07:00  Morning brief    - what to take today, live first, then demo
+#   Mon-Sat  13:00  Afternoon brief  - same, for the London/NY overlap
+#   Mon-Fri  20:00  Night brief      - the day in 3 lines, orders for overnight/tomorrow
+#   Sat      20:00  Weekly recap     - the week's numbers and the data to plan next week
+#   Sunday          nothing (rest and planning day; `rest_days` in settings)
+#
+# Daily briefs are about action: setups with every detail you need to place
+# (or skip) the order. Strategy research, habits and Kora's own progress move
+# to the weekly recap, and only appear there when something changed.
+# ---------------------------------------------------------------------------
+TF_MIN = {"M1": 1, "M5": 5, "M15": 15, "M30": 30, "H1": 60, "H4": 240, "D1": 1440}
+SESSIONS_UTC = [("Asia", 0, 7), ("London", 7, 16), ("New York", 12, 21)]
+MAX_LIVE, MAX_DEMO, MAX_WATCH = 3, 4, 5
+
+
+def rest_day(conn, now: datetime) -> bool:
+    return now.weekday() in set(get_settings(conn).get("rest_days", [6]) or [])
+
+
+def market_open(kind: str, now_utc: datetime) -> bool:
+    """Synthetics and crypto trade 24/7; FX, metals and indices close Friday 21:00 to Sunday 22:00 UTC."""
+    if kind in ("Synthetics", "Crypto", "Custom"):
+        return True
+    wd, h = now_utc.weekday(), now_utc.hour
+    return not (wd == 5 or (wd == 6 and h < 22) or (wd == 4 and h >= 21))
+
+
+def kind_for(now: datetime) -> str:
+    if now.hour < 12:
+        return "morning"
+    if now.hour < 18:
+        return "afternoon"
+    return "weekly" if now.weekday() == 5 else "night"
+
+
+def _side(c: dict) -> str:
+    return "BUY" if c["direction"] in ("long", "buy") else "SELL"
+
+
+def _hm(t: datetime) -> str:
+    return t.strftime("%H:%M")
+
+
+def _session_line(now: datetime) -> str:
+    u = now.astimezone(timezone.utc)
+    if not market_open("Forex", u):
+        return "FX, gold & silver closed for the weekend · synthetics (V75, Boom, Crash) trade 24/7"
+    open_now = [n for n, a, b in SESSIONS_UTC if a <= u.hour < b]
+    parts = []
+    for n, a, b in SESSIONS_UTC:
+        if n in open_now:
+            parts.append(f"{n} open until {_hm(u.replace(hour=b % 24, minute=0).astimezone(now.tzinfo))}")
+        elif u.hour < a:
+            parts.append(f"{n} opens {_hm(u.replace(hour=a, minute=0).astimezone(now.tzinfo))}")
+    return " · ".join(parts) or "Between sessions: thin liquidity until Asia opens"
+
+
+def _valid_until(c: dict, now: datetime) -> str:
+    from src.analyst.calibration import LIMIT_FILL_BARS
+    if c.get("entry_type") == "limit":
+        t = now + timedelta(minutes=TF_MIN.get(c.get("timeframe") or "H1", 60) * LIMIT_FILL_BARS)
+        return f"cancel the limit if unfilled by {t.strftime('%a %H:%M') if t.date() != now.date() else _hm(t)}"
+    return "market entry - only while price is still near the entry; skip if it has run more than ⅓ of the stop away"
+
+
+def _news_within(r: dict, conn, now_utc: datetime, hours: float) -> str | None:
     cat = by_code()
-    reps = latest_analyses(conn)
-    acct = kv_get(conn, "account", {}) or {}
-    positions = kv_get(conn, "positions", []) or []
-    specs = kv_get(conn, "symbol_specs", {}) or {}
-    corr = kv_get(conn, "correlations", {}) or {}
-    risk_pct, max_risk = settings.get("risk_pct", 1.0), settings.get("max_risk_pct", 3.0)
-    equity, free_margin = acct.get("equity"), acct.get("free_margin")
-    trades = get_trades(conn)
-    prof = growth.profile(conn, trades)
-    hour = now.hour
-    title, icon = ("Morning brief", "☀️") if hour < 12 else ("Afternoon brief", "🌤") if hour < 18 else ("Evening brief", "🌙")
-    lines = [f"{icon} KORA · {title}", f"{now.strftime('%A')} {now.day} {now.strftime('%B %Y')} · {now.strftime('%H:%M')}"]
-
-    # ---- account
-    lines += ["", "💼 ACCOUNT"]
-    if acct.get("login"):
-        open_pl = sum(p.get("profit", 0) + p.get("swap", 0) for p in positions)
-        lines.append(f"Equity {_money(equity)} · free margin {_money(free_margin)} · {len(positions)} open ({_signed(open_pl)})")
-        lines.append(f"Risk {risk_pct:g}% = {_money(equity * risk_pct / 100 if equity else None)} per trade · {settings.get('min_rr', 2.0):g}:1 minimum")
-    else:
-        lines.append("No MT5 account connected - setups are rated but not sized.")
-    from src.store import accounts as AC
-    for x in AC.extras(conn, max_age_h=24):
-        a = x.get("account") or {}
-        lines.append(f"Demo {x['login']}: equity {_money(a.get('equity'))} · {len(x['positions'])} open ({_signed(x['open_pl'])})")
-    yday = (now_utc - timedelta(days=1)).date().isoformat()
-    closed = [t for t in trades if t["close_time"][:10] in (yday, now_utc.date().isoformat())]
-    if closed:
-        lines.append(f"Last 24h: {len(closed)} closed · {sum(1 for t in closed if t['pnl'] > 0)} won · {_signed(sum(t['pnl'] for t in closed))}")
-
-    # ---- setups
-    ranked = focus_ranking(reps, wl, cat, now_utc)
-    from src.analyst import playbook as PB
-    pstore = kv_get(conn, PB.KEY, {}) or {}
-    allc = sorted([(r, c) for _, r, _ in ranked for c in (r.get("candidates") or [])[:3] if c["confidence"] >= 45],
-                  key=lambda rc: -rc[1].get("rating", 0))
-    entries = [(r, c) for r, c in allc if PB.is_live(conn, c, r["code"], pstore)]
-    training = [(r, c) for r, c in allc if (r, c) not in entries and PB.status(conn, PB.setup_key(c), r["code"], pstore) == "training"]
-    lines += ["", "🎯 SETUPS · your live playbook"]
-    if entries:
-        for i, (r, c) in enumerate(entries[:4]):
-            if i:
-                lines.append("")
-            lines += _setup_block(r, c, settings, prof, free_margin, i == 0)
-    else:
-        lines.append("Nothing from your live playbook right now. Waiting is a position; I'll alert you the moment one lines up.")
-    if training:
-        lines += ["", "🧪 IN TRAINING · tracked on paper, not for trading yet"]
-        for r, c in training[:4]:
-            f = PB.forward(conn, PB.setup_key(c), r["code"])
-            lines.append(f"• {r['code']} {'BUY' if c['direction'] in ('long', 'buy') else 'SELL'} · {c['setup_name']} ({c['confidence']}%)"
-                         f" · record {f['n']}/{PB.PROMOTE_N} toward promotion" + (f", {f['avg_r']:+.2f}R avg" if f["n"] else ""))
-
-    # ---- the rest of the board, one line each
-    with_setup = {r["code"] for r, _ in entries[:4]}
-    board = [(r, why) for _, r, why in ranked if r["code"] not in with_setup]
-    if board:
-        lines += ["", "👀 WATCHLIST"]
-        for r, why in board:
-            d = r.get("digits", 2)
-            chg = f" ({r['day_change_pct']:+.2f}%)" if r.get("day_change_pct") is not None else ""
-            note = (r.get("headline") or r["verdict"]).replace("No setup · ", "")
-            note = re.sub(r"\((support|resistance), ([+-][\d.]+ ATR)\)", r"\1 (\2)", note)
-            flags = [w for w in why if w not in ("trending",) and "live" not in w]
-            lines.append(f"• {r['code']} {_f(r['price'], d)}{chg} · {r['bias']} {r['confidence']}% · {note}"
-                         + (f" · {', '.join(flags)}" if flags else ""))
-    missing = [c for c in wl if c not in reps]
-    if missing:
-        lines.append(f"• Not analysed yet: {', '.join(missing)} (is the Kora service running?)")
-
-    # ---- how to play it
-    lines += ["", "🧭 GAME PLAN"]
-    lines += _approaches(entries, corr, equity, free_margin, specs, risk_pct, max_risk)
-    if settings.get("appetite", "bold") == "bold":
-        top = next(((r, c) for r, c in entries if (c.get("sizing") or {}).get("tradable") and c.get("grade") == "A" and c["confidence"] >= 70), None)
-        if top:
-            bold_pct = min(risk_pct * 2, max_risk)
-            lines.append(f"• Bold: {top[0]['code']} {top[1]['direction']} at {bold_pct:g}% risk, A-grade only, stop never moves against you. "
-                         f"That's the one I'd press today.")
-    if len(entries) > 1:
-        tot = sum((c.get("sizing") or {}).get("risk_pct") or 0 for _, c in entries if (c.get("sizing") or {}).get("tradable"))
-        lines += _corr_lines(entries[:4], corr)
-        lines.append(f"• Everything at once = {tot:.1f}% risk (cap {HEAT_CAP_PCT:g}%)." + (" Over the cap, so choose." if tot > HEAT_CAP_PCT else ""))
-
-    # ---- news
-    ccys = {x for c in wl for x in (cat.get(c) or {}).get("currencies", [])}
-    upcoming = []
+    ccys = set((cat.get(r["code"]) or {}).get("currencies", []))
     for e in kv_get(conn, "calendar", []) or []:
         try:
             t = datetime.fromisoformat(e["time"])
         except (KeyError, ValueError):
             continue
-        if e.get("impact") == "High" and e.get("currency") in ccys and timedelta(0) <= t - now_utc <= timedelta(hours=18):
-            upcoming.append(f"• {t.astimezone().strftime('%H:%M')} {e['currency']} {e['title']} (fcst {e.get('forecast') or '—'}, prev {e.get('previous') or '—'})")
-    lines += ["", "📰 NEWS · next 18h"] + (upcoming or ["• Nothing high-impact for your instruments"])
+        if e.get("impact") == "High" and e.get("currency") in ccys and timedelta(0) <= t - now_utc <= timedelta(hours=hours):
+            return f"{e['currency']} {e['title']} at {_hm(t.astimezone())} - be flat or have the stop in place before it"
+    return None
 
-    # ---- strategies & edges (only when there's something to say)
+
+def _evidence(conn, r: dict, c: dict) -> str:
+    from src.analyst import playbook as PB
+    bits = []
+    f = PB.forward(conn, PB.setup_key(c), r["code"])
+    if f.get("n"):
+        bits.append(f"forward {f['n']} plans {f['avg_r']:+.2f}R")
+    cal = c.get("calibration") or {}
+    if cal.get("n"):
+        bits.append(f"history {cal.get('hit_rate')}% to TP1 over {cal['n']}, {cal.get('expectancy', 0):+.2f}R")
+    return " · ".join(bits) or "no record yet"
+
+
+def _live_block(conn, r: dict, c: dict, settings: dict, prof: dict, now: datetime, first: bool, news_h: float) -> list[str]:
+    """Everything needed to place (or skip) the order."""
+    from src.analyst import style as SY
+    d = r.get("digits", 2)
+    min_rr, appetite = settings.get("min_rr", 2.0), settings.get("appetite", "bold")
+    weak = any(l.get("id") == "sym_worst" and l.get("symbol") in ((by_code().get(r["code"]) or {}).get("symbol"), r["code"])
+               for l in prof.get("leaks", []))
+    sz, pr = c.get("sizing") or {}, c.get("precision") or {}
+    out = [f"{'🎯' if first else '▫️'} {r['code']} {_side(c)} · {c['setup_name']} ({c.get('timeframe', 'H1')}) · "
+           f"{c['grade']}-grade {c['confidence']}% · {c.get('rating', round(c['confidence'] / 10, 1))}/10"]
+    if c.get("fit") == "precision" and pr.get("possible"):
+        out += [f"   Zone {_f(c['entry'], d)} · precision stop ≤ {_f(pr['stop'], d)} ({pr['tf']} confirmation)",
+                f"   TP1 {_f(c['tp1'], d)} (~{pr['rr1']}R) · TP2 {_f(c['tp2'], d)}" + (f" (~{pr['rr2']}R)" if pr.get("rr2") else ""),
+                f"   Size {pr['lots']:g} lot · risk ${pr['risk_usd']:,.2f} ({pr['risk_pct']:.1f}%) · full size unlocks at ${pr['unlock_equity']:,.0f}",
+                f"   How: {pr['text'].split(': ', 1)[-1].split(' No confirmation')[0]}"]
+    else:
+        out += [f"   Entry {_f(c['entry'], d)} {c['entry_type']} · SL {_f(c['stop'], d)}",
+                f"   TP1 {_f(c['tp1'], d)} ({c['rr1']}R) · TP2 {_f(c['tp2'], d)} ({c['rr2']}R)"
+                + ("" if SY.best_rr(c) >= min_rr else f" · {min_rr:g}R at {_f(SY.rr_target(c, min_rr), d)}")]
+        if sz.get("lots") is not None:
+            out.append(f"   Size {sz['lots']:g} lots · risk {_money(sz['risk_usd'])} ({sz['risk_pct']:.1f}%) · TP1 pays {_money(sz['reward_usd'])}")
+        if sz.get("reason") and sz.get("tradable") is not False:
+            out.append(f"   ⚠ {sz['reason']}")
+    if c.get("trigger"):
+        out.append(f"   Trigger: {c['trigger']}")
+    out.append(f"   Valid: {_valid_until(c, now)}")
+    if c.get("invalidation"):
+        out.append(f"   Cancel if: {c['invalidation']}")
+    out.append(f"   Why: {'; '.join(c['confluence'][:2])}")
+    if c.get("against"):
+        out.append(f"   Against: {c['against'][0]}")
+    if c.get("exit_rule"):
+        out.append(f"   Manage: {c['exit_rule']}")
+    news = _news_within(r, conn, now.astimezone(timezone.utc), news_h)
+    if news:
+        out.append(f"   📰 {news}")
+    out.append(f"   Evidence: {_evidence(conn, r, c)}")
+    out.append(f"   Kora's call: {SY.call(c, min_rr, appetite, weak)}")
+    return out
+
+
+def _demo_line(conn, r: dict, c: dict, why: str) -> list[str]:
+    d = r.get("digits", 2)
+    return [f"• {r['code']} {_side(c)} · {c['setup_name']} ({c.get('timeframe', 'H1')}, {c['confidence']}%)",
+            f"   Entry {_f(c['entry'], d)} {c['entry_type']} · SL {_f(c['stop'], d)} · TP1 {_f(c['tp1'], d)} ({c['rr1']}R)",
+            f"   Why demo: {why}"]
+
+
+def _classify(conn, reps: dict, wl: list, now_utc: datetime):
+    """Split today's setups into live-account trades, demo trades and near-misses."""
+    from src.analyst import playbook as PB
+    cat = by_code()
+    pstore = kv_get(conn, PB.KEY, {}) or {}
+    ranked = focus_ranking(reps, wl, cat, now_utc)
+    closed = {r["code"] for _, r, _ in ranked if not market_open((cat.get(r["code"]) or {}).get("kind", ""), now_utc)}
+    allc = [(r, c) for _, r, _ in ranked for c in (r.get("candidates") or [])[:3]
+            if c["confidence"] >= 45 and r["code"] not in closed]
+    live, demo, seen = [], [], set()
+    for r, c in sorted(allc, key=lambda rc: (rc[1].get("fit") == "precision", -rc[1].get("rating", 0))):
+        key = (r["code"], c["direction"])
+        if key in seen:
+            continue
+        st = PB.status(conn, PB.setup_key(c), r["code"], pstore)
+        fit = c.get("fit") or ("unfit" if (c.get("sizing") or {}).get("tradable") is False else "full")
+        if st == "live" and fit in ("full", "precision") and c["confidence"] >= 55:
+            live.append((r, c))
+            seen.add(key)
+        elif st == "live" and fit == "unfit":
+            pr = c.get("precision") or {}
+            unlock = pr.get("unlock_equity") or (c.get("sizing") or {}).get("min_lot_risk")
+            demo.append((r, c, "in your live playbook, but your live account can't size it yet"
+                         + (f" (fits from about ${unlock:,.0f})" if pr.get("unlock_equity") else "")
+                         + " - a demo fill keeps the record honest until it does"))
+            seen.add(key)
+        elif st == "training" and c["confidence"] >= 50:
+            f = PB.forward(conn, PB.setup_key(c), r["code"])
+            demo.append((r, c, f"in training - {f['n']}/{PB.PROMOTE_N} forward plans so far"
+                         + (f" at {f['avg_r']:+.2f}R" if f["n"] else "")
+                         + ". Real demo fills (spread, your timing) are the evidence that promotes it to live"))
+            seen.add(key)
+    # Kora-made strategies firing now
     from src.analyst import strategy_watch as SW
-    watch = []
-    for e in sorted((kv_get(conn, SW.STATE, {}) or {}).values(), key=lambda e: (e.get("signal") is None, e["name"], e["code"])):
-        if e.get("signal"):
-            s = e["signal"]
-            watch.append(f"• {e['code']} · {e['name']} ({e['tf']}): {'BUY' if s['direction'] == 'long' else 'SELL'} signal at {s['entry']:,.{5 if s['entry'] < 10 else 2}f}"
-                         + (f" · Kora: {s['feedback'][0]}" if s.get("feedback") else ""))
-        elif e.get("ok"):
-            watch.append(f"• {e['code']} · {e['name']} ({e['tf']}): {e.get('text', '')}")
-    watch = watch[:8]
-    research = kv_get(conn, "research") or {}
-    proven = []
-    for code in wl:
-        rows = [x for x in ((research.get("instruments") or {}).get(code) or {}).get("rows", []) if x.get("promoted")]
-        if rows:
-            proven.append(f"• {code}: {', '.join(sorted({x['family'] for x in rows})).lower()} proven out-of-sample "
-                          f"({max(x['confidence'] for x in rows):.0f}%)")
-    if watch or proven:
-        lines += ["", "🧪 YOUR STRATEGY & PROVEN EDGES"] + watch + proven
+    for e in (kv_get(conn, SW.STATE, {}) or {}).values():
+        sig = e.get("signal")
+        if not sig or not str(e.get("strategy", "")).startswith("kora_") or e["code"] in closed:
+            continue
+        st = PB.status(conn, f"my:{e['strategy']}", e["code"], pstore)
+        if st == "off" or (e["code"], sig["direction"]) in seen:
+            continue
+        r = reps.get(e["code"]) or {"code": e["code"], "digits": 5 if (sig.get("entry") or 0) < 10 else 2}
+        c = {"direction": sig["direction"], "setup_name": f"{e['name']} (Kora-made)", "timeframe": e.get("tf"),
+             "confidence": sig.get("confidence") or 50, "entry_type": "market", "entry": sig["entry"], "stop": sig["stop"],
+             "tp1": sig.get("tp1") or sig["entry"], "rr1": round(abs((sig.get("tp1") or sig["entry"]) - sig["entry"]) /
+                                                                   (abs(sig["entry"] - sig["stop"]) or 1), 1)}
+        why = ("a strategy I invented and proved on an untouched holdout; it's now forward-testing"
+               if st != "live" else "Kora-made and forward-proven - live in your playbook")
+        demo.append((r, c, why))
+        seen.add((e["code"], sig["direction"]))
+    return ranked, live[:MAX_LIVE], demo[:MAX_DEMO]
 
-    # ---- Kaizen: you
-    adv = growth.advice_lines(conn, trades)
-    lines += ["", "📈 1% BETTER TODAY"]
-    if adv["focus"]:
-        lines.append(f"Focus: {adv['focus']}")
-    if adv["yesterday"]:
-        lines.append(adv["yesterday"])
-    lines += adv["learned"][:3]
-    from src.analyst import memory as KM
-    tl = KM.top(conn)
-    if tl:
-        lines.append(f"Lesson from your journal (seen {tl.get('count', 1)}×): {tl['text']}")
 
-    # ---- Kaizen: Kora
-    best = kv_get(conn, "best_policy")
-    kora = list(adv["kora"])
-    if best and not any("trade management" in x for x in kora):
-        kora.append(f"Best management in paper tests: {best['name']} ({best['expectancy']:+.2f}R over {best['n']} trades).")
-    if kora:
-        lines += ["", "🤖 KORA'S PROGRESS"] + kora
+def _watch_lines(ranked, live_codes: set, demo_codes: set, now_utc: datetime | None = None) -> tuple[list[str], list[str]]:
+    near, quiet = [], []
+    cat = by_code()
+    for _, r, why in ranked:
+        if r["code"] in live_codes or r["code"] in demo_codes:
+            continue
+        if now_utc and not market_open((cat.get(r["code"]) or {}).get("kind", ""), now_utc):
+            quiet.append(f"{r['code']} (closed)")
+            continue
+        d = r.get("digits", 2)
+        lv = min(r.get("key_levels") or [], key=lambda x: abs(x["distance_atr"]), default=None)
+        best = (r.get("candidates") or [None])[0]
+        if best and best["confidence"] >= 45:
+            near.append(f"• {r['code']} {_f(r['price'], d)} · {best['setup_name']} {_side(best)} forming at {_f(best['entry'], d)} "
+                        f"({best['confidence']}%, needs 55%+) · {best.get('trigger') or 'wait for confirmation'}")
+        elif lv and abs(lv["distance_atr"]) <= 1.5:
+            lean = "bounce" if (lv["kind"] == "support") == (r["bias"] == "Bullish") else "reaction"
+            near.append(f"• {r['code']} {_f(r['price'], d)} · {r['bias'].lower()} · {lv['tf']} {lv['kind']} {_f(lv['price'], d)} "
+                        f"is {abs(lv['distance_atr']):.1f} ATR away - a clean {lean} there is the next setup")
+        else:
+            quiet.append(r["code"])
+    return near[:MAX_WATCH], quiet
 
+
+def _positions_lines(conn) -> list[str]:
+    from src.store import accounts as AC
+    st_all = kv_get(conn, "position_watch", {}) or {}
+    out = []
+    for p in AC.all_positions(conn):
+        last = (st_all.get(str(p.get("id"))) or {}).get("last") or {}
+        pl = (p.get("profit") or 0) + (p.get("swap") or 0)
+        tag = " (demo)" if p.get("acct_kind") == "demo" else ""
+        out.append(f"• {p.get('code') or p.get('symbol')} {p.get('direction', '').upper()} {p.get('volume')}{tag} · {_signed(pl)}"
+                   + (f" · {last['r']:+.1f}R" if last.get("r") is not None else "")
+                   + f" · next: {last.get('action', 'HOLD').title()}"
+                   + (f" - {last['reasons'][0]}" if last.get("reasons") else "")
+                   + ("" if p.get("stop_loss") else " · ⛔ NO STOP"))
+    return out
+
+
+def _news_lines(conn, wl: list, start: datetime, end: datetime) -> list[str]:
+    cat = by_code()
+    ccys = {x for c in wl for x in (cat.get(c) or {}).get("currencies", [])}
+    out = []
+    for e in sorted(kv_get(conn, "calendar", []) or [], key=lambda e: e.get("time", "")):
+        try:
+            t = datetime.fromisoformat(e["time"])
+        except (KeyError, ValueError):
+            continue
+        if e.get("impact") == "High" and e.get("currency") in ccys and start <= t <= end:
+            lt = t.astimezone(start.tzinfo)
+            day = "" if lt.date() == start.date() else lt.strftime("%a ")
+            out.append(f"• {day}{_hm(lt)} {e['currency']} {e['title']} (fcst {e.get('forecast') or '—'}, prev {e.get('previous') or '—'})")
+    return out
+
+
+def _gold_zone(conn, wl: list) -> str | None:
+    if "XAUUSD" not in wl:
+        return None
+    try:
+        from src.analyst import smc
+        from src.analyst import strategy_fixes as F
+        from src.store import candles as CS
+        src = (kv_get(conn, "heartbeat") or {}).get("source") or "deriv"
+        c = CS.load(src, "XAUUSD", "M15", 200)
+        z = smc.zone_today(c[:-1], F.GOLD_DAILY["params"]) if len(c) > 40 else None
+        return (z or {}).get("text")
+    except Exception:
+        return None
+
+
+def _header(conn, now: datetime, title: str, icon: str, settings: dict, reps: dict) -> list[str]:
+    from src.analyst import small_account as SA
+    acct = kv_get(conn, "account", {}) or {}
+    positions = kv_get(conn, "positions", []) or []
+    equity = acct.get("equity")
+    risk_pct, max_risk = settings.get("risk_pct", 1.0), settings.get("max_risk_pct", 3.0)
+    lines = [f"{icon} KORA · {title}", f"{now.strftime('%A')} {now.day} {now.strftime('%B %Y')} · {_hm(now)}",
+             f"🕒 {_session_line(now)}"]
+    if acct.get("login"):
+        open_pl = sum(p.get("profit", 0) + p.get("swap", 0) for p in positions)
+        lines.append(f"💼 Live {_money(equity)} · {len(positions)} open ({_signed(open_pl)}) · "
+                     f"{risk_pct:g}% = {_money(equity * risk_pct / 100 if equity else None)} a trade (ceiling {max_risk:g}%)")
+        lad = SA.ladder(reps, kv_get(conn, "symbol_specs", {}) or {}, equity, max_risk)
+        ll = SA.ladder_line(lad)
+        if ll:
+            lines.append(ll)
+    else:
+        lines.append("💼 No MT5 account connected - setups are rated but not sized.")
+    from src.store import accounts as AC
+    for x in AC.extras(conn, max_age_h=24):
+        a = x.get("account") or {}
+        lines.append(f"🧪 Demo {_money(a.get('equity'))} · {len(x['positions'])} open ({_signed(x['open_pl'])})")
+    return lines
+
+
+def build(conn, now: datetime | None = None, kind: str | None = None, save: bool = False) -> str:
+    """Morning / afternoon / night brief, or the weekly recap (Saturday night). `save` records the
+    weekly snapshot the next recap diffs against - only the brief that is actually sent should."""
+    now = now or datetime.now().astimezone()
+    kind = kind or kind_for(now)
+    if kind == "weekly":
+        return build_weekly(conn, now, save)
+    from src.analyst import growth
+    from src.analyst import small_account as SA
+    now_utc = now.astimezone(timezone.utc)
+    settings = get_settings(conn)
+    wl = watchlist_codes(settings)
+    reps = latest_analyses(conn)
+    corr = kv_get(conn, "correlations", {}) or {}
+    trades = get_trades(conn)
+    prof = growth.profile(conn, trades)
+    title, icon = {"morning": ("Morning brief", "☀️"), "afternoon": ("Afternoon brief", "🌤"),
+                   "night": ("Night brief", "🌙")}[kind]
+    lines = _header(conn, now, title, icon, settings, reps)
+    acct = kv_get(conn, "account", {}) or {}
+
+    if kind == "night":
+        lines += ["", "📊 TODAY"] + _today_lines(conn, now, trades)
+
+    ranked, live, demo = _classify(conn, reps, wl, now_utc)
+    news_h = 16 if kind == "night" else 8
+    lines += ["", "⚡ LIVE ACCOUNT · " + ("orders for tonight & tomorrow" if kind == "night" else "take these")]
+    if live:
+        for i, (r, c) in enumerate(live):
+            if i:
+                lines.append("")
+            lines += _live_block(conn, r, c, settings, prof, now, i == 0, news_h)
+        if len(live) > 1:
+            lines += _corr_lines(live, corr)
+            tot = sum(((c.get("precision") or {}).get("risk_pct") if c.get("fit") == "precision" else (c.get("sizing") or {}).get("risk_pct")) or 0
+                      for _, c in live)
+            lines.append(f"• All of them = {tot:.1f}% risk (cap {HEAT_CAP_PCT:g}%)." + (" Over the cap - take the top one or two." if tot > HEAT_CAP_PCT else ""))
+    else:
+        lines.append("Nothing from your live playbook fits right now. Waiting is a position; I'll message you the moment one lines up.")
+
+    if demo:
+        lines += ["", "🧪 DEMO · worth taking to learn"]
+        for r, c, why in demo:
+            lines += _demo_line(conn, r, c, why)
+
+    near, quiet = _watch_lines(ranked, {r["code"] for r, _ in live}, {r["code"] for r, _, _ in demo}, now_utc)
+    if near or quiet:
+        lines += ["", "⏳ WATCH"] + near
+        if quiet:
+            lines.append(f"• Quiet: {', '.join(quiet)}")
+    missing = [c for c in wl if c not in reps]
+    if missing:
+        lines.append(f"• Not analysed yet: {', '.join(missing)} (is the Kora service running?)")
+
+    if kind == "morning":
+        z = _gold_zone(conn, wl)
+        if z:
+            lines += ["", "🥇 GOLD · 5 AM zone", z]
+
+    pos = _positions_lines(conn)
+    if pos:
+        lines += ["", "📍 OPEN POSITIONS" + (" · overnight" if kind == "night" else "")] + pos
+        if kind == "night":
+            lines.append("• Overnight: stops in place, no new risk into thin Asia liquidity unless it's a set-and-forget limit above.")
+
+    end = (now + timedelta(days=1)).replace(hour=17, minute=0) if kind == "night" else now + timedelta(hours=news_h)
+    news = _news_lines(conn, wl, now_utc, end.astimezone(timezone.utc))
+    lines += ["", "📰 NEWS · " + ("tomorrow" if kind == "night" else f"until {_hm(end)}")] + (news or ["• Nothing high-impact for your instruments"])
+
+    if kind == "morning" and acct.get("equity"):
+        ra = SA.risk_advice(trades, acct.get("equity"), settings.get("risk_pct", 1.0))
+        if ra["action"] != "hold":
+            lines += ["", f"⚖️ RISK · {ra['text']}"]
+    if kind == "night":
+        from src.analyst import playbook as PB
+        n = len(PB.suggestions(conn))
+        if n:
+            lines += ["", f"📋 {n} playbook change{'s' if n != 1 else ''} waiting for your OK (Playbook page)."]
     if os.environ.get("DASHBOARD_PUBLIC_URL"):
         lines += ["", os.environ["DASHBOARD_PUBLIC_URL"]]
     lines += ["", "Analysis only — your decision, your execution."]
+    return "\n".join(lines)
+
+
+def _today_lines(conn, now: datetime, trades: list[dict]) -> list[str]:
+    from src.store import accounts as AC
+    start = now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc).isoformat()
+    reg = AC.registry(conn)
+    today = [t for t in trades if t["close_time"] >= start and not str(t["id"]).startswith("sim:")]
+    out = []
+    for lab, ts in (("Live", [t for t in today if AC.kind(reg, t.get("account_id")) != "demo"]),
+                    ("Demo", [t for t in today if AC.kind(reg, t.get("account_id")) == "demo"])):
+        if ts:
+            out.append(f"• {lab}: {len(ts)} closed · {sum(1 for t in ts if t['pnl'] > 0)} won · {_signed(sum(t['pnl'] for t in ts))}")
+    plans = [p for p in list_plans(conn, limit=3000) if (p.get("resolved_at") or "") >= start and p.get("result_r") is not None]
+    if plans:
+        best = max(plans, key=lambda p: p["result_r"])
+        out.append(f"• My plans: {len(plans)} resolved, {sum(1 for p in plans if p['result_r'] > 0)} won, "
+                   f"{sum(p['result_r'] for p in plans) / len(plans):+.2f}R avg · best {best['code']} {best['setup_name']} {best['result_r']:+.1f}R")
+    return out or ["• No trades closed and none of my plans resolved today."]
+
+
+# --- the weekly recap ------------------------------------------------------
+WEEK_SNAP = "weekly_snapshot"
+
+
+def _week_bounds(now: datetime) -> tuple[datetime, datetime]:
+    monday = (now - timedelta(days=now.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+    return monday, now
+
+
+def _stats(ts: list[dict]) -> str:
+    if not ts:
+        return "no trades"
+    net = sum(t["pnl"] for t in ts)
+    wins = sum(1 for t in ts if t["pnl"] > 0)
+    return f"{len(ts)} trades · {wins / len(ts):.0%} won · {_signed(net)}"
+
+
+def _week_candles(conn, code: str) -> list[dict]:
+    from src.store import candles as CS
+    src = (kv_get(conn, "heartbeat") or {}).get("source") or "deriv"
+    for s in (src, "mt5", "deriv"):
+        try:
+            c = CS.load(s, code, "D1", 30)
+        except Exception:
+            c = []
+        if c:
+            return c
+    return []
+
+
+def build_weekly(conn, now: datetime | None = None, save: bool = False) -> str:
+    from src.analyst import growth
+    from src.analyst import playbook as PB
+    from src.analyst import small_account as SA
+    from src.store import accounts as AC
+    now = now or datetime.now().astimezone()
+    settings = get_settings(conn)
+    wl = watchlist_codes(settings)
+    reps = latest_analyses(conn)
+    mon, _ = _week_bounds(now)
+    start = mon.astimezone(timezone.utc).isoformat()
+    trades = get_trades(conn)
+    reg = AC.registry(conn)
+    wk = [t for t in trades if t["close_time"] >= start and not str(t["id"]).startswith("sim:")]
+    live_t = [t for t in wk if AC.kind(reg, t.get("account_id")) != "demo"]
+    demo_t = [t for t in wk if AC.kind(reg, t.get("account_id")) == "demo"]
+    acct = kv_get(conn, "account", {}) or {}
+    snap = kv_get(conn, WEEK_SNAP) or {}
+    lines = [f"📅 KORA · Weekly recap", f"Week of {mon.day} {mon.strftime('%b')} – {now.day} {now.strftime('%b %Y')}",
+             "For your Sunday audit: what happened, what changed, and the data to plan next week."]
+
+    # ---- numbers
+    lines += ["", "📊 THE WEEK IN NUMBERS", f"• Live: {_stats(live_t)}", f"• Demo: {_stats(demo_t)}"]
+    eq = acct.get("equity")
+    if eq:
+        net = sum(t["pnl"] for t in live_t)
+        start_eq = eq - net
+        lines.append(f"• Live equity {_money(start_eq)} → {_money(eq)} ({(eq / start_eq - 1) * 100 if start_eq else 0:+.1f}%)")
+        ll = SA.ladder_line(SA.ladder(reps, kv_get(conn, "symbol_specs", {}) or {}, eq, settings.get("max_risk_pct", 3.0)))
+        if ll:
+            lines.append("• " + ll)
+        ra = SA.risk_advice(trades, eq, settings.get("risk_pct", 1.0))
+        lines.append(f"• Risk next week: {ra['text']}")
+    plans = [p for p in list_plans(conn, limit=5000) if (p.get("resolved_at") or "") >= start and p.get("result_r") is not None]
+    if plans:
+        lines.append(f"• My plans: {len(plans)} resolved · {sum(1 for p in plans if p['result_r'] > 0)} won · "
+                     f"{sum(p['result_r'] for p in plans) / len(plans):+.2f}R avg")
+
+    # ---- what worked
+    def table(rows: dict, unit: str) -> list[str]:
+        good = sorted(((k, v) for k, v in rows.items() if len(v) >= 2), key=lambda kv: -sum(kv[1]) / len(kv[1]))
+        out = []
+        if good:
+            k, v = good[0]
+            out.append(f"• Best {unit}: {k} ({len(v)}, {sum(v) / len(v):+.2f} avg)")
+            if len(good) > 1 and sum(good[-1][1]) < 0:
+                k, v = good[-1]
+                out.append(f"• Worst {unit}: {k} ({len(v)}, {sum(v) / len(v):+.2f} avg)")
+        return out
+    worked = []
+    by_setup, by_code_r = {}, {}
+    for p in plans:
+        by_setup.setdefault(p["setup_name"] or p["setup"], []).append(p["result_r"])
+        by_code_r.setdefault(p["code"], []).append(p["result_r"])
+    worked += [x.replace("avg)", "R avg)") for x in table(by_setup, "setup")]
+    worked += [x.replace("avg)", "R avg)") for x in table(by_code_r, "market for my plans")]
+    by_sym, by_sess = {}, {}
+    for t in live_t + demo_t:
+        by_sym.setdefault(t["symbol"], []).append(t["pnl"])
+        try:
+            by_sess.setdefault(growth._session(datetime.fromisoformat(t["open_time"])), []).append(t["pnl"])
+        except (ValueError, KeyError, StopIteration):
+            pass
+    worked += [x.replace("avg)", "$ avg)") for x in table(by_sym, "market for you")]
+    worked += [x.replace("avg)", "$ avg)") for x in table(by_sess, "session for you")]
+    lines += ["", "✅ WHAT WORKED · ❌ WHAT DIDN'T"] + (worked or ["• Not enough closed trades or resolved plans this week to compare."])
+
+    # ---- changes only
+    changes = []
+    from src.analyst import autopilot as AP
+    runs = [r for r in ((kv_get(conn, AP.KEY_LOG, {}) or {}).get("runs") or []) if (r.get("at") or "") >= start]
+    def names(k):   # older run logs stored only counts
+        return [x for r in runs for x in (r.get(k) if isinstance(r.get(k), list) else [])]
+    born, grad, ret, prom = names("born"), names("graduated"), names("retired"), names("promoted")
+    if runs:
+        changes.append(f"Lab: {sum(r.get('tried', 0) for r in runs)} ideas tested in {len(runs)} runs · {len(born)} new, {len(grad)} graduated, {len(ret)} retired")
+    changes += [f"New strategy in training: {b}" for b in born[:3]] + [f"Graduated: {g}" for g in grad[:3]]
+    changes += [f"Retired: {x}" for x in ret[:3]] + [f"Playbook: {x}" for x in prom[:3]]
+    live_now = sorted(f"{e['name']} on {e['code']}" for e in PB.entries(conn) if e.get("status") == "live")
+    added = [x for x in live_now if x not in (snap.get("live") or live_now)]
+    dropped = [x for x in (snap.get("live") or []) if x not in live_now]
+    changes += [f"Now live: {x}" for x in added[:4]] + [f"No longer live: {x}" for x in dropped[:4]]
+    sug = PB.suggestions(conn)
+    if sug:
+        changes.append(f"{len(sug)} playbook change{'s' if len(sug) != 1 else ''} waiting for your OK: "
+                       + "; ".join(f"{s['name']} on {s['code']} → {s['to']}" for s in sug[:3]))
+    if changes:
+        lines += ["", "📋 PLAYBOOK & LAB · what changed"] + [f"• {x}" for x in changes]
+
+    research = kv_get(conn, "research") or {}
+    proven = sorted(f"{code}: {fam.lower()}" for code in wl
+                    for fam in {x["family"] for x in ((research.get("instruments") or {}).get(code) or {}).get("rows", []) if x.get("promoted")})
+    new_p = [x for x in proven if x not in (snap.get("proven") or [])]
+    lost_p = [x for x in (snap.get("proven") or []) if x not in proven]
+    if new_p or lost_p:
+        lines += ["", "🧪 STRATEGIES & PROVEN EDGES · changes"] + [f"• Newly proven: {x}" for x in new_p[:5]] + [f"• No longer holding up: {x}" for x in lost_p[:5]]
+
+    prof = growth.profile(conn, trades)
+    leaks = {l["id"]: l["text"] for l in prof.get("leaks", [])}
+    strengths = {l["id"]: l["text"] for l in prof.get("strengths", [])}
+    new_l = [t for k, t in leaks.items() if k not in (snap.get("leaks") or [])]
+    gone_l = [k for k in (snap.get("leaks") or []) if k not in leaks]
+    new_s = [t for k, t in strengths.items() if k not in (snap.get("strengths") or [])]
+    better = [f"New leak: {x}" for x in new_l[:2]] + [f"Fixed: a habit I used to flag ({k}) is gone" for k in gone_l[:2]] + [f"New strength: {x}" for x in new_s[:2]]
+    adv = growth.advice_lines(conn, trades)
+    if better:
+        if adv.get("focus"):
+            better.append(f"Focus for next week: {adv['focus']}")
+        lines += ["", "📈 1% BETTER · this week"] + [f"• {x}" for x in better]
+
+    kp = growth.kora_progress(conn)
+    kora = []
+    a = kp["last30"]
+    if a["n"] and snap.get("kora_avg_r") is not None and abs((a["avg_r"] or 0) - snap["kora_avg_r"]) >= 0.05:
+        kora.append(f"My last {a['n']} plans: {a['avg_r']:+.2f}R avg (was {snap['kora_avg_r']:+.2f}R last week)")
+    kora += [f"I {c}" for c in kp.get("changes", [])[:2]]
+    from src.analyst import context_model as CM
+    cm = CM.load(conn) or {}
+    if cm.get("note") and cm.get("note") != snap.get("ctx_note"):
+        kora.append(cm["note"])
+    if kora:
+        lines += ["", "🤖 KORA'S PROGRESS · changes"] + [f"• {x}" for x in kora]
+
+    # ---- planning data
+    plan = []
+    for code in wl:
+        r = reps.get(code)
+        if not r:
+            continue
+        d = r.get("digits", 2)
+        c = _week_candles(conn, code)
+        wk_c = [x for x in c if x["time"] >= start]
+        rng = (f"week H {_f(max(x['high'] for x in wk_c), d)} / L {_f(min(x['low'] for x in wk_c), d)} · "
+               f"open {_f(wk_c[0]['open'], d)} → close {_f(wk_c[-1]['close'], d)}") if wk_c else f"last {_f(r['price'], d)}"
+        rd = r.get("reads") or {}
+        bias = " · ".join(f"{tf} {(rd.get(tf) or {}).get('direction', '—')}" for tf in ("D1", "H4") if rd.get(tf))
+        lv = sorted(r.get("key_levels") or [], key=lambda x: abs(x["distance_atr"]))[:2]
+        lvs = ", ".join(f"{x['kind']} {_f(x['price'], d)} ({x['tf']})" for x in lv)
+        plan.append(f"• {code}: {rng} · {bias}" + (f" · levels {lvs}" if lvs else ""))
+    if plan:
+        lines += ["", "🗓 NEXT WEEK · the map"] + plan
+
+    nxt_mon = mon + timedelta(days=7)
+    cal = _news_lines(conn, wl, nxt_mon.astimezone(timezone.utc) - timedelta(hours=6), (nxt_mon + timedelta(days=5)).astimezone(timezone.utc))
+    lines += ["", "📰 NEXT WEEK · high-impact news"] + (cal or ["• Next week's calendar isn't published yet (it usually appears over the weekend) - I'll include it Monday morning."])
+
+    look = []
+    for code in wl:
+        r = reps.get(code)
+        if not r:
+            continue
+        rd = r.get("reads") or {}
+        d1, h4 = (rd.get("D1") or {}).get("direction"), (rd.get("H4") or {}).get("direction")
+        d = r.get("digits", 2)
+        if d1 and d1 == h4 and d1 in ("up", "down"):
+            side = "pullback buys" if d1 == "up" else "rally sells"
+            zone = next((x for x in sorted(r.get("key_levels") or [], key=lambda x: abs(x["distance_atr"]))
+                         if x["kind"] == ("support" if d1 == "up" else "resistance")), None)
+            look.append(f"• {code}: D1 and H4 both {d1} - look for {side}" + (f" into {_f(zone['price'], d)} ({zone['tf']} {zone['kind']})" if zone else ""))
+        elif d1 and h4 and d1 != h4:
+            look.append(f"• {code}: D1 {d1}, H4 {h4} - conflicted; range plays only, or wait for H4 to rejoin D1")
+    ents = [e for e in PB.entries(conn) if e.get("status") == "live"]
+    if ents:
+        look.append("• Live in your playbook: " + "; ".join(f"{e['name']} ({e['code']})" for e in ents[:6]))
+    if look:
+        lines += ["", "🔎 SETUPS TO LOOK FOR · Sunday prep"] + look
+
+    lines += ["", "No briefs tomorrow - rest, audit, plan. See you Monday morning."]
+    if save:
+        kv_set(conn, WEEK_SNAP, {"at": now.isoformat(), "live": live_now, "proven": proven, "leaks": list(leaks), "strengths": list(strengths),
+                                 "kora_avg_r": a["avg_r"] if a["n"] else snap.get("kora_avg_r"), "ctx_note": cm.get("note")})
     return "\n".join(lines)
 
 
@@ -343,6 +790,8 @@ def due(conn, now: datetime | None = None) -> str | None:
     if not b.get("enabled", True):
         return None
     now = now or datetime.now().astimezone()
+    if rest_day(conn, now):
+        return None
     sent = kv_get(conn, "brief_sent", {}) or {}
     today = now.date().isoformat()
     for t in b.get("times") or []:
@@ -367,17 +816,24 @@ def mark_sent(conn, slot: str, now: datetime | None = None) -> None:
 
 
 def focus_snapshot(conn, candles_by_code: dict | None = None) -> list[bytes] | None:
-    """Chart of today's strongest setup (the brief's #1 focus), or None if there isn't one."""
+    """Chart of the brief's #1 live-account setup (or, failing that, its first demo setup)."""
     from src.analyst import snapshot
-    from src.store.db import latest_analyses
-    best = None
-    for rep in latest_analyses(conn).values():
-        for c in rep.get("candidates") or []:
-            if c.get("confidence", 0) >= 55 and (best is None or c["confidence"] > best[1]["confidence"]):
-                best = (rep, c)
-    if not best:
+    settings = get_settings(conn)
+    if not (settings.get("notify") or {}).get("snapshots", True):
         return None
-    rep, cand = best
-    if not (get_settings(conn).get("notify") or {}).get("snapshots", True):
+    reps = latest_analyses(conn)
+    _, live, demo = _classify(conn, reps, watchlist_codes(settings), datetime.now(timezone.utc))
+    pick = live[0] if live else next(((r, c) for r, c, _ in demo if c.get("setup") and r.get("candidates")), None)
+    if not pick:
         return None
-    return snapshot.photos_for(rep, cand, (candles_by_code or {}).get(rep["code"]), get_settings(conn))
+    rep, cand = pick
+    return snapshot.photos_for(rep, cand, (candles_by_code or {}).get(rep["code"]), settings)
+
+
+def evening_due(conn, now: datetime | None = None) -> str | None:
+    """'night' (Mon-Fri) or 'weekly' (Saturday) when the evening slot is due; None on rest days."""
+    from src.analyst import evening
+    now = now or datetime.now().astimezone()
+    if rest_day(conn, now) or not evening.due(conn, now):
+        return None
+    return "weekly" if now.weekday() == 5 else "night"

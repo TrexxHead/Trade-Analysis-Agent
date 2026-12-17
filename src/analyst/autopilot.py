@@ -454,7 +454,9 @@ def run(conn, history_fn, cost_fn, settings: dict, budget_minutes: float = 12, s
 
     summary["minutes"] = round((time.time() - t0) / 60, 1)
     log["last"] = summary
-    log["runs"] = ((log.get("runs") or []) + [{k: (len(v) if isinstance(v, list) else v) for k, v in summary.items()}])[-60:]
+    named = ("born", "graduated", "retired", "promoted")      # keep the names (the weekly recap lists them)
+    log["runs"] = ((log.get("runs") or []) + [{k: (v[:5] if k in named else len(v)) if isinstance(v, list) else v
+                                               for k, v in summary.items()}])[-60:]
     log["last_at"] = summary["at"]
     kv_set(conn, KEY_LOG, log)
     conn.execute("DELETE FROM kv WHERE key = 'autopilot_now'")

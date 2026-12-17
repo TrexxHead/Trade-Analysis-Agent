@@ -96,7 +96,8 @@ def test_ema_stoch_translates_exactly():
     meta = {"code": "CRASH1000"}
     a = next(g for g in ST.backtest(c, st["params"], meta)["grid"] if g["htf"] == "none" and g["exit"] == "fixed_1r")
     rp = {**ST.to_rules(st), "exit": "fixed_1r"}
-    b = R.run(c, rp, meta, exits=["fixed_1r"], start=ST.DEFAULT_PARAMS["slow"] + ST.DEFAULT_PARAMS["zone_lookback"] // 2)[0]
+    b = R.run(c, rp, meta, exits=["fixed_1r"], start=ST.DEFAULT_PARAMS["slow"] + ST.DEFAULT_PARAMS["zone_lookback"] // 2,
+                  slip_atr=0.0)[0]  # the old template engine has no stop slippage
     assert a["all"]["n"] == b["all"]["n"] and a["all"]["total_r"] == b["all"]["total_r"]
 
 

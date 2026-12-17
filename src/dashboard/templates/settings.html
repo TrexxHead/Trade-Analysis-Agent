@@ -120,15 +120,21 @@
   </div>
 
   <div class="panel" id="brief">
-    <div class="ph"><h3 class="h3 lg">Daily brief</h3><span class="r">Account, the board, Kora's plans and today's red-folder news</span></div>
+    <div class="ph"><h3 class="h3 lg">Briefs</h3><span class="r">Setups to take on live, setups to learn on demo, what to watch and the news window</span></div>
     <div style="display:flex;align-items:center;gap:13px;padding:4px 4px 10px">
-      <div><div style="font-weight:600;font-size:13.5px">Send scheduled briefs</div><div class="note">Times are your PC's local time. Kora must be running.</div></div>
+      <div><div style="font-weight:600;font-size:13.5px">Send scheduled briefs</div><div class="note">Morning and afternoon at the times below; the night brief (Mon–Fri) and the weekly recap (Saturday) at the evening time under Notifications. Your PC's local time; Kora must be running.</div></div>
       <button class="switch {{ 'on' if settings.brief.enabled }}" id="b-enabled" aria-label="Scheduled briefs"><span></span></button>
     </div>
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;align-items:end">
       <div><label class="fl" for="b-times">Send at (comma-separated)</label><input class="field" id="b-times" value="{{ settings.brief.times|join(', ') }}" placeholder="07:00, 13:00"></div>
       <div style="display:flex;align-items:center;gap:10px;padding-bottom:8px"><button class="switch {{ 'on' if settings.brief.weekdays_only }}" id="b-weekdays" aria-label="Weekdays only"><span></span></button><span class="note" style="color:var(--muted)">Weekdays only</span></div>
       <div style="display:flex;gap:8px"><button class="btn-pri" id="b-save">Save</button><button class="obtn b" id="b-send">Send a brief now</button></div>
+    </div>
+    <div style="margin-top:12px"><label class="fl">Rest days · no briefs at all</label>
+      <div class="chips" id="b-rest">{% for d in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] %}<button class="chip {{ 'on' if loop.index0 in (settings.get('rest_days', [6]) or []) }}" data-day="{{ loop.index0 }}">{{ d }}</button>{% endfor %}</div></div>
+    <div style="display:flex;align-items:center;gap:13px;padding:12px 4px 0">
+      <div><div style="font-weight:600;font-size:13.5px">Small-account growth mode</div><div class="note">When your minimum lot is too big for a plan's stop, offer a precision entry (lower-timeframe confirmation, tighter stop, same targets) instead of a skip, and show which markets unlock at which balance.</div></div>
+      <button class="switch {{ 'on' if settings.get('growth_mode', True) }}" id="b-growth" aria-label="Small-account growth mode"><span></span></button>
     </div>
     <details style="margin-top:14px"><summary style="cursor:pointer;font-weight:500;color:var(--b)">Preview the brief</summary>
       <pre id="b-preview" style="white-space:pre-wrap;font-family:var(--font-body);font-size:13px;line-height:1.6;color:var(--muted);background:rgba(0,0,0,.2);border-radius:12px;padding:14px;margin-top:10px">Loading…</pre></details>
@@ -145,7 +151,7 @@
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:6px">
       <div><label class="fl">Quiet from</label><input class="field" type="time" id="n-qs" value="{{ settings.notify.get('quiet_start','22:00') }}"></div>
       <div><label class="fl">Quiet until</label><input class="field" type="time" id="n-qe" value="{{ settings.notify.get('quiet_end','07:00') }}"></div>
-      <div><label class="fl">Evening report at</label><input class="field" type="time" id="n-ev" value="{{ settings.get('evening', {}).get('time', '20:00') }}"></div>
+      <div><label class="fl">Night brief / Saturday recap at</label><input class="field" type="time" id="n-ev" value="{{ settings.get('evening', {}).get('time', '20:00') }}"></div>
       <div><label class="fl">Max setup alerts a day</label><input class="field" type="number" min="1" max="48" id="n-max" value="{{ settings.notify.get('max_setups_day', 4) }}"></div>
       <div><label class="fl">Same market again after (h)</label><input class="field" type="number" min="1" max="48" id="n-cool" value="{{ settings.notify.get('cooldown_hours', 6) }}"></div>
     </div>
@@ -200,9 +206,13 @@
   };
   K.$('#b-enabled').onclick = (e) => e.currentTarget.classList.toggle('on');
   K.$('#b-weekdays').onclick = (e) => e.currentTarget.classList.toggle('on');
+  K.$('#b-growth').onclick = (e) => e.currentTarget.classList.toggle('on');
+  document.querySelectorAll('#b-rest .chip').forEach((b) => { b.onclick = () => b.classList.toggle('on'); });
   K.$('#b-save').onclick = async () => {
     const times = K.$('#b-times').value.split(',').map((t) => t.trim()).filter(Boolean);
-    const r = await K.post('/api/settings', { brief: { enabled: K.$('#b-enabled').classList.contains('on'), times, weekdays_only: K.$('#b-weekdays').classList.contains('on') } });
+    const rest = [...document.querySelectorAll('#b-rest .chip.on')].map((b) => +b.dataset.day);
+    const r = await K.post('/api/settings', { brief: { enabled: K.$('#b-enabled').classList.contains('on'), times, weekdays_only: K.$('#b-weekdays').classList.contains('on') },
+      rest_days: rest, growth_mode: K.$('#b-growth').classList.contains('on') });
     K.$('#b-times').value = (r.settings.brief.times || []).join(', ');
     K.toast(r.settings.brief.times.length ? 'Briefs at ' + r.settings.brief.times.join(', ') : 'No valid times. Use HH:MM, e.g. 07:00');
   };

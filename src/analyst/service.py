@@ -270,6 +270,8 @@ class KoraService:
         quotes = get_quotes(self.conn)
         stats = get_setup_stats(self.conn)
         exec_tf = self.wl.get("execution_timeframe", "H1")
+        from src.analyst import context_model as CM
+        ctx_model = CM.load(self.conn)
 
         # first pass: technical reads, so fundamentals can use cross-asset context
         from src.analyst.technical import Features, read_at
@@ -289,11 +291,11 @@ class KoraService:
             try:
                 fund = instrument_fundamentals(m, self.calendar, reads_by_code)
                 live = (quotes.get(code) or {}).get("price")
-                rep = analyse_instrument(m, candles.get(code, {}), exec_tf, fund, stats, live_price=live)
+                rep = analyse_instrument(m, candles.get(code, {}), exec_tf, fund, stats, live_price=live, ctx_model=ctx_model)
                 self.apply_strategy(rep, m, candles.get(code, {}), settings, stats)
                 self.apply_research(rep, m, candles.get(code, {}), settings, candles)
                 self.structure_context(rep, candles.get(code, {}), settings)
-                self.size_candidates(rep, m, settings)
+                self.size_candidates(rep, m, settings, candles.get(code, {}))
                 if rep.get("day_open"):
                     self.day_open[code] = rep["day_open"]
                 best = rep["candidates"][0] if rep["candidates"] else None
@@ -439,11 +441,14 @@ class KoraService:
             for key, msg in SM.events(st, rep["code"], tf):
                 notify.notify_once(self.conn, f"struct:{key}:{stamp}", f"KORA · structure · {msg}", within_hours=12)
 
-    def size_candidates(self, rep: dict, meta: dict, settings: dict):
-        """Attach lots / $ risk / margin / tradability and a 0-10 rating to every plan."""
+    def size_candidates(self, rep: dict, meta: dict, settings: dict, candles_by_tf: dict | None = None):
+        """Attach lots / $ risk / margin / tradability and a 0-10 rating to every plan, and - for plans
+        the minimum lot can't fit - a precision (lower-timeframe) version that does."""
+        from src.analyst import small_account as SA
         from src.analyst.sizing import rating, size_plan
         acct = kv_get(self.conn, "account", {}) or {}
         spec = (kv_get(self.conn, "symbol_specs", {}) or {}).get(rep["code"])
+        ltf, ltf_atr = SA.lower_tf_atr(candles_by_tf or {}, rep.get("exec_tf", "H1"))
         for c in rep["candidates"]:
             mpl = None
             if hasattr(self.source, "margin_per_lot"):
@@ -453,6 +458,12 @@ class KoraService:
                     mpl = None
             c["sizing"] = size_plan(c, spec, acct.get("equity"), settings.get("risk_pct", 1.0),
                                     acct.get("free_margin"), mpl, settings.get("max_risk_pct", 3.0))
+            if settings.get("growth_mode", True):
+                pr = SA.precision(c, c["sizing"], acct.get("equity"), settings.get("max_risk_pct", 3.0),
+                                  ltf_atr, ltf, rep.get("digits", 2))
+                if pr:
+                    c["precision"] = pr
+            c["fit"] = SA.fit(c)
             c["rating"] = rating(c)
 
     def maybe_alert(self, rep: dict, best: dict, settings: dict, candles: dict | None = None):
@@ -573,15 +584,18 @@ class KoraService:
                          " ".join(s.get("feedback") or [])[:600], code=e["code"])
 
     def evening_report_if_due(self):
-        from src.analyst import evening
-        if not evening.due(self.conn):
+        """The evening slot: the night brief Mon-Fri, the weekly recap on Saturday, nothing on rest days."""
+        from src.analyst import briefing, evening
+        kind = briefing.evening_due(self.conn)
+        if not kind or self.control()["state"] == "STOPPED":
             return
-        text = evening.build(self.conn)
+        text = briefing.build(self.conn, kind=kind, save=True)
         evening.store(self.conn, text)
         if notify.channels():
-            notify.send(text, title=text.splitlines()[0], html=notify.text_to_html(text))
+            photo = (lambda: briefing.focus_snapshot(self.conn, getattr(self, "last_candles", None))) if kind == "night" else None
+            notify.send(text, title=text.splitlines()[0], html=notify.text_to_html(text), photo=photo)
         evening.mark_sent(self.conn)
-        print("Sent the evening report.")
+        print(f"Sent the {'weekly recap' if kind == 'weekly' else 'night brief'}.")
 
     def watch_positions(self):
         """Message about open positions only when the recommended next step changes."""

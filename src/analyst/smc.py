@@ -401,8 +401,9 @@ def setups_d(c, p, atr, start=0, end=None):
     return out
 
 
-def simulate(c, s, exit_style, max_hold, cost=0.0):
-    """Limit order -> fill -> exit. Returns (r, fill_index, bars_held, reason) or None if never filled."""
+def simulate(c, s, exit_style, max_hold, cost=0.0, slip=0.0):
+    """Limit order -> fill -> exit. Returns (r, fill_index, bars_held, reason) or None if never filled.
+    `slip` is the price distance a triggered stop fills worse than its level."""
     sign, entry, stop = s["sign"], s["entry"], s["stop"]
     risk = abs(entry - stop)
     if risk <= 0:
@@ -421,7 +422,7 @@ def simulate(c, s, exit_style, max_hold, cost=0.0):
             continue
         fill = j
         if sign * ((k["low"] if sign > 0 else k["high"]) - stop) <= 0:   # stopped on the fill candle
-            return round(-1 - cost / risk, 3), j, 0, "stop"
+            return round(-1 - (cost + slip) / risk, 3), j, 0, "stop"
         break
     if fill is None:
         return None
@@ -430,7 +431,7 @@ def simulate(c, s, exit_style, max_hold, cost=0.0):
         k = c[j]
         adverse, favour = (k["low"], k["high"]) if sign > 0 else (k["high"], k["low"])
         if sign * (adverse - cur_stop) <= 0:
-            px = k["open"] if sign * (k["open"] - cur_stop) <= 0 else cur_stop
+            px = k["open"] if sign * (k["open"] - cur_stop) <= 0 else cur_stop - sign * slip
             r = sign * (px - entry) / risk
             return round(banked + (0.5 * r if banked else r) - cost / risk, 3), fill, j - fill, "stopped at breakeven" if banked else "stop"
         if sign * (favour - target) >= 0:
@@ -466,7 +467,7 @@ def _gold_ok(s, c, extra, p):
     return e is None or s["sign"] * (g[idx]["close"] - e) > 0
 
 
-def run(candles, params, meta, exits=None, cost=0.0, start=0, end=None, extra=None):
+def run(candles, params, meta, exits=None, cost=0.0, start=0, end=None, extra=None, slip_atr=0.05):
     """Same grid format as rules.run."""
     from src.analyst.rules import stats
     p = params_for(params)
@@ -486,7 +487,8 @@ def run(candles, params, meta, exits=None, cost=0.0, start=0, end=None, extra=No
             rr = abs(s["tp"] - s["entry"]) / (abs(s["entry"] - s["stop"]) or 1e-12)
             if ex != "fixed_2r" and rr < float(p["min_rr"]):
                 continue
-            res = simulate(candles, s, ex, p["max_hold"], cost)
+            a = atr[s["placed"]] if s["placed"] < len(atr) else None
+            res = simulate(candles, s, ex, p["max_hold"], cost, slip_atr * (a or 0.0))
             if res is None:
                 continue
             r, fi, bars, why = res

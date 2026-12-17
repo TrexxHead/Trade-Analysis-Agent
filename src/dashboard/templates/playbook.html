@@ -27,7 +27,7 @@
       and tests each one on the first half of the history. Survivors must hold up when their numbers are nudged, then on a validation slice, then on a final holdout slice
       it has never seen. The few that pass go into <b>Training</b> and are forward-tested on every new candle. She never places a trade.</div>
     <div class="labstats">
-      <div><span class="note">Last run</span><b>{{ (L.at or '')[:16].replace('T', ' ') or 'never' }}</b>{% if L.minutes %}<span class="note">{{ L.minutes }} min</span>{% endif %}</div>
+      <div><span class="note">Last run</span><b>{{ ((L.at or '')[:16].replace('T', ' ') ~ ' UTC') if L.at else 'never' }}</b>{% if L.minutes %}<span class="note">{{ L.minutes }} min</span>{% endif %}</div>
       <div><span class="note">Ideas tested</span><b>{{ L.tried or 0 }}</b><span class="note">{{ L.claude_ideas or 0 }} from Claude</span></div>
       <div><span class="note">Passed each stage</span><b>{{ L.discovery or 0 }} → {{ L.robust or 0 }} → {{ L.validated or 0 }} → {{ (L.born or [])|length }}</b><span class="note">discovery → robust → validation → holdout</span></div>
       <div><span class="note">Active strategies</span><b>{{ lab.strats|selectattr('status', 'in', ['training', 'live'])|list|length }}</b><span class="note">{{ lab.strats|selectattr('status', 'equalto', 'live')|list|length }} graduated</span></div>

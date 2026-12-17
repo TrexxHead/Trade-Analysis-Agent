@@ -316,9 +316,14 @@ def signal_at(ctx: Ctx, i: int, p: dict, dirs: set) -> dict | None:
     return None
 
 
-def simulate(ctx: Ctx, s: dict, exit_style: str, p: dict, meta: dict, cost: float = 0.0) -> tuple[float, int, str] | None:
-    """R multiple after costs, candles held, exit reason."""
+def simulate(ctx: Ctx, s: dict, exit_style: str, p: dict, meta: dict, cost: float = 0.0,
+             slip_atr: float = 0.0) -> tuple[float, int, str] | None:
+    """R multiple after costs, candles held, exit reason.
+
+    slip_atr: stop-loss slippage as a fraction of ATR. A stop is a market order once touched, so real fills land
+    a little beyond it; assuming an exact fill flatters tight-stop strategies (measurably so on random data)."""
     i, sign, entry, risk = s["i"], s["sign"], s["entry"], s["risk"]
+    slip = slip_atr * (ctx.atr[i] or 0.0)
     stop = s["stop"]
     n = ctx.n
     tp_r = {"fixed_r": float(p.get("tp_r", 1.5)), "fixed_1r": 1.0, "fixed_2r": 2.0, "time_1r": 1.0, "scale": 1.0}.get(exit_style)
@@ -345,6 +350,7 @@ def simulate(ctx: Ctx, s: dict, exit_style: str, p: dict, meta: dict, cost: floa
                 fill = stop - sign * abs(adverse - stop) * 0.5
             if sign * (c["open"] - stop) <= 0:
                 fill = c["open"]
+            fill -= sign * slip
             r = sign * (fill - entry) / risk
             return done(banked + (0.5 * r if banked else r), j, "stopped at breakeven" if trailing and abs(stop - entry) < 1e-12 else "stop")
         if tp is not None and sign * (favour - tp) >= 0:

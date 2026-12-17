@@ -375,7 +375,36 @@ def stats_rows(bt: dict, strategy: dict) -> list[dict]:
 
 # --------------------------------------------------------------------------- history
 def history(meta: dict, tf: str, bars: int, source_name: str | None = None) -> list[dict]:
-    """Long candle history for backtests: MT5 by date range, Deriv paged back
+    """Long candle history, from Kora's local candle store first (it grows over time), topped up
+    from the feed. Returns up to `bars` - or MORE when the store has more, so research keeps
+    gaining data beyond what the feed can give in one go."""
+    from src.live.sources import resolve_source_name
+    from src.store import candles as CS
+    name = source_name or resolve_source_name()
+    if name not in ("mt5", "deriv"):
+        return _history_fetch(meta, tf, bars, name)
+    code = meta["code"]
+    have = CS.load(name, code, tf)
+    try:
+        if len(have) >= bars * 0.9:
+            from datetime import timezone
+            last = datetime.fromisoformat(have[-1]["time"]).astimezone(timezone.utc)
+            gap = int((datetime.now(timezone.utc) - last).total_seconds() / 60 / TF_MIN.get(tf, 15)) + 20
+            fresh = _history_fetch(meta, tf, min(max(gap, 50), bars), name) if gap > 1 else []
+        else:
+            fresh = _history_fetch(meta, tf, bars, name)
+    except Exception:
+        if not have:
+            raise
+        fresh = []
+    if fresh:
+        CS.save(name, code, tf, fresh)
+    out = CS.merge(have, fresh)
+    return out[-bars * 3:] if len(out) > bars else out[-bars:]     # up to 3x what was asked: more data, bounded runtime
+
+
+def _history_fetch(meta: dict, tf: str, bars: int, source_name: str | None = None) -> list[dict]:
+    """Long candle history straight from the feed: MT5 by date range, Deriv paged back
     2,000 candles at a time, else whatever the source gives in one call."""
     from datetime import timedelta, timezone
     from src.live.sources import fetch_candles_sync, resolve_source_name

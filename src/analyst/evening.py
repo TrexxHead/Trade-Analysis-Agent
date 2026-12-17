@@ -198,6 +198,8 @@ def build(conn, now: datetime | None = None) -> str:
             sl.append("   Suggestion: " + "; ".join(tips[:2]) + ".")
     lines += ["", "🧪 YOUR STRATEGIES"] + [f"• {x}" if not x.startswith("   ") else x for x in (sl or ["No saved strategies yet. Build one in Strategy Lab and I'll scan it every cycle."])]
 
+    lines += lab_lines(conn, now)
+
     from src.analyst import playbook as PB
     sug = PB.suggestions(conn)
     if sug:
@@ -224,6 +226,33 @@ def build(conn, now: datetime | None = None) -> str:
 
     kv_set(conn, "evening_snapshot", {"leaks": [l["id"] for l in prof["leaks"]], "at": now.isoformat()})
     return "\n".join(lines)
+
+
+def lab_lines(conn, now: datetime) -> list[str]:
+    """Kora's own research (the autopilot), if it ran in the last day."""
+    from src.analyst import autopilot as AP
+    from src.analyst.config import get_settings, watchlist_codes
+    log = kv_get(conn, AP.KEY_LOG, {}) or {}
+    last = log.get("last") or {}
+    if not last.get("at"):
+        return []
+    try:
+        if now.astimezone(timezone.utc) - datetime.fromisoformat(last["at"]) > timedelta(hours=26):
+            return []
+    except (ValueError, TypeError):
+        return []
+    out = [f"Tested {last.get('tried', 0)} new ideas on {len(last.get('instruments') or [])} market/timeframe pairs: "
+           f"{last.get('discovery', 0)} passed discovery, {last.get('robust', 0)} were robust, {last.get('validated', 0)} held on validation, "
+           f"{len(last.get('born') or [])} passed the untouched holdout."]
+    out += [f"New in training: {b}" for b in (last.get("born") or [])[:3]]
+    out += [f"Graduated (forward-proven): {g}" for g in (last.get("graduated") or [])[:3]]
+    out += [f"Retired: {r}" for r in (last.get("retired") or [])[:3]]
+    out += [f"Playbook: {p}" for p in (last.get("promoted") or [])[:3]]
+    wl = set(watchlist_codes(get_settings(conn)))
+    off = sorted({s["code"] for s in AP.active(conn) if s.get("status") == "live" and s["code"] not in wl})
+    if off:
+        out.append(f"Proven outside your watchlist: {', '.join(off)}. Add {'it' if len(off) == 1 else 'them'} to get alerts.")
+    return ["", "🔬 KORA'S OWN RESEARCH"] + [f"• {x}" for x in out]
 
 
 def store(conn, text: str, now: datetime | None = None) -> None:

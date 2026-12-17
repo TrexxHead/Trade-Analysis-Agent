@@ -77,8 +77,17 @@ def forward(conn, setup: str, code: str, plans: list | None = None, sigs: list |
         if o != "lost":
             break
         streak += 1
-    return {"n": len(rs), "won": sum(1 for *_x, o in outcomes if o == "won"), "avg_r": sum(rs) / len(rs) if rs else 0.0,
-            "loss_streak": streak}
+    out = {"n": len(rs), "won": sum(1 for *_x, o in outcomes if o == "won"), "avg_r": sum(rs) / len(rs) if rs else 0.0,
+           "loss_streak": streak}
+    if setup.startswith("my:kora_"):
+        # Kora-made: her autopilot re-tests it on every candle printed since its birth. Live-scan signals are a
+        # subset of the same candles, so take whichever record is larger rather than adding them.
+        from src.analyst import autopilot as AP
+        ks = AP.by_id(conn).get(setup[3:]) or {}
+        f = ks.get("forward") or {}
+        if ks.get("code") == code and f.get("n", 0) > out["n"]:
+            out = {"n": f["n"], "won": f.get("won", 0), "avg_r": f.get("avg_r", 0.0), "loss_streak": f.get("loss_streak", 0)}
+    return out
 
 
 def research_row(conn, setup: str, code: str, store: dict | None = None) -> dict | None:
@@ -134,6 +143,8 @@ def entries(conn) -> list[dict]:
     for p in allplans:
         by_code_plans.setdefault(p["code"], []).append(p)
     sigs = kv_get(conn, SW.SIGNALS, []) or []
+    from src.analyst import autopilot as AP
+    kora_made = AP.strategies(conn)
 
     def add(setup, code, name, kind, style, evidence):
         f = forward(conn, setup, code, by_code_plans.get(code, []), sigs)
@@ -158,6 +169,9 @@ def entries(conn) -> list[dict]:
         for st in ST.saved(settings):
             if not st.get("instruments") or code in st["instruments"]:
                 add(f"my:{st['id']}", code, st["name"], "Yours", L.style_of_tf(st["params"].get("entry_tf", "M15")), st.get("notes") or "Your strategy")
+        for st in kora_made:
+            if code in st["instruments"]:
+                add(f"my:{st['id']}", code, st["name"], "Kora-made", L.style_of_tf(st["params"].get("entry_tf", "H1")), st.get("notes") or "")
     order = {"live": 0, "training": 1, "off": 2}
     out.sort(key=lambda e: (e["code"], order[e["status"]], -e["forward"]["n"]))
     return out

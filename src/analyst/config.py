@@ -29,7 +29,10 @@ DEFAULT_SETTINGS = {
     "risk_pct": 1.0,              # % of equity to risk per trade when Kora sizes a plan
     "min_rr": 2.0,                # Kora aims for at least this reward:risk and says skip below it
     "appetite": "bold",
-    "learn_from_demo": True,      # Kora's habit learning includes your demo account's trades           # bold | balanced | careful - how hard Kora pushes on strong setups
+    "learn_from_demo": True,
+    # markets Kora researches beyond your watchlist (more data = better learning; they don't alert unless you watch them)
+    "research_universe": ["EURUSD", "GBPUSD", "USDJPY", "XPTUSD", "US30", "NAS100", "BTCUSD"],
+    "autopilot": {"enabled": True, "auto_promote": True, "budget_minutes": 12, "every_hours": 24},      # Kora's habit learning includes your demo account's trades           # bold | balanced | careful - how hard Kora pushes on strong setups
     "max_risk_pct": 3.0,
     "auto_tune": True,
     "strategies": None,           # your saved strategies (None = the built-in Boom/Crash ones)

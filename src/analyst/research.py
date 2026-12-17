@@ -35,7 +35,8 @@ def bars_for(source: str | None) -> dict:
     return BARS_MT5 if source == "mt5" else BARS
 
 # Typical spreads in price units, used when the live broker spread isn't known.
-DEFAULT_SPREAD = {"V10S": 0.15, "XAUUSD": 0.35, "XAGUSD": 0.035, "V75": 25.0, "BOOM1000": 0.35, "CRASH1000": 0.35,
+DEFAULT_SPREAD = {"USDJPY": 0.015, "AUDUSD": 0.00012, "XPTUSD": 1.5, "US30": 3.0, "NAS100": 2.0, "US500": 0.6, "GER40": 2.0,
+                  "BTCUSD": 40.0, "ETHUSD": 3.0, "USDIDX": 0.02, "V10S": 0.15, "XAUUSD": 0.35, "XAGUSD": 0.035, "V75": 25.0, "BOOM1000": 0.35, "CRASH1000": 0.35,
                   "BOOM500": 0.3, "CRASH500": 0.3, "V100": 0.4, "EURUSD": 0.00012, "GBPUSD": 0.00015}
 
 

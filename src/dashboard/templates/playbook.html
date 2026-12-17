@@ -15,7 +15,47 @@
   <div class="panel hero">
     <div class="ph"><h3 class="h3 lg">Your playbook</h3><span class="r">{% if not decided %}<button class="btn-pri" id="pb-apply">Use Kora's proposal</button>{% endif %}</span></div>
     <div class="note" style="line-height:1.6"><b>Live</b>: traded and alerted. <b>Training</b>: Kora keeps forward-testing it on paper (she still learns), but it never reaches your phone. <b>Off</b>: ignored.
-      A setup earns live status at <b>{{ PB.PROMOTE_N }} forward results averaging +{{ PB.PROMOTE_R }}R</b>, or by passing out-of-sample research. It drops back after {{ PB.DEMOTE_N }} results below zero or {{ PB.DEMOTE_STREAK }} losses in a row. Kora only suggests; you decide.</div>
+      A setup earns live status at <b>{{ PB.PROMOTE_N }} forward results averaging +{{ PB.PROMOTE_R }}R</b>, or by passing out-of-sample research. It drops back after {{ PB.DEMOTE_N }} results below zero or {{ PB.DEMOTE_STREAK }} losses in a row.
+      {% if lab.settings.auto_promote %}With auto-promote on, Kora applies these moves herself after each lab run; anything you set by hand in the last 14 days is left alone.{% else %}Kora only suggests; you decide.{% endif %}</div>
+  </div>
+
+  {% set L = lab.log.last or {} %}
+  <div class="panel" id="lab">
+    <div class="ph"><h3 class="h3 lg">Kora's lab</h3>
+      <span class="r"><button class="btn-pri" id="lab-run" {{ 'disabled' if lab.running }}>{{ 'Queued…' if lab.running else 'Run now' }}</button></span></div>
+    <div class="note" style="line-height:1.6">Kora invents strategies from building blocks (trend filters, triggers, stops, exits; plus ideas from Claude when connected),
+      and tests each one on the first half of the history. Survivors must hold up when their numbers are nudged, then on a validation slice, then on a final holdout slice
+      it has never seen. The few that pass go into <b>Training</b> and are forward-tested on every new candle. She never places a trade.</div>
+    <div class="labstats">
+      <div><span class="note">Last run</span><b>{{ (L.at or '')[:16].replace('T', ' ') or 'never' }}</b>{% if L.minutes %}<span class="note">{{ L.minutes }} min</span>{% endif %}</div>
+      <div><span class="note">Ideas tested</span><b>{{ L.tried or 0 }}</b><span class="note">{{ L.claude_ideas or 0 }} from Claude</span></div>
+      <div><span class="note">Passed each stage</span><b>{{ L.discovery or 0 }} → {{ L.robust or 0 }} → {{ L.validated or 0 }} → {{ (L.born or [])|length }}</b><span class="note">discovery → robust → validation → holdout</span></div>
+      <div><span class="note">Active strategies</span><b>{{ lab.strats|selectattr('status', 'in', ['training', 'live'])|list|length }}</b><span class="note">{{ lab.strats|selectattr('status', 'equalto', 'live')|list|length }} graduated</span></div>
+    </div>
+    {% if lab.strats %}
+    <details {{ 'open' if lab.strats|length < 8 }}><summary class="pbgroup" style="cursor:pointer">Kora-made strategies ({{ lab.strats|length }})</summary>
+    {% for s in lab.strats[:60] %}{% set f = s.forward or {} %}
+    <div class="pbrow labrow">
+      <div class="pbname"><b>{{ s.code }} · {{ s.tf }}</b><span class="tag">{{ s.status|title }}</span><span class="tag">{{ s.origin }}</span>
+        <div class="note">{{ s.label }}</div>
+        <div class="note">Holdout {{ '%+.2f'|format(s.evidence.holdout.expectancy or 0) }}R over {{ s.evidence.holdout.n }} unseen trades · validation {{ '%+.2f'|format(s.evidence.validation.expectancy or 0) }}R / {{ s.evidence.validation.n }} · confidence {{ s.evidence.confidence }}%</div></div>
+      <div class="pbfwd"><div class="note">Forward {{ f.n or 0 }}/{{ PB.PROMOTE_N }}{% if f.n %} · {{ f.won }} won · {{ '%+.2f'|format(f.avg_r or 0) }}R{% endif %}</div>
+        <div class="bar t5"><i class="{{ 'grad' if (f.avg_r or 0) >= 0 else 'bg-r' }}" style="width:{{ ([1.0, (f.n or 0) / PB.PROMOTE_N]|min * 100)|round|int }}%"></i></div></div>
+      <div>{% if s.status in ['training', 'live'] %}<button class="obtn lab-act" data-id="{{ s.id }}" data-a="retire">Retire</button>{% else %}<button class="obtn lab-act" data-id="{{ s.id }}" data-a="restore">Restore</button>{% endif %}</div>
+    </div>{% endfor %}
+    </details>
+    {% else %}<div class="note" style="margin-top:10px">No Kora-made strategies yet. Most ideas fail; that's the point of testing them. The lab runs once a day.</div>{% endif %}
+    <details><summary class="pbgroup" style="cursor:pointer">Lab settings</summary>
+      <div class="labset">
+        <label><input type="checkbox" id="lab-en" {{ 'checked' if lab.settings.enabled }}> Run the lab automatically</label>
+        <label><input type="checkbox" id="lab-ap" {{ 'checked' if lab.settings.auto_promote }}> Let Kora promote / demote by the agreed numbers</label>
+        <label>Every <input type="number" id="lab-every" min="3" max="168" value="{{ lab.settings.every_hours or 24 }}" style="width:64px"> hours, for up to
+          <input type="number" id="lab-budget" min="2" max="60" value="{{ lab.settings.budget_minutes or 12 }}" style="width:56px"> minutes</label>
+        <div class="note" style="margin-top:8px">Research universe (markets Kora studies but doesn't alert on, besides your watchlist):</div>
+        <div class="chips" id="lab-uni">{% for c in lab.catalog %}<button type="button" class="chip {{ 'on' if c in lab.universe }}" data-c="{{ c }}">{{ c }}</button>{% endfor %}</div>
+        <button class="obtn g" id="lab-save" style="margin-top:10px">Save lab settings</button>
+      </div>
+    </details>
   </div>
 
   {% if sug %}
@@ -60,6 +100,20 @@
     const r = await K.post('/api/playbook', { setup: b.dataset.setup, code: b.dataset.code, status: b.dataset.v });
     if (r.ok) { b.parentElement.remove(); K.toast('Approved'); }
   });
+  const run = K.$('#lab-run');
+  if (run) run.onclick = async () => { const r = await K.post('/api/autopilot', { action: 'run_now' }); run.disabled = true; run.textContent = 'Queued…'; K.toast(r.message || 'Queued'); };
+  K.$$('.lab-act').forEach((b) => b.onclick = async () => {
+    const r = await K.post('/api/autopilot', { action: b.dataset.a, id: b.dataset.id }); if (r.ok) location.reload();
+  });
+  K.$$('#lab-uni .chip').forEach((c) => c.onclick = () => c.classList.toggle('on'));
+  const save = K.$('#lab-save');
+  if (save) save.onclick = async () => {
+    const r = await K.post('/api/settings', {
+      autopilot: { enabled: K.$('#lab-en').checked, auto_promote: K.$('#lab-ap').checked,
+                   every_hours: +K.$('#lab-every').value, budget_minutes: +K.$('#lab-budget').value },
+      research_universe: K.$$('#lab-uni .chip.on').map((c) => c.dataset.c) });
+    K.toast(r.ok ? 'Lab settings saved' : 'Could not save');
+  };
   const ap = K.$('#pb-apply');
   if (ap) ap.onclick = async () => { const r = await K.post('/api/playbook', { action: 'apply_proposal' }); K.toast(`Applied to ${r.n} setups`); setTimeout(() => location.reload(), 400); };
 })();

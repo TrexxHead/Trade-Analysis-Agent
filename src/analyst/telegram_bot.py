@@ -38,6 +38,7 @@ from src.analyst import notify
 
 COMMANDS = [("ltf", "Lower timeframes (M15/M5/M1), e.g. /ltf XAUUSD"), ("zone", "Today's XAUUSD 5 AM zone and bias"),
             ("report", "Today's evening report, right now"), ("strategies", "Your strategies, scanned live"),
+            ("lab", "Kora's own research: what she invented and tested"),
             ("brief", "The brief, right now"), ("positions", "Your open trades + next step"),
             ("setups", "Best setups on the board"), ("focus", "Today's 1% focus and streak"),
             ("chart", "Chart snapshot, e.g. /chart XAUUSD"), ("mute", "Pause alerts, e.g. /mute 2 (hours)"),
@@ -147,6 +148,28 @@ def cmd_strategies() -> str:
             out.append("\n" + SW.message(e).replace("\n<i>Your strategy, your decision.</i>", ""))
         else:
             out.append(f"\n<b>{notify.esc(e['name'])}</b> · {e['code']} {e['tf']}: {notify.esc(e.get('text', ''))}")
+    return "\n".join(out)
+
+
+def cmd_lab() -> str:
+    from src.analyst import autopilot as AP
+    from src.store.db import kv_get
+    conn = _conn()
+    last = (kv_get(conn, AP.KEY_LOG, {}) or {}).get("last") or {}
+    out = ["<b>🔬 Kora's lab</b>"]
+    if last.get("at"):
+        out.append(f"Last run {last['at'][:16].replace('T', ' ')} UTC: {last.get('tried', 0)} ideas → {last.get('discovery', 0)} discovery → "
+                   f"{last.get('robust', 0)} robust → {last.get('validated', 0)} validated → {len(last.get('born') or [])} born.")
+    else:
+        out.append("The lab hasn't run yet. It runs once a day while Kora is running.")
+    act = AP.active(conn)
+    for s in act[:10]:
+        f = s.get("forward") or {}
+        out.append(f"\n<b>{s['code']} {s['tf']}</b> · {s['status']} · {notify.esc(s.get('label', ''))}\n"
+                   f"holdout {s['evidence']['holdout']['expectancy']:+.2f}R/{s['evidence']['holdout']['n']} · "
+                   f"forward {f.get('n', 0)} trades {f.get('avg_r', 0):+.2f}R")
+    if not act:
+        out.append("No Kora-made strategies are active yet.")
     return "\n".join(out)
 
 
@@ -289,6 +312,8 @@ def handle(text: str) -> None:
             reply(notify.text_to_html(evening.build(_conn())))
         elif cmd == "strategies":
             reply(cmd_strategies())
+        elif cmd == "lab":
+            reply(cmd_lab())
         elif cmd == "setups":
             reply(cmd_setups())
         elif cmd == "focus":

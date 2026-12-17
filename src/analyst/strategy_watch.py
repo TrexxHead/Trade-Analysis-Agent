@@ -26,21 +26,21 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def targets(settings: dict, watchlist: list[str]) -> list[tuple[dict, str]]:
-    """(strategy, instrument code) pairs to scan."""
+def targets(settings: dict, watchlist: list[str], extra: list[dict] | None = None) -> list[tuple[dict, str]]:
+    """(strategy, instrument code) pairs to scan. `extra` = Kora's own (autopilot) strategies."""
     from src.analyst import strategies as ST
     out = []
-    for st in ST.saved(settings):
+    for st in ST.saved(settings) + list(extra or []):
         codes = st.get("instruments") or [c for c in watchlist if (ST.active_for(settings, c) or {}).get("id") == st["id"]] or watchlist
         out += [(st, c) for c in codes if c in watchlist]
     return out
 
 
-def needed_timeframes(settings: dict, watchlist: list[str]) -> dict[str, dict[str, int]]:
+def needed_timeframes(settings: dict, watchlist: list[str], extra: list[dict] | None = None) -> dict[str, dict[str, int]]:
     """{code: {tf: bars}} so the cycle fetches what your strategies need."""
     from src.analyst import strategies as ST
     need: dict[str, dict[str, int]] = {}
-    for st, code in targets(settings, watchlist):
+    for st, code in targets(settings, watchlist, extra):
         tf = st["params"].get("entry_tf", "M15")
         need.setdefault(code, {})[tf] = max(need.get(code, {}).get(tf, 0), ST.bars_needed(st))
     return need
@@ -88,14 +88,15 @@ def feedback(conn, st: dict, code: str, sig: dict, rep: dict | None, settings: d
     return out
 
 
-def scan(conn, candles: dict, reps: dict, settings: dict, stats: dict, watchlist: list[str], cat: dict) -> list[dict]:
+def scan(conn, candles: dict, reps: dict, settings: dict, stats: dict, watchlist: list[str], cat: dict,
+         extra: list[dict] | None = None) -> list[dict]:
     """Scan every strategy x instrument; returns NEW signals (with feedback) since the last scan."""
     from src.analyst import strategies as ST
     state = kv_get(conn, STATE, {}) or {}
     sigs = kv_get(conn, SIGNALS, []) or []
     fresh = []
     seen = set()
-    for st, code in targets(settings, watchlist):
+    for st, code in targets(settings, watchlist, extra):
         meta = cat.get(code)
         if not meta:
             continue

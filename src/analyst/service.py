@@ -139,6 +139,12 @@ class KoraService:
         except Exception as e:
             print(f"paper rule management failed: {e}", file=sys.stderr)
 
+    def _refine_bg(self):
+        try:
+            self.refine()
+        finally:
+            self._refining = False
+
     def refine(self):
         """Self-refinement: weekly retrain, auto-tune losing setups, best management style."""
         from src.analyst import refine
@@ -153,6 +159,28 @@ class KoraService:
             refine.best_policy(conn)
         except Exception as e:
             print(f"refine failed: {e}", file=sys.stderr)
+        try:
+            self.autopilot(conn)
+        except Exception as e:
+            traceback.print_exc()
+            print(f"autopilot failed: {e}", file=sys.stderr)
+
+    def autopilot(self, conn):
+        """Kora's own research: invent, test, forward-test, promote and retire strategies (never trades)."""
+        from src.analyst import autopilot as AP
+        from src.analyst.research import spread_for
+        from src.analyst.strategies import history
+        settings = get_settings(conn)
+        if not AP.due(conn, settings):
+            return
+        src = self.source.name if self.source.name in ("mt5", "deriv") else "deriv"
+        quotes = get_quotes(conn)
+        ap = settings.get("autopilot") or {}
+        print("Autopilot: researching new strategies...")
+        res = AP.run(conn, lambda m, tf, n: history(m, tf, n, src), lambda c: spread_for(c, quotes), settings,
+                     float(ap.get("budget_minutes", 12)))
+        print(f"Autopilot: {res['tried']} ideas tested, {len(res['born'])} born, {len(res['retired'])} retired "
+              f"in {res['minutes']} min.")
 
     def history_for_training(self, meta: dict, days: int) -> list[dict]:
         from src.live.sources import fetch_candles_sync
@@ -206,7 +234,8 @@ class KoraService:
         from src.analyst import strategies as ST
         from src.analyst import strategy_watch as SW
         settings = get_settings(self.conn)
-        need = SW.needed_timeframes(settings, [m["code"] for m in active])
+        from src.analyst import autopilot as AP
+        need = SW.needed_timeframes(settings, [m["code"] for m in active], AP.strategies(self.conn))
         jobs = []
         for m in active:
             tfs = dict(self.wl["timeframes"])
@@ -221,6 +250,14 @@ class KoraService:
                 tfs[tf] = max(tfs.get(tf, 0), n)
             jobs += [one(m, tf, n) for tf, n in tfs.items()]
         await asyncio.gather(*jobs)
+        if self.source.name in ("mt5", "deriv"):
+            try:
+                from src.store import candles as CS
+                for m in active:
+                    for tf, c in (out.get(m["code"]) or {}).items():
+                        CS.save(self.source.name, m["code"], tf, c[-400:])
+            except Exception as e:
+                print(f"candle store write failed: {e}", file=sys.stderr)
         return out
 
     async def cycle(self, state: str):
@@ -514,7 +551,8 @@ class KoraService:
         try:
             cat = {m["code"]: m for m in active}
             SW.resolve(self.conn, candles)
-            fresh = SW.scan(self.conn, candles, reports, settings, stats, list(cat), cat)
+            from src.analyst import autopilot as AP
+            fresh = SW.scan(self.conn, candles, reports, settings, stats, list(cat), cat, AP.strategies(self.conn))
         except Exception:
             traceback.print_exc()
             return
@@ -800,8 +838,11 @@ class KoraService:
                         self.sync_history(days=7)
                     if tick % 900 == 0:  # ~every 30 min
                         await self.snapshot_trades()
-                    if tick % 10800 == 300 or kv_get(self.conn, "retrain_now") or kv_get(self.conn, "research_now"):  # ~every 6h (first ~10 min after start)
-                        await asyncio.to_thread(self.refine)
+                    if (tick % 10800 == 300 or kv_get(self.conn, "retrain_now") or kv_get(self.conn, "research_now")
+                            or kv_get(self.conn, "autopilot_now")) and not getattr(self, "_refining", False):
+                        # runs beside the loop, so prices, positions and alerts keep flowing during long research
+                        self._refining = True
+                        asyncio.get_running_loop().run_in_executor(None, self._refine_bg)
                 except Exception:
                     traceback.print_exc()
                 tick += 1

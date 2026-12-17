@@ -98,7 +98,8 @@ def run_research(conn, history_fn, source: str | None = None) -> dict:
     from src.analyst import research
     from src.store.db import get_quotes
     quotes = get_quotes(conn)
-    codes = watchlist_codes(get_settings(conn))
+    s = get_settings(conn)
+    codes = list(dict.fromkeys(watchlist_codes(s) + [c for c in (s.get("research_universe") or []) if c]))
     prev = {(r["code"], r["preset"]) for r in research.promoted(kv_get(conn, "research"))}
     out = research.run_all(codes, history_fn, lambda c: research.spread_for(c, quotes), settings=get_settings(conn),
                            bars=research.bars_for(source))

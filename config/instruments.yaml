@@ -25,6 +25,18 @@ instruments:
   - {code: XAGUSD,   symbol: "XAGUSD", deriv_symbol: frxXAGUSD,                name: "Silver",         kind: Metals,     digits: 3, currencies: [USD], usd_proxy: EURUSD, peer: XAUUSD}
   - {code: EURUSD,   symbol: "EURUSD", deriv_symbol: frxEURUSD,                name: "Euro / USD",     kind: Forex,      digits: 5, currencies: [EUR, USD], peer: GBPUSD}
   - {code: GBPUSD,   symbol: "GBPUSD", deriv_symbol: frxGBPUSD,                name: "Pound / USD",    kind: Forex,      digits: 5, currencies: [GBP, USD], peer: EURUSD}
+  # Research universe: analysed by Kora's research and autopilot so she learns from more markets.
+  # MT5 symbol names are Deriv MT5's; if one differs on your terminal, add it as a custom symbol in Settings.
+  - {code: USDJPY,   symbol: "USDJPY", deriv_symbol: frxUSDJPY,                name: "USD / Yen",      kind: Forex,      digits: 3, currencies: [USD, JPY]}
+  - {code: AUDUSD,   symbol: "AUDUSD", deriv_symbol: frxAUDUSD,                name: "Aussie / USD",   kind: Forex,      digits: 5, currencies: [AUD, USD]}
+  - {code: XPTUSD,   symbol: "XPTUSD", deriv_symbol: frxXPTUSD,                name: "Platinum",       kind: Metals,     digits: 2, currencies: [USD]}
+  - {code: US30,     symbol: "Wall Street 30", deriv_symbol: OTC_DJI,          name: "Wall Street 30", kind: Indices,    digits: 1, currencies: [USD]}
+  - {code: NAS100,   symbol: "US Tech 100", deriv_symbol: OTC_NDX,             name: "US Tech 100",    kind: Indices,    digits: 1, currencies: [USD]}
+  - {code: US500,    symbol: "US SP 500", deriv_symbol: OTC_SPC,               name: "US 500",         kind: Indices,    digits: 1, currencies: [USD]}
+  - {code: GER40,    symbol: "Germany 40", deriv_symbol: OTC_GDAXI,            name: "Germany 40",     kind: Indices,    digits: 1, currencies: [EUR]}
+  - {code: BTCUSD,   symbol: "BTCUSD", deriv_symbol: cryBTCUSD,                name: "Bitcoin",        kind: Crypto,     digits: 2, currencies: []}
+  - {code: ETHUSD,   symbol: "ETHUSD", deriv_symbol: cryETHUSD,                name: "Ethereum",       kind: Crypto,     digits: 2, currencies: []}
+  - {code: USDIDX,   symbol: "USD Basket", deriv_symbol: WLDUSD,               name: "USD Basket (dollar index proxy)", kind: Synthetics, digits: 3, currencies: [USD]}
 
 # Timeframes Kora reads each cycle, and how many candles of each.
 timeframes:

@@ -335,8 +335,35 @@ def playbook_page():
         by_code.setdefault(e["code"], []).append(e)
     store = kv_get(conn, "research")
     styles = {c: RS.best_by_style(store, c) for c in by_code}
+    from src.analyst import autopilot as AP
+    from src.analyst.config import by_code as _catalog
+    settings = get_settings(conn)
+    lab = {"log": kv_get(conn, AP.KEY_LOG, {}) or {}, "strats": list(reversed(kv_get(conn, AP.KEY_STRATS, []) or [])),
+           "settings": settings.get("autopilot") or {}, "universe": settings.get("research_universe") or [],
+           "catalog": sorted(_catalog()), "running": bool(kv_get(conn, "autopilot_now"))}
     return render_template("playbook.html", active="playbook", by_code=by_code, sug=PB.suggestions(conn, ents), PB=PB, styles=styles,
-                           decided=bool((kv_get(conn, PB.KEY, {}) or {}).get("proposed_at")))
+                           decided=bool((kv_get(conn, PB.KEY, {}) or {}).get("proposed_at")), lab=lab)
+
+
+@app.route("/api/autopilot", methods=["POST"])
+def api_autopilot():
+    """Run Kora's lab now, or retire / restore one of her strategies."""
+    from src.analyst import autopilot as AP
+    conn = _conn()
+    b = request.get_json(force=True) or {}
+    if b.get("action") == "run_now":
+        kv_set(conn, "autopilot_now", True)
+        return jsonify({"ok": True, "message": "Kora's lab will run within a minute (if the service is running); it takes about "
+                                               f"{(get_settings(conn).get('autopilot') or {}).get('budget_minutes', 12)} minutes."})
+    if b.get("action") in ("retire", "restore") and b.get("id"):
+        strats = kv_get(conn, AP.KEY_STRATS, []) or []
+        for s in strats:
+            if s["id"] == b["id"]:
+                s["status"] = "retired" if b["action"] == "retire" else "training"
+                s["by"] = "you"
+        kv_set(conn, AP.KEY_STRATS, strats)
+        return jsonify({"ok": True})
+    return jsonify({"ok": False, "message": "bad request"}), 400
 
 
 @app.route("/api/playbook", methods=["POST"])
@@ -1647,6 +1674,18 @@ def api_settings():
             cur[k] = {c: [x for x in lst if x in SETUP_NAMES] for c, lst in v.items() if c in by_code()}
         elif k == "watchlist":
             cur[k] = [c for c in v if c in by_code()]
+        elif k == "research_universe" and isinstance(v, list):
+            cur[k] = [c for c in dict.fromkeys(str(x).upper() for x in v) if c in by_code()][:30]
+        elif k == "autopilot" and isinstance(v, dict):
+            ap = {**DEFAULT_SETTINGS["autopilot"], **(cur.get("autopilot") or {})}
+            for kk in ("enabled", "auto_promote"):
+                if kk in v:
+                    ap[kk] = bool(v[kk])
+            if "budget_minutes" in v:
+                ap["budget_minutes"] = max(2, min(60, int(v["budget_minutes"])))
+            if "every_hours" in v:
+                ap["every_hours"] = max(3, min(168, int(v["every_hours"])))
+            cur[k] = ap
         else:
             cur[k] = v
     kv_set(conn, "settings", cur)

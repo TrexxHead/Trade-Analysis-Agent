@@ -255,3 +255,25 @@ def fetch_trades(date_from: datetime, date_to: datetime) -> list[dict]:
     } for d in deals]
     acct = account()
     return group_into_trades(str(acct.get("login", "mt5")), mapped)
+
+
+# The MetaTrader5 package talks to one terminal over a single link; Kora calls it from the live loop
+# and from background research at the same time, so every call is serialised.
+import functools as _ft
+import threading as _th
+
+_MT5_LOCK = _th.RLock()
+
+
+def _serialised(fn):
+    @_ft.wraps(fn)
+    def wrap(*a, **k):
+        with _MT5_LOCK:
+            return fn(*a, **k)
+    return wrap
+
+
+for _name in ("connect", "health", "account", "positions", "orders", "tick", "candles", "candle_history", "symbol_spec",
+              "day_open", "margin_per_lot", "fetch_trades", "ensure_symbol"):
+    if _name in globals() and callable(globals()[_name]):
+        globals()[_name] = _serialised(globals()[_name])

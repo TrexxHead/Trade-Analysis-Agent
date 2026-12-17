@@ -337,6 +337,40 @@ def handle(text: str) -> None:
         reply("Something went wrong on my side answering that. Try again in a moment.")
 
 
+def handle_callback(cq: dict) -> None:
+    """A tap on a brief's live / demo / skip button."""
+    from src.analyst import follow as FW
+    data = str(cq.get("data") or "")
+    note = ""
+    try:
+        if data.startswith("f:") and data.count(":") == 2:
+            _, sid, act = data.split(":")
+            conn = _conn()
+            msg = cq.get("message") or {}
+            markup = msg.get("reply_markup") or {}
+            if act == "u":
+                r = FW.by_id(conn, sid)
+                new = FW.undo_keyboard(markup, sid, f"{r['code']} {'BUY' if r['direction'] == 'long' else 'SELL'}") if r else markup
+                note = "Pick again."
+            else:
+                r = FW.respond(conn, sid, act)
+                if not r:
+                    note = "That suggestion has expired."
+                    new = markup
+                else:
+                    note = f"Logged: {r['code']} {'BUY' if r['direction'] == 'long' else 'SELL'} - you {FW.LABEL[r['response']]}."
+                    new = FW.mark_keyboard(markup, sid, r["response"])
+            if msg.get("message_id") and new != markup:
+                _api("editMessageReplyMarkup", {"chat_id": msg["chat"]["id"], "message_id": msg["message_id"], "reply_markup": new}, timeout=15)
+    except Exception as e:
+        print(f"telegram button failed: {e}", file=sys.stderr)
+        note = "Couldn't log that - try again."
+    try:
+        _api("answerCallbackQuery", {"callback_query_id": cq.get("id"), "text": note[:190]}, timeout=15)
+    except Exception:
+        pass
+
+
 # ------------------------------------------------------------------ polling
 def poll_forever() -> None:
     from src.store.db import kv_get, kv_set
@@ -350,11 +384,16 @@ def poll_forever() -> None:
     print("Telegram assistant listening - message your bot to talk to Kora.")
     while True:
         try:
-            res = _api("getUpdates", {"offset": offset, "timeout": 25, "allowed_updates": ["message"]}, timeout=40)
+            res = _api("getUpdates", {"offset": offset, "timeout": 25, "allowed_updates": ["message", "callback_query"]}, timeout=40)
             backoff = 5
             for u in res.get("result", []):
                 offset = u["update_id"] + 1
                 kv_set(_conn(), "tg_offset", offset)
+                cq = u.get("callback_query")
+                if cq:
+                    if str(((cq.get("message") or {}).get("chat") or {}).get("id")) == chat_id:
+                        handle_callback(cq)
+                    continue
                 msg = u.get("message") or {}
                 if str((msg.get("chat") or {}).get("id")) != chat_id:
                     continue        # not you: ignore silently

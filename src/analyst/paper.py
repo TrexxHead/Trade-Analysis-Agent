@@ -33,14 +33,18 @@ _MIGRATED = set()
 
 def _schema(conn):
     conn.executescript(SCHEMA)
-    if id(conn) in _MIGRATED:
+    try:   # keyed by database file: id(conn) can be reused by a later connection to another database
+        key = conn.execute("PRAGMA database_list").fetchone()[2] or f"mem:{id(conn)}"
+    except Exception:
+        key = f"mem:{id(conn)}"
+    if key in _MIGRATED:
         return
     cols = {r[1] for r in conn.execute("PRAGMA table_info(paper_trades)")}
     for col, typ in (("rule_json", "TEXT"), ("signal_time", "TEXT"), ("tf", "TEXT")):
         if col not in cols:
             conn.execute(f"ALTER TABLE paper_trades ADD COLUMN {col} {typ}")
     conn.commit()
-    _MIGRATED.add(id(conn))
+    _MIGRATED.add(key)
 
 
 def _now():

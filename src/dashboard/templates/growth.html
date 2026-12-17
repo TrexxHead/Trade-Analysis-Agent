@@ -55,6 +55,18 @@
     </div>
   </div>
 
+  <div class="panel" id="follow">
+    <div class="ph"><h3 class="h3">Brief follow-through</h3><span class="r">Logs itself when your trades match</span></div>
+    {% if fsum %}<div class="note" style="margin-bottom:8px">{{ fsum }}</div>{% endif %}
+    {% for r in sugg %}
+    <div class="fwrow" data-id="{{ r.id }}">
+      <div class="fwl"><b>{{ r.code }} {{ 'BUY' if r.direction == 'long' else 'SELL' }}</b> · {{ r.setup_name or 'setup' }} · {{ r.account }} suggestion
+        <div class="note">{{ r.at[:16].replace('T', ' ') }} UTC · {{ r.brief }} brief · entry {{ r.entry }}{% if r.status %} · result {{ r.status }}{% if r.r is not none %} {{ '%+.2f'|format(r.r) }}R{% endif %}{% endif %}{% if r.auto %} · auto-logged from your trades{% endif %}</div></div>
+      <div class="fwb">{% for a, l in [('live','Took on live'),('demo','Took on demo'),('skip','Skipped')] %}<button class="obtn {{ 'b' if r.response == a }}" data-act="{{ a }}">{{ l }}</button>{% endfor %}</div>
+    </div>
+    {% else %}<div class="note">Suggestions from the briefs you're sent will appear here. Tap what you did - on Telegram under the brief, or here.</div>{% endfor %}
+  </div>
+
   <div class="panel">
     <div class="ph"><h3 class="h3">Night briefs &amp; weekly recaps</h3><span class="r"><button class="obtn" id="ev-prev">Preview tonight's</button> <button class="obtn" id="ev-week">Preview the weekly recap</button> <button class="obtn b" id="ev-send">Send now</button></span></div>
     <pre id="ev-box" class="evbox" style="display:none"></pre>
@@ -74,6 +86,13 @@
   const K = window.KORA, box = K.$('#ev-box');
   K.$('#ev-prev').onclick = async () => { box.style.display = 'block'; box.textContent = 'Building…'; const r = await K.post('/api/evening', {}); box.textContent = r.text; };
   K.$('#ev-week').onclick = async () => { box.style.display = 'block'; box.textContent = 'Building…'; const r = await K.post('/api/evening', { kind: 'weekly' }); box.textContent = r.text; };
+  document.querySelectorAll('.fwrow').forEach((row) => row.querySelectorAll('button[data-act]').forEach((b) => {
+    b.onclick = async () => {
+      const r = await K.post('/api/follow', { id: row.dataset.id, action: b.dataset.act });
+      K.toast(r.message || 'Saved');
+      if (r.ok) row.querySelectorAll('button[data-act]').forEach((x) => x.classList.toggle('b', x === b));
+    };
+  }));
   K.$('#ev-send').onclick = async () => { const r = await K.post('/api/evening', { send: true }); K.toast(r.message); if (r.text) { box.style.display = 'block'; box.textContent = r.text; } };
 })();
 </script>

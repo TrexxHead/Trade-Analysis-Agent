@@ -89,6 +89,11 @@ class KoraService:
             if code in self.day_open and not quote.get("day_open"):
                 quote["day_open"] = self.day_open[code]
         upsert_quotes(self.conn, q)
+        try:
+            from src.analyst import spreads
+            spreads.record(self.conn, q)       # throttled: one sample per market per 5 minutes
+        except Exception as e:
+            print(f"spread log failed: {e}", file=sys.stderr)
         self.paper_tick(q)
         if synced or not snap.get("account"):
             if synced:
@@ -589,11 +594,9 @@ class KoraService:
         kind = briefing.evening_due(self.conn)
         if not kind or self.control()["state"] == "STOPPED":
             return
-        text = briefing.build(self.conn, kind=kind, save=True)
+        photo = (lambda: briefing.focus_snapshot(self.conn, getattr(self, "last_candles", None))) if kind == "night" else None
+        _, text = briefing.send(self.conn, kind=kind, photo=photo, save=True)
         evening.store(self.conn, text)
-        if notify.channels():
-            photo = (lambda: briefing.focus_snapshot(self.conn, getattr(self, "last_candles", None))) if kind == "night" else None
-            notify.send(text, title=text.splitlines()[0], html=notify.text_to_html(text), photo=photo)
         evening.mark_sent(self.conn)
         print(f"Sent the {'weekly recap' if kind == 'weekly' else 'night brief'}.")
 
@@ -676,6 +679,13 @@ class KoraService:
                              f"Plan logged {p['created_at'][:16]} UTC ({p['grade']}-grade, {p['confidence']:.0f}%): entry "
                              f"{p['entry']:.{p['digits']}f}, SL {p['stop']:.{p['digits']}f}, TP1 {p['tp1']:.{p['digits']}f}. "
                              f"Outcome: {word}. This feeds Kora's forward track record.", code=p["code"])
+        try:   # the brief's suggestions: what you did with them (auto-logged from your trades) and how they did
+            from src.analyst import follow as FW
+            from src.store import accounts as AC
+            FW.auto_match(self.conn, get_trades(self.conn), AC.all_positions(self.conn))
+            FW.resolve(self.conn, candles)
+        except Exception as e:
+            print(f"brief follow-through update failed: {e}", file=sys.stderr)
 
     def update_correlations(self, candles):
         series = {}
@@ -720,9 +730,8 @@ class KoraService:
         slot = briefing.due(self.conn)
         if not slot or self.control()["state"] == "STOPPED":
             return
-        text = briefing.build(self.conn)
-        if notify.channels() and notify.send(text, title=text.splitlines()[0], html=notify.text_to_html(text),
-                                             photo=lambda: briefing.focus_snapshot(self.conn, getattr(self, "last_candles", None))):
+        ok, _ = briefing.send(self.conn, photo=lambda: briefing.focus_snapshot(self.conn, getattr(self, "last_candles", None)))
+        if ok:
             print(f"Sent the {slot} brief.")
         briefing.mark_sent(self.conn, slot)  # mark even with no channel, so it doesn't retry all window
 

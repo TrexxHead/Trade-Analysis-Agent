@@ -202,7 +202,7 @@ def _corr_lines(entries, corr) -> list[str]:
 # ---------------------------------------------------------------------------
 TF_MIN = {"M1": 1, "M5": 5, "M15": 15, "M30": 30, "H1": 60, "H4": 240, "D1": 1440}
 SESSIONS_UTC = [("Asia", 0, 7), ("London", 7, 16), ("New York", 12, 21)]
-MAX_LIVE, MAX_DEMO, MAX_WATCH = 3, 4, 5
+MAX_LIVE, MAX_DEMO, MAX_WATCH = 3, 4, 6
 
 
 def rest_day(conn, now: datetime) -> bool:
@@ -303,6 +303,9 @@ def _live_block(conn, r: dict, c: dict, settings: dict, prof: dict, now: datetim
             out.append(f"   Size {sz['lots']:g} lots · risk {_money(sz['risk_usd'])} ({sz['risk_pct']:.1f}%) · TP1 pays {_money(sz['reward_usd'])}")
         if sz.get("reason") and sz.get("tradable") is not False:
             out.append(f"   ⚠ {sz['reason']}")
+    sp = _spread(conn, r, c, now)
+    if sp:
+        out.append(f"   {sp}")
     if c.get("trigger"):
         out.append(f"   Trigger: {c['trigger']}")
     out.append(f"   Valid: {_valid_until(c, now)}")
@@ -321,11 +324,25 @@ def _live_block(conn, r: dict, c: dict, settings: dict, prof: dict, now: datetim
     return out
 
 
-def _demo_line(conn, r: dict, c: dict, why: str) -> list[str]:
+def _spread(conn, r: dict, c: dict, now: datetime) -> str | None:
+    """Spread now and at the hour this order is likely to fill, against the stop actually used."""
+    from src.analyst import spreads as SP
+    pr = c.get("precision") or {}
+    cc = {**c, "stop": pr["stop"]} if c.get("fit") == "precision" and pr.get("possible") else c
+    try:
+        return SP.line(conn, r["code"], cc, now.astimezone(timezone.utc).hour, r.get("digits", 2))
+    except Exception:
+        return None
+
+
+def _demo_line(conn, r: dict, c: dict, why: str, now: datetime | None = None) -> list[str]:
     d = r.get("digits", 2)
-    return [f"• {r['code']} {_side(c)} · {c['setup_name']} ({c.get('timeframe', 'H1')}, {c['confidence']}%)",
-            f"   Entry {_f(c['entry'], d)} {c['entry_type']} · SL {_f(c['stop'], d)} · TP1 {_f(c['tp1'], d)} ({c['rr1']}R)",
-            f"   Why demo: {why}"]
+    out = [f"• {r['code']} {_side(c)} · {c['setup_name']} ({c.get('timeframe', 'H1')}, {c['confidence']}%)",
+           f"   Entry {_f(c['entry'], d)} {c['entry_type']} · SL {_f(c['stop'], d)} · TP1 {_f(c['tp1'], d)} ({c['rr1']}R)"]
+    sp = _spread(conn, r, c, now or datetime.now(timezone.utc))
+    if sp:
+        out.append(f"   {sp}")
+    return out + [f"   Why demo: {why}"]
 
 
 def _classify(conn, reps: dict, wl: list, now_utc: datetime):
@@ -381,7 +398,83 @@ def _classify(conn, reps: dict, wl: list, now_utc: datetime):
     return ranked, live[:MAX_LIVE], demo[:MAX_DEMO]
 
 
-def _watch_lines(ranked, live_codes: set, demo_codes: set, now_utc: datetime | None = None) -> tuple[list[str], list[str]]:
+def next_brief_at(conn, now: datetime) -> datetime | None:
+    """When the next brief goes out (any slot, skipping rest days)."""
+    st = get_settings(conn)
+    times = list((st.get("brief") or {}).get("times") or [])
+    if (st.get("evening") or {}).get("enabled", True):
+        times.append((st.get("evening") or {}).get("time", "20:00"))
+    rest = set(st.get("rest_days", [6]) or [])
+    for day in range(8):
+        dd = now + timedelta(days=day)
+        if dd.weekday() in rest:
+            continue
+        slots = []
+        for t in times:
+            try:
+                hh, mm = (int(x) for x in str(t).split(":"))
+            except ValueError:
+                continue
+            slot = dd.replace(hour=hh, minute=mm, second=0, microsecond=0)
+            if slot > now + timedelta(minutes=10):
+                slots.append(slot)
+        if slots:
+            return min(slots)
+    return None
+
+
+def _by_label(t: datetime | None, now: datetime) -> str:
+    if not t:
+        return "the next brief"
+    if t.date() == now.date():
+        return _hm(t)
+    return ("tomorrow " if t.date() == (now + timedelta(days=1)).date() else t.strftime("%a ")) + _hm(t)
+
+
+def _a(tf: str) -> str:
+    """'an H1', 'an M15', 'a D1'."""
+    return ("an " if tf[:1] in "HMS" else "a ") + tf
+
+
+def if_then(r: dict, by: str) -> str | None:
+    """One conditional line per market: what price has to do, by when, and what that sets up."""
+    d, tf, code = r.get("digits", 2), r.get("exec_tf", "H1"), r["code"]
+    lv = r.get("key_levels") or []
+    above = sorted((x for x in lv if x["distance_atr"] > 0), key=lambda x: x["distance_atr"])
+    below = sorted((x for x in lv if x["distance_atr"] < 0), key=lambda x: -x["distance_atr"])
+    best = next((c for c in r.get("candidates") or [] if 45 <= c["confidence"] < 55), None)
+
+    def L(x):
+        return f"{_f(x['price'], d)} ({x['tf']} {x['kind']}, {abs(x['distance_atr']):.1f} ATR)"
+    if best:
+        trig = (best.get("trigger") or "the trigger prints").rstrip(".")
+        return (f"• {code}: if price reaches {_f(best['entry'], d)} and {trig[0].lower() + trig[1:]} by {by} → "
+                f"{best['setup_name']} {_side(best)} becomes a setup (now {best['confidence']}%). "
+                f"{_a(tf)[0].upper() + _a(tf)[1:]} close beyond {_f(best['stop'], d)} kills it.")
+    bias = r.get("bias", "Neutral")
+    if bias == "Bullish" and below:
+        tgt = f" toward {_f(above[0]['price'], d)}" if above else ""
+        nxt = f" toward {_f(below[1]['price'], d)}" if len(below) > 1 else ""
+        return (f"• {code}: if it dips into {L(below[0])} and prints {_a(tf)} rejection by {by} → pullback BUY{tgt}. "
+                f"{_a(tf)[0].upper() + _a(tf)[1:]} close below it flips the idea to a sell{nxt}.")
+    if bias == "Bearish" and above:
+        tgt = f" toward {_f(below[0]['price'], d)}" if below else ""
+        nxt = f" toward {_f(above[1]['price'], d)}" if len(above) > 1 else ""
+        return (f"• {code}: if it rallies into {L(above[0])} and prints {_a(tf)} rejection by {by} → rally SELL{tgt}. "
+                f"{_a(tf)[0].upper() + _a(tf)[1:]} close above it flips the idea to a buy{nxt}.")
+    if above and below:
+        return (f"• {code}: range {_f(below[0]['price'], d)}–{_f(above[0]['price'], d)}. {_a(tf)[0].upper() + _a(tf)[1:]} close outside either edge "
+                f"by {by} sets the direction (enter on the retest); inside it, fade the edges or wait.")
+    one = (above or below or [None])[0]
+    if one:
+        side = "above" if one in above else "below"
+        return (f"• {code}: if it closes {_a(tf)} candle {side} {L(one)} by {by} → breakout, look for the retest "
+                f"{'BUY' if side == 'above' else 'SELL'}; a rejection there is the fade.")
+    return None
+
+
+def _watch_lines(ranked, live_codes: set, demo_codes: set, now_utc: datetime | None = None,
+                 by: str = "the next brief") -> tuple[list[str], list[str]]:
     near, quiet = [], []
     cat = by_code()
     for _, r, why in ranked:
@@ -390,18 +483,8 @@ def _watch_lines(ranked, live_codes: set, demo_codes: set, now_utc: datetime | N
         if now_utc and not market_open((cat.get(r["code"]) or {}).get("kind", ""), now_utc):
             quiet.append(f"{r['code']} (closed)")
             continue
-        d = r.get("digits", 2)
-        lv = min(r.get("key_levels") or [], key=lambda x: abs(x["distance_atr"]), default=None)
-        best = (r.get("candidates") or [None])[0]
-        if best and best["confidence"] >= 45:
-            near.append(f"• {r['code']} {_f(r['price'], d)} · {best['setup_name']} {_side(best)} forming at {_f(best['entry'], d)} "
-                        f"({best['confidence']}%, needs 55%+) · {best.get('trigger') or 'wait for confirmation'}")
-        elif lv and abs(lv["distance_atr"]) <= 1.5:
-            lean = "bounce" if (lv["kind"] == "support") == (r["bias"] == "Bullish") else "reaction"
-            near.append(f"• {r['code']} {_f(r['price'], d)} · {r['bias'].lower()} · {lv['tf']} {lv['kind']} {_f(lv['price'], d)} "
-                        f"is {abs(lv['distance_atr']):.1f} ATR away - a clean {lean} there is the next setup")
-        else:
-            quiet.append(r["code"])
+        line = if_then(r, by)
+        (near.append(line) if line else quiet.append(r["code"]))
     return near[:MAX_WATCH], quiet
 
 
@@ -480,10 +563,23 @@ def _header(conn, now: datetime, title: str, icon: str, settings: dict, reps: di
 def build(conn, now: datetime | None = None, kind: str | None = None, save: bool = False) -> str:
     """Morning / afternoon / night brief, or the weekly recap (Saturday night). `save` records the
     weekly snapshot the next recap diffs against - only the brief that is actually sent should."""
+    return compose(conn, now, kind, save)[0]
+
+
+def _item(r: dict, c: dict, account: str) -> dict:
+    pr = c.get("precision") or {}
+    stop = pr["stop"] if account == "live" and c.get("fit") == "precision" and pr.get("possible") else c["stop"]
+    return {"code": r["code"], "direction": "long" if c["direction"] in ("long", "buy") else "short", "entry": c["entry"],
+            "stop": stop, "tp1": c["tp1"], "entry_type": c.get("entry_type", "limit"), "setup": c.get("setup"),
+            "setup_name": c.get("setup_name"), "tf": c.get("timeframe", "H1"), "account": account}
+
+
+def compose(conn, now: datetime | None = None, kind: str | None = None, save: bool = False) -> tuple[str, list[dict]]:
+    """(text, suggestions) - the suggestions are what the one-tap follow-through buttons log against."""
     now = now or datetime.now().astimezone()
     kind = kind or kind_for(now)
     if kind == "weekly":
-        return build_weekly(conn, now, save)
+        return build_weekly(conn, now, save), []
     from src.analyst import growth
     from src.analyst import small_account as SA
     now_utc = now.astimezone(timezone.utc)
@@ -500,8 +596,12 @@ def build(conn, now: datetime | None = None, kind: str | None = None, save: bool
 
     if kind == "night":
         lines += ["", "📊 TODAY"] + _today_lines(conn, now, trades)
+        mv = moves_lines(conn, wl, now)
+        if mv:
+            lines += ["", "🧭 WHERE TODAY'S MOVES CAME FROM"] + mv
 
     ranked, live, demo = _classify(conn, reps, wl, now_utc)
+    items = [_item(r, c, "live") for r, c in live] + [_item(r, c, "demo") for r, c, _ in demo]
     news_h = 16 if kind == "night" else 8
     lines += ["", "⚡ LIVE ACCOUNT · " + ("orders for tonight & tomorrow" if kind == "night" else "take these")]
     if live:
@@ -520,11 +620,12 @@ def build(conn, now: datetime | None = None, kind: str | None = None, save: bool
     if demo:
         lines += ["", "🧪 DEMO · worth taking to learn"]
         for r, c, why in demo:
-            lines += _demo_line(conn, r, c, why)
+            lines += _demo_line(conn, r, c, why, now)
 
-    near, quiet = _watch_lines(ranked, {r["code"] for r, _ in live}, {r["code"] for r, _, _ in demo}, now_utc)
+    by = _by_label(next_brief_at(conn, now), now)
+    near, quiet = _watch_lines(ranked, {r["code"] for r, _ in live}, {r["code"] for r, _, _ in demo}, now_utc, by)
     if near or quiet:
-        lines += ["", "⏳ WATCH"] + near
+        lines += ["", f"⏳ WATCH · if price does this by {by}"] + near
         if quiet:
             lines.append(f"• Quiet: {', '.join(quiet)}")
     missing = [c for c in wl if c not in reps]
@@ -555,10 +656,100 @@ def build(conn, now: datetime | None = None, kind: str | None = None, save: bool
         n = len(PB.suggestions(conn))
         if n:
             lines += ["", f"📋 {n} playbook change{'s' if n != 1 else ''} waiting for your OK (Playbook page)."]
+    if items:
+        lines += ["", "👆 Took one? Tap live / demo / skip under this brief - I'll learn which of my calls you trust."]
     if os.environ.get("DASHBOARD_PUBLIC_URL"):
         lines += ["", os.environ["DASHBOARD_PUBLIC_URL"]]
     lines += ["", "Analysis only — your decision, your execution."]
-    return "\n".join(lines)
+    return "\n".join(lines), items
+
+
+def send(conn, kind: str | None = None, now: datetime | None = None, photo=None, save: bool = False) -> tuple[bool, str]:
+    """Build, send to every channel, record the suggestions and attach the one-tap follow-through buttons."""
+    from src.analyst import follow as FW
+    from src.analyst import notify
+    text, items = compose(conn, now, kind, save)
+    if not notify.channels():
+        return False, text
+    ok = notify.send(text, title=text.splitlines()[0], html=notify.text_to_html(text), photo=photo)
+    if ok and items:
+        rows = FW.record(conn, kind or kind_for(now or datetime.now().astimezone()), items, now)
+        notify.send_buttons("Did you take any of these?", FW.keyboard(rows))
+    return ok, text
+
+
+def moves_lines(conn, wl: list, now: datetime) -> list[str]:
+    """Where today's moves came from: size, the session that did the work, the biggest hour and what
+    was on the calendar around it, and the dollar's part for USD-priced markets."""
+    from src.store import candles as CS
+    cat = by_code()
+    src = (kv_get(conn, "heartbeat") or {}).get("source") or "deriv"
+    start = now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+    cal = [e for e in kv_get(conn, "calendar", []) or [] if e.get("impact") in ("High", "Medium")]
+
+    def today(code):
+        for s_ in (src, "mt5", "deriv"):
+            try:
+                c = [x for x in CS.load(s_, code, "H1", 60) if datetime.fromisoformat(x["time"]) >= start]
+            except Exception:
+                c = []
+            if c:
+                return c
+        return []
+    usd = today("USDIDX")
+    usd_chg = (usd[-1]["close"] / usd[0]["open"] - 1) * 100 if len(usd) >= 2 else None
+    out = []
+    for code in wl:
+        c = today(code)
+        if len(c) < 3:
+            continue
+        meta = cat.get(code) or {}
+        chg = (c[-1]["close"] / c[0]["open"] - 1) * 100
+        rng = (max(x["high"] for x in c) / min(x["low"] for x in c) - 1) * 100
+        by_s = {}
+        for x in c:
+            h = datetime.fromisoformat(x["time"]).astimezone(timezone.utc).hour
+            sname = "Asia" if h < 7 else "London" if h < 12 else "New York" if h < 21 else "late NY"
+            by_s[sname] = by_s.get(sname, 0.0) + (x["close"] - x["open"]) / c[0]["open"] * 100
+        big = max(c, key=lambda x: x["high"] - x["low"])
+        bt = datetime.fromisoformat(big["time"]).astimezone(timezone.utc)
+        bits = [f"{code} {chg:+.2f}% (range {rng:.1f}%)"]
+        same = [kv for kv in by_s.items() if kv[1] * chg > 0]
+        if same and abs(chg) >= 0.05:
+            main = max(same, key=lambda kv: abs(kv[1]))
+            part = f"{main[0]} did the work ({main[1]:+.2f}%)"
+            back = [kv for kv in by_s.items() if kv[1] * chg < 0 and abs(kv[1]) >= 0.25 * abs(main[1])]
+            if back:
+                b = max(back, key=lambda kv: abs(kv[1]))
+                part += f", {b[0]} gave back {abs(b[1]):.2f}%"
+            bits.append(part)
+        else:
+            moves = ", ".join(f"{k} {v:+.2f}%" for k, v in by_s.items() if abs(v) >= 0.1)
+            bits.append("flat on the day" + (f" - {moves}, cancelling out" if moves else ""))
+        if meta.get("kind") == "Synthetics" or not meta.get("currencies"):
+            if code.startswith(("BOOM", "CRASH")):
+                med = sorted(x["high"] - x["low"] for x in c)[len(c) // 2] or 1e-12
+                spikes = sum(1 for x in c if x["high"] - x["low"] > 4 * med)
+                bits.append((f"{spikes} spike hour{'s' if spikes != 1 else ''}" if spikes else "no spikes") + " - synthetic, no news drivers")
+            else:
+                bits.append("synthetic - no news drivers, pure volatility")
+        else:
+            ccys = set(meta.get("currencies") or [])
+            near = [e for e in cal if e.get("currency") in ccys and _near(e.get("time"), bt)]
+            bits.append(f"biggest hour {_hm(bt.astimezone(now.tzinfo))}" + (f", around {near[0]['currency']} {near[0]['title']}" if near else ""))
+            if usd_chg is not None and "USD" in ccys and code != "USDIDX":
+                bits.append(f"dollar basket {usd_chg:+.2f}%")
+        out.append("• " + " · ".join(bits))
+    return out[:6]
+
+
+def _near(t: str | None, bar_open: datetime) -> bool:
+    """An event that printed in the hour bar, or up to 30 minutes before it opened."""
+    try:
+        dt = (datetime.fromisoformat(t) - bar_open).total_seconds()
+    except (TypeError, ValueError):
+        return False
+    return -1800 <= dt < 3600
 
 
 def _today_lines(conn, now: datetime, trades: list[dict]) -> list[str]:
@@ -576,6 +767,11 @@ def _today_lines(conn, now: datetime, trades: list[dict]) -> list[str]:
         best = max(plans, key=lambda p: p["result_r"])
         out.append(f"• My plans: {len(plans)} resolved, {sum(1 for p in plans if p['result_r'] > 0)} won, "
                    f"{sum(p['result_r'] for p in plans) / len(plans):+.2f}R avg · best {best['code']} {best['setup_name']} {best['result_r']:+.1f}R")
+    from src.analyst import follow as FW
+    st = FW.stats(conn, since=start)
+    if st["n"]:
+        out.append(f"• My suggestions today: {st['n']} - you took {st['took_live']} live, {st['took_demo']} demo, skipped {st['skipped']}"
+                   + (f", {st['unanswered']} not logged yet" if st["unanswered"] else ""))
     return out or ["• No trades closed and none of my plans resolved today."]
 
 
@@ -674,6 +870,10 @@ def build_weekly(conn, now: datetime | None = None, save: bool = False) -> str:
             pass
     worked += [x.replace("avg)", "$ avg)") for x in table(by_sym, "market for you")]
     worked += [x.replace("avg)", "$ avg)") for x in table(by_sess, "session for you")]
+    from src.analyst import follow as FW
+    fs = FW.summary(FW.stats(conn, since=start))
+    if fs:
+        lines += ["", "🎯 FOLLOW-THROUGH · my suggestions vs what you did", f"• {fs}"]
     lines += ["", "✅ WHAT WORKED · ❌ WHAT DIDN'T"] + (worked or ["• Not enough closed trades or resolved plans this week to compare."])
 
     # ---- changes only

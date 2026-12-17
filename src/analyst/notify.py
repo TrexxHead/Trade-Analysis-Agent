@@ -119,6 +119,18 @@ def _telegram(text: str, html: str | None, photo) -> None:
             _tg("sendMessage", {"chat_id": chat, "text": c, "disable_web_page_preview": True, **extra})
 
 
+def send_buttons(text: str, markup: dict | None) -> bool:
+    """A short Telegram message carrying inline buttons (e.g. the brief's one-tap follow-through)."""
+    if not markup or "telegram" not in channels():
+        return False
+    try:
+        _tg("sendMessage", {"chat_id": os.environ["TELEGRAM_CHAT_ID"], "text": text, "reply_markup": markup})
+        return True
+    except Exception as e:
+        print(f"telegram buttons failed: {e}", file=sys.stderr)
+        return False
+
+
 def _email(text: str, title: str, photo: bytes | None = None) -> None:
     import smtplib
     from email.message import EmailMessage

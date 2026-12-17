@@ -386,7 +386,10 @@ def growth_page():
     trades = get_trades(conn)
     k = growth.daily(conn, trades=trades)
     now = datetime.now().astimezone()
+    from src.analyst import follow as FW
+    fstats = FW.stats(conn)
     return render_template("growth.html", active="growth", k=k, prof=growth.profile(conn, trades), kp=growth.kora_progress(conn),
+                           sugg=FW.recent(conn, 12), fstats=fstats, fsum=FW.summary(fstats),
                            fol=growth.alert_follow_through(conn, trades), topics=growth.interests(conn), lessons=memory.lessons(conn, 6),
                            evening=(kv_get(conn, "evening_reports", []) or [])[-7:][::-1],
                            today_label=f"{now.strftime('%A')} {now.day} {now.strftime('%B')}")
@@ -1833,9 +1836,19 @@ def api_brief():
         return jsonify({"text": text, "channels": notify.channels()})
     if not notify.channels():
         return jsonify({"ok": False, "message": "No channel configured yet - add Telegram, ntfy or email to .env (see Settings)."})
-    ok = notify.send(text, title=text.splitlines()[0], html=notify.text_to_html(text),
-                     photo=lambda: briefing.focus_snapshot(_conn()))
+    ok, _ = briefing.send(_conn(), photo=lambda: briefing.focus_snapshot(_conn()))
     return jsonify({"ok": ok, "message": "Brief sent." if ok else "Send failed - check the dashboard window for the error."})
+
+
+@app.route("/api/follow", methods=["POST"])
+def api_follow():
+    """Log what you did with a brief suggestion: {"id": "...", "action": "live" | "demo" | "skip"}."""
+    from src.analyst import follow as FW
+    body = request.get_json(silent=True) or {}
+    r = FW.respond(_conn(), str(body.get("id", "")), str(body.get("action", "")))
+    if not r:
+        return jsonify({"ok": False, "message": "Unknown suggestion or action."}), 400
+    return jsonify({"ok": True, "row": r, "message": f"Logged: {r['code']} - you {FW.LABEL[r['response']]}."})
 
 
 @app.route("/api/llm/test", methods=["POST"])
@@ -1856,9 +1869,9 @@ def api_evening():
     if (request.get_json(silent=True) or {}).get("send"):
         if not notify.channels():
             return jsonify({"ok": False, "message": "No channel configured.", "text": text})
+        ok, text = briefing.send(conn, kind="weekly" if kind == "weekly" else "night", now=now, save=True)
         evening.store(conn, text)
-        ok = notify.send(text, title=text.splitlines()[0], html=notify.text_to_html(text))
-        return jsonify({"ok": ok, "message": "Evening report sent." if ok else "Send failed.", "text": text})
+        return jsonify({"ok": ok, "message": ("Weekly recap" if kind == "weekly" else "Night brief") + (" sent." if ok else ": send failed."), "text": text})
     return jsonify({"ok": True, "text": text})
 
 

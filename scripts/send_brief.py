@@ -25,6 +25,5 @@ if __name__ == "__main__":
     if not notify.channels():
         sys.exit("\nNo channel configured - see docs/alerts_setup.md")
     conn = kora_connection()
-    sent = notify.send(text, title=text.splitlines()[0], html=notify.text_to_html(text),
-                       photo=lambda: briefing.focus_snapshot(conn))
+    sent, _ = briefing.send(conn, photo=lambda: briefing.focus_snapshot(conn))
     print("\nSent." if sent else "\nSend failed (see errors above).")

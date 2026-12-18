@@ -45,3 +45,8 @@
   {% else %}<div class="empty" style="padding-top:6px">No plans logged yet. When Kora issues a plan graded A or B, it appears here and is scored automatically as price plays out.</div>{% endif %}
 </div>
 {%- endmacro %}
+
+{% macro engine_tag(v) -%}
+{%- if v == 'sim-1.0' -%}<span class="tag" title="Filled by the shared cost-aware simulator: next-bar fills, bid/ask, stop slippage, stop-first on ambiguous bars">Simulator sim-1.0</span>
+{%- else -%}<span class="tag warn-tag" title="Older fill model from before the shared simulator (policy P1). These numbers don't count as evidence. Re-run to refresh them.">Legacy result</span>{%- endif -%}
+{%- endmacro %}

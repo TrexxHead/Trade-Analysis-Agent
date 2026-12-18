@@ -216,7 +216,7 @@
     const a = show ? show.all : null;
     el.innerHTML = `
       <div class="info" style="margin-bottom:10px"><i data-lucide="sparkles"></i><span>${esc(summary || '')}</span></div>
-      <div class="note" style="margin-bottom:8px">${esc(bt.code)} · ${esc(bt.tf)} · ${bt.bars} candles · ${(bt.from || '').slice(0, 10)} → ${(bt.to || '').slice(0, 10)} · spread ${bt.cost ? bt.cost.toPrecision(3) : '0'} charged per trade</div>
+      <div class="note" style="margin-bottom:8px">${esc(bt.code)} · ${esc(bt.tf)} · ${bt.bars} candles · ${(bt.from || '').slice(0, 10)} → ${(bt.to || '').slice(0, 10)} · spread ${bt.cost ? bt.cost.toPrecision(3) : '0'} charged as bid/ask · ${bt.engine_version === 'sim-1.0' ? '<span class="tag" title="Filled by the shared cost-aware simulator: next-bar fills, bid/ask, stop slippage, stop-first on ambiguous bars">Simulator sim-1.0</span>' : '<span class="tag warn-tag" title="Older fill model from before the shared simulator. Not evidence under policy P1. Re-run to refresh.">Legacy result: re-run</span>'}</div>
       ${a ? `<div class="bstats">
         <div><span>Trades</span><b>${a.n}</b></div><div><span>Win rate</span><b>${a.win_rate ?? '—'}%</b></div>
         <div><span>Per trade</span><b class="c-${tone(a.expectancy)}">${R2(a.expectancy)}</b></div><div><span>Total</span><b class="c-${tone(a.total_r)}">${R2(a.total_r)}</b></div>

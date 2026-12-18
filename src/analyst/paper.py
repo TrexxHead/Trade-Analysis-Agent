@@ -40,7 +40,7 @@ def _schema(conn):
     if key in _MIGRATED:
         return
     cols = {r[1] for r in conn.execute("PRAGMA table_info(paper_trades)")}
-    for col, typ in (("rule_json", "TEXT"), ("signal_time", "TEXT"), ("tf", "TEXT")):
+    for col, typ in (("rule_json", "TEXT"), ("signal_time", "TEXT"), ("tf", "TEXT"), ("engine", "TEXT")):
         if col not in cols:
             conn.execute(f"ALTER TABLE paper_trades ADD COLUMN {col} {typ}")
     conn.commit()
@@ -78,7 +78,7 @@ def open_for_plan(conn, plan_id: int | None, code: str, cand: dict, spec: dict |
             continue
         conn.execute(
             "INSERT INTO paper_trades (plan_id, code, setup, setup_name, direction, policy, entry_type, entry, stop, tp1, tp2, "
-            "lots, risk_usd, created_at, cur_stop) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "lots, risk_usd, created_at, cur_stop, engine) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'live-quotes')",
             (plan_id, code, cand["setup"], cand["setup_name"], cand["direction"], policy, cand["entry_type"], cand["entry"],
              cand["stop"], cand["tp1"], cand["tp2"], lots, risk_usd, _now().isoformat(), cand["stop"]))
         n += 1
@@ -86,8 +86,8 @@ def open_for_plan(conn, plan_id: int | None, code: str, cand: dict, spec: dict |
         import json
         conn.execute(
             "INSERT INTO paper_trades (plan_id, code, setup, setup_name, direction, policy, entry_type, entry, stop, tp1, tp2, "
-            "lots, risk_usd, created_at, opened_at, fill, cur_stop, status, rule_json, signal_time, tf) "
-            "VALUES (?, ?, ?, ?, ?, 'rule', 'market', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)",
+            "lots, risk_usd, created_at, opened_at, fill, cur_stop, status, rule_json, signal_time, tf, engine) "
+            "VALUES (?, ?, ?, ?, ?, 'rule', 'market', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, 'sim-1.0')",
             (plan_id, code, cand["setup"], cand["setup_name"], cand["direction"], cand["entry"], cand["stop"], cand["tp1"],
              cand["tp2"], lots, risk_usd, _now().isoformat(), _now().isoformat(), cand["entry"], cand["stop"],
              json.dumps(cand["rule_params"]), cand["signal_time"], cand.get("timeframe")))
@@ -102,7 +102,7 @@ def _close(conn, t: dict, exit_px: float, status: str, note: str) -> None:
     r = sign * (exit_px - t["fill"]) / risk_dist
     pnl = r * t["risk_usd"]
     conn.execute("UPDATE paper_trades SET status = ?, closed_at = ?, exit = ?, r = ?, pnl = ?, note = ? WHERE id = ?",
-                 (status, _now().isoformat(), exit_px, round(r, 3), round(pnl, 2), note, t["id"]))
+                 (status, _now().isoformat(), exit_px, round(r, 4), round(pnl, 2), note, t["id"]))
     if t["policy"] == "tp1":  # the account balance follows the baseline policy so it reads like one real account
         acct = account(conn)
         acct["balance"] = round(acct["balance"] + pnl, 2)
@@ -200,7 +200,7 @@ def manage_rules(conn, candles: dict, metas: dict, cost_fn=None) -> list[dict]:
         sign = 1 if t["direction"] == "long" else -1
         risk = abs(t["fill"] - t["stop"]) or 1e-12
         s = {"i": idx, "sign": sign, "direction": t["direction"], "entry": t["fill"], "stop": t["stop"], "risk": risk}
-        res = R.simulate(ctx, s, params["exit"], params, meta, cost_fn(t["code"]) if cost_fn else 0.0)
+        res = R.simulate(ctx, s, params["exit"], params, meta, cost_fn(t["code"]) if cost_fn else 0.0, R.SLIP_ATR)
         if res is None:
             continue
         r, bars, why = res

@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% block content %}
+{% from "_macros.html" import engine_tag %}
 {% macro r2(v) %}{% if v is none or v is undefined %}—{% else %}<span class="c-{{ 'g' if v > 0 else 'r' if v < 0 else 'w' }}">{{ '%+.2fR'|format(v) }}</span>{% endif %}{% endmacro %}
 <div class="screen">
   <div class="grid" style="grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr);align-items:start">
     <div class="panel">
-      <div class="ph"><h3 class="h3 lg">How Kora decides what works</h3><span class="r">{% if store.ran_at %}Last run <span data-localtime="{{ store.ran_at }}" data-fmt="datetime"></span> · {{ store.source or '' }}{% else %}Not run yet{% endif %}</span></div>
+      <div class="ph"><h3 class="h3 lg">How Kora decides what works</h3><span class="r">{% if store.ran_at %}Last run <span data-localtime="{{ store.ran_at }}" data-fmt="datetime"></span> · {{ store.source or '' }} {{ engine_tag(store.engine_version) }}{% else %}Not run yet{% endif %}</span></div>
       <div class="note" style="line-height:1.6">Every strategy in the library ({{ n_presets }} documented methods) plus your own saved strategies is tested on your instruments with rules that stop luck from looking like skill:</div>
       <ol class="rules-list">
         <li><b>Chronological split.</b> Settings, variant and timeframe are picked on the first {{ (method.IS_FRAC * 100)|int }}% of history. The last {{ ((1 - method.IS_FRAC) * 100)|int }}% is never seen until the final test.</li>

@@ -479,8 +479,11 @@ The user's `.env` once had duplicate `MT5_PATH` lines, and the later, wrong one 
   `/api/decisions`, `/healthz`.
 - **Telegram:** `/status` is read-only; approvals never happen from chat.
 - **Still to do:**
-  - K02 is not finished: calibration, `rules.simulate`, `smc.simulate`, the autopilot and paper still use their own
-    fill models (labelled legacy).
+  - K02 is done in code (Dec 18): `rules.simulate`, `smc.simulate`, calibration replay, the lab and rule paper trades
+    all fill on sim-1.0 (market orders at the NEXT bar's open, R against the planned risk). The old models remain only
+    as `simulate_legacy` / `engine="legacy"` for comparison; old results show a "Legacy result" tag.
+    `tests/test_sim_consumers.py` checks every consumer gives the identical fill. Still to do on the PC:
+    `py -3.13 scripts/rerun_sim.py` (read-only before/after report), then a retrain.
   - K06: the engine still evaluates the forming bar.
   - K05 (Notion / Sheets) needs the user's approval of the accounts and data scope first.
 - **Backlog and audit:** `docs/governance/`.

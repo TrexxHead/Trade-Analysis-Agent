@@ -316,15 +316,19 @@ def signal_at(ctx: Ctx, i: int, p: dict, dirs: set) -> dict | None:
     return None
 
 
+from src.sim.engine import ENGINE_VERSION  # noqa: E402
+
 # Stops on discrete bars never fill exactly at the level in real markets; a stop
 # that is hit is assumed to fill this many ATRs worse. Without it, tight-stop
 # ideas look better in backtests than they can ever be live.
 SLIP_ATR = 0.05
 
 
-def simulate(ctx: Ctx, s: dict, exit_style: str, p: dict, meta: dict, cost: float = 0.0,
-             slip_atr: float = 0.0) -> tuple[float, int, str] | None:
-    """R multiple after costs, candles held, exit reason.
+def simulate_legacy(ctx: Ctx, s: dict, exit_style: str, p: dict, meta: dict, cost: float = 0.0,
+                    slip_atr: float = 0.0) -> tuple[float, int, str] | None:
+    """LEGACY (pre sim-1.0) fill model, kept only for before/after comparison and parity tests: fills at the signal
+    bar's close, charges `cost` once, no bid/ask. Results from it are not evidence (policy P1).
+    R multiple after costs, candles held, exit reason.
 
     slip_atr: stop-loss slippage as a fraction of ATR. A stop is a market order once touched, so real fills land
     a little beyond it; assuming an exact fill flatters tight-stop strategies (measurably so on random data)."""
@@ -340,7 +344,7 @@ def simulate(ctx: Ctx, s: dict, exit_style: str, p: dict, meta: dict, cost: floa
     trail_ema = ctx.series({"ind": "ema", "params": {"period": int(p.get("trail", 14))}}) if exit_style in ("ema_trail", "scale") else None
     spike = spike_side(meta)
     dirs = {s["direction"]}
-    exit_conds = p["exit_long"] if sign > 0 else p["exit_short"]
+    exit_conds = p.get("exit_long") if sign > 0 else p.get("exit_short")
     banked, trailing, best = 0.0, False, entry
     cr = cost / risk if risk else 0.0
 
@@ -424,13 +428,81 @@ def signals(ctx: Ctx, p: dict, meta: dict, start: int = 0) -> list[dict]:
     return out
 
 
+_WHY = {"stop": "stop", "stop_gap": "stop (gapped)", "stop_breakeven": "stopped at breakeven", "stop_trailed": "trailing stop",
+        "target": "target", "timeout": "time exit", "gap_through_stop": "gapped through the stop"}
+
+
+def simulate_outcome(ctx: Ctx, s: dict, exit_style: str, p: dict, meta: dict, cost: float = 0.0, slip_atr: float = 0.0):
+    """The rule engine's trade, filled and costed by the shared simulator (sim-1.0). The strategy's exit style is a
+    manager the engine calls bar by bar; entries, spread, gaps, slippage and same-bar ambiguity are the engine's.
+    Returns (net_r, bars from the signal bar, reason, Outcome) or None if the trade never filled / is still open."""
+    from src.sim import engine as E
+    i, sign, entry, risk = s["i"], s["sign"], s["entry"], s["risk"]
+    a = ctx.atr[i] or 0.0
+    tp_r = {"fixed_r": float(p.get("tp_r", 1.5)), "fixed_1r": 1.0, "fixed_2r": 2.0, "time_1r": 1.0, "scale": 1.0}.get(exit_style)
+    hold = 8 if exit_style == "time_1r" else int(p.get("max_hold", 48))
+    if exit_style in ("opposite", "cond", "atr_trail"):
+        hold = max(hold, 400)
+    spike = spike_side(meta)
+    against_spike = (spike == "down" and sign > 0) or (spike == "up" and sign < 0)
+    it = E.Intent(direction=s["direction"], entry_type="market", entry=entry, stop=s["stop"],
+                  tp=entry + sign * (tp_r if tp_r else 1000.0) * risk, known_at=ctx.c[i]["time"], max_hold=hold,
+                  scale_frac=0.5 if exit_style == "scale" else 0.0, overshoot_frac=0.5 if against_spike else 0.0)
+    trail_ema = ctx.series({"ind": "ema", "params": {"period": int(p.get("trail", 14))}}) if exit_style in ("ema_trail", "scale") else None
+    exit_conds = p.get("exit_long") if sign > 0 else p.get("exit_short")
+    st = {"best": entry}
+
+    def manager(k, bar, state):
+        j = i + 1 + k
+        out = {}
+        if exit_style == "ema_trail" and not state["trailing"] and sign * ((bar["high"] if sign > 0 else bar["low"]) - (entry + sign * risk)) >= 0:
+            out["stop"] = entry
+        if trail_ema is not None and (state["trailing"] or out.get("stop") is not None) and trail_ema[j] is not None \
+                and sign * (bar["close"] - trail_ema[j]) < 0:
+            out["exit"] = "closed back across the trail EMA"
+        if exit_style == "atr_trail" and ctx.atr[j]:
+            st["best"] = max(st["best"], bar["close"]) if sign > 0 else min(st["best"], bar["close"])
+            out["stop"] = st["best"] - sign * float(p.get("trail_atr", 3.0)) * ctx.atr[j]
+        if exit_style == "opposite" and signal_at(ctx, j, p, {"short" if sign > 0 else "long"}):
+            out["exit"] = "opposite signal"
+        if exit_style == "cond" and exit_conds and ctx.all_true(exit_conds, j):
+            out["exit"] = "exit rule"
+        return out
+
+    bars = ctx.c[i + 1: i + 2 + hold]
+    o = E.simulate(bars, it, E.Costs(spread=cost or 0.0, slip=slip_atr * a, scenario="as given" if cost else "no spread"),
+                   manager if exit_style not in ("fixed_r", "fixed_1r", "fixed_2r", "time_1r") else None)
+    if not o.final or o.status == "unfilled":
+        return None
+    return o.net_r, (o.exit_index or 0) + 1, _WHY.get(o.exit_reason, o.exit_reason), o
+
+
+def simulate(ctx: Ctx, s: dict, exit_style: str, p: dict, meta: dict, cost: float = 0.0,
+             slip_atr: float = 0.0) -> tuple[float, int, str] | None:
+    """R after costs, candles held (from the signal bar), exit reason - on the shared simulator (sim-1.0)."""
+    res = simulate_outcome(ctx, s, exit_style, p, meta, cost, slip_atr)
+    return None if res is None else res[:3]
+
+
+def dataset_hash(candles: list[dict]) -> str | None:
+    """Short fingerprint of the candles a result was computed on (count, first/last time, closes)."""
+    import hashlib
+    if not candles:
+        return None
+    h = hashlib.sha256(f"{len(candles)}|{candles[0]['time']}|{candles[-1]['time']}".encode())
+    for c in candles[:: max(1, len(candles) // 500)]:
+        h.update(f"{c['time']}{c['close']}".encode())
+    return h.hexdigest()[:12]
+
+
 def run(candles: list[dict], params: dict, meta: dict, exits: list[str] | None = None, cost: float = 0.0,
-        start: int = 0, end: int | None = None, slip_atr: float | None = None) -> list[dict]:
-    """One grid row per exit style: stats + trades. Signals in [start, end)."""
+        start: int = 0, end: int | None = None, slip_atr: float | None = None, engine: str | None = None) -> list[dict]:
+    """One grid row per exit style: stats + trades. Signals in [start, end). engine='legacy' runs the old fill model
+    (comparison only); anything else uses the shared simulator."""
     if is_smc(params):
         from src.analyst import smc
         return smc.run(candles, params, meta, exits, cost, start, end, extra=(params or {}).get("_extra"),
-                       slip_atr=SLIP_ATR if slip_atr is None else slip_atr)
+                       slip_atr=SLIP_ATR if slip_atr is None else slip_atr, engine=engine)
     p = norm(params)
     ctx = Ctx(candles)
     sigs = [s for s in signals(ctx, p, meta, start) if end is None or s["i"] < end]
@@ -442,15 +514,25 @@ def run(candles: list[dict], params: dict, meta: dict, exits: list[str] | None =
         for s in sigs:
             if s["i"] <= busy_until:
                 continue
-            res = simulate(ctx, s, ex, p, meta, cost, SLIP_ATR if slip_atr is None else slip_atr)
+            slip = SLIP_ATR if slip_atr is None else slip_atr
+            if engine == "legacy":
+                res = simulate_legacy(ctx, s, ex, p, meta, cost, slip)
+                extra = {}
+            else:
+                res = simulate_outcome(ctx, s, ex, p, meta, cost, slip)
+                extra = {} if res is None else {"gross_r": res[3].gross_r, "ambiguous": res[3].ambiguous,
+                                                 "mfe_r": res[3].mfe_r, "mae_r": res[3].mae_r}
             if res is None:
                 continue
-            r, bars, why = res
+            r, bars, why = res[:3]
             busy_until = s["i"] + bars
             trades.append({"time": candles[s["i"]]["time"], "i": s["i"], "direction": s["direction"], "entry": s["entry"],
-                           "stop": s["stop"], "r": r, "bars": bars, "exit": why})
+                           "stop": s["stop"], "r": r, "bars": bars, "exit": why, **extra})
         rs = [t["r"] for t in trades]
         grid.append({"htf": "none", "exit": ex, "exit_name": exit_name(ex, p), "all": stats(rs),
+                     "engine_version": "legacy" if engine == "legacy" else ENGINE_VERSION,
+                     "cost": {"spread": cost, "slip_atr": SLIP_ATR if slip_atr is None else slip_atr},
+                     "dataset": dataset_hash(candles),
                      "long": stats([t["r"] for t in trades if t["direction"] == "long"]),
                      "short": stats([t["r"] for t in trades if t["direction"] == "short"]), "trades": trades})
     return grid
@@ -493,7 +575,8 @@ def backtest(candles: list[dict], params: dict, meta: dict, cost: float = 0.0) -
     return {"code": meta.get("code"), "tf": p["entry_tf"], "bars": len(candles),
             "from": candles[0]["time"] if candles else None, "to": candles[-1]["time"] if candles else None,
             "cost": cost, "grid": grid, "best": {k: best[k] for k in ("htf", "exit", "exit_name", "all")} if best else None,
-            "ran_at": datetime.now().astimezone().isoformat()}
+            "engine_version": grid[0].get("engine_version", ENGINE_VERSION) if grid else ENGINE_VERSION,
+            "dataset": dataset_hash(candles), "ran_at": datetime.now().astimezone().isoformat()}
 
 
 def _curve(rs: list[float], points: int = 120) -> list[float]:

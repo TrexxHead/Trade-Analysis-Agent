@@ -684,7 +684,8 @@ def lab():
                            closed=[t for t in allp if t["status"] not in ("open", "pending")][:60],
                            policies=paper.policy_stats(conn), edge=edge, log=log,
                            best=kv_get(conn, "best_policy"), auto_off=kv_get(conn, "auto_disabled", {}) or {},
-                           trained_at=kv_get(conn, "trained_at"), policy_names=paper.POLICIES)
+                           trained_at=kv_get(conn, "trained_at"), trained_engine=kv_get(conn, "trained_engine"),
+                           policy_names=paper.POLICIES)
 
 
 @app.route("/api/lab", methods=["POST"])
@@ -1286,7 +1287,7 @@ def backtests_view():
             runs.append({"filename": path.name, "symbol": d.get("code") or d.get("symbol"), "range": d.get("candle_range", {}),
                          "stats": d.get("stats", {}), "starting_balance": d.get("starting_balance"),
                          "ending_balance": d.get("ending_balance"), "kind": d.get("kind", "csv"), "tf": d.get("tf"),
-                         "days": d.get("days")})
+                         "days": d.get("days"), "engine": d.get("engine_version")})
     from src.analyst.setups import SETUP_NAMES
     return render_template("backtests.html", active="backtests", runs=runs, catalog=instruments(),
                            setup_names=SETUP_NAMES, watched=__import__("src.analyst.config", fromlist=["x"]).watchlist_codes())

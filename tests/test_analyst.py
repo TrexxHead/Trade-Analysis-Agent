@@ -39,9 +39,14 @@ def test_simulate_long_hits_target_and_stop():
     base = bars([100] * 5)
     win = base + bars([101, 103, 106], start=datetime(2026, 1, 5, 5, tzinfo=timezone.utc))
     plan = {"direction": "long", "entry_type": "market", "entry": 100, "stop": 98, "tp1": 104}
-    assert simulate(win, 4, plan) == pytest.approx(2.0)
+    # sim-1.0: the plan is known when bar 4 closes, so the market order fills at bar 5's open (101), not the planned
+    # 100; the target at 104 is then +3 against the planned 2-point risk. The legacy model filled at the plan price.
+    assert simulate(win, 4, plan) == pytest.approx(1.5)
+    from src.analyst.calibration import simulate_legacy
+    assert simulate_legacy(win, 4, plan) == pytest.approx(2.0)
     lose = base + bars([99, 96], start=datetime(2026, 1, 5, 5, tzinfo=timezone.utc))
-    assert simulate(lose, 4, plan) == -1.0
+    assert simulate(lose, 4, plan) == pytest.approx(-0.5)     # filled at 99, stopped at 98: -1 point of a 2-point plan
+    assert simulate_legacy(lose, 4, plan) == -1.0
 
 
 def test_limit_fill_bar_never_counts_target():

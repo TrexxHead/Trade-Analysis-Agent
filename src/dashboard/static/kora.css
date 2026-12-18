@@ -142,6 +142,7 @@ code,.code{font-family:var(--font-code)}
 .dir{font-weight:600;font-size:10.5px;letter-spacing:.04em;border-radius:6px;padding:2px 8px;text-align:center;display:inline-block}
 .dir.buy,.dir.long{color:var(--g);background:rgba(155,211,90,.14)}
 .dir.sell,.dir.short{color:var(--r);background:rgba(255,107,97,.14)}
+.tag.warn-tag{color:#ffcc66;background:rgba(255,204,102,.12)}
 .tag{font-size:11.5px;font-weight:500;color:var(--muted);background:rgba(255,255,255,.06);border-radius:999px;padding:3px 10px;display:inline-block}
 .tint{font-size:11.5px;font-weight:500;font-variant-numeric:tabular-nums;border-radius:7px;padding:2px 8px;display:inline-block}
 .tint.g{color:var(--g);background:rgba(155,211,90,.13)}.tint.a{color:var(--a);background:rgba(255,195,77,.13)}

@@ -55,14 +55,16 @@ def test_wick_through_without_close_is_no_trade():
     assert smc.setups_d(c, smc.params_for({"model": "D", "zone_clock": "new_york", "entry_mode": "retest"}), ta.atr(c, 14)) == []
 
 
-def test_market_entry_fills_at_the_close():
+def test_market_entry_fills_at_the_next_open():
     path = {h: 2650.0 for h in range(24)}
     path.update({5: 2650, 6: 2656, 7: 2648, 8: 2652, 9: 2653, 10: 2660, 11: 2666, 12: 2668, 13: 2690, 14: 2720, 15: 2760, 16: 2800, 17: 2800})
     c = _day(path)
     p = smc.params_for({"model": "D", "zone_clock": "new_york", "entry_mode": "close"})
     s = smc.setups_d(c, p, ta.atr(c, 14))[0]
     assert s["market"] and s["entry"] == c[s["placed"]]["close"]
-    assert smc.simulate(c, s, "target", p["max_hold"])[1] == s["placed"]
+    # sim-1.0: the decision is known when the 4H candle closes, so the order fills at the next bar's open
+    assert smc.simulate(c, s, "target", p["max_hold"])[1] == s["placed"] + 1
+    assert smc.simulate_legacy(c, s, "target", p["max_hold"])[1] == s["placed"]
 
 
 def test_zone_status_text():

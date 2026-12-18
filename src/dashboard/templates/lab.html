@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
+{% from "_macros.html" import engine_tag %}
 {% macro rcell(v) %}{% if v %}<span class="c-{{ D.tone(v[0]) if v[0] is not none else 'w' }}" style="font-weight:600">{{ '%+.2fR'|format(v[0]) if v[0] is not none else '$ only' }}</span> <span class="faint">· {{ v[1] }}</span>{% else %}<span class="faint">—</span>{% endif %}{% endmacro %}
 <div class="screen">
   <div class="info"><i data-lucide="flask-conical"></i><span>Kora's Lab: Kora paper-trades every A/B plan on live prices under three management styles, retrains itself weekly, and switches off setups that keep losing. Nothing here touches your MT5 account.</span></div>
@@ -52,7 +53,7 @@
   <div class="panel flush" style="overflow-x:auto">
     <div style="padding:18px 22px 6px"><h3 class="h3 lg">How successful can you be?</h3><div class="note">Expectancy per trade (and sample size) for each setup on your instruments, from four sources. Your own trades count once you tag them with the setup in the Journal.</div></div>
     {% if edge %}
-    <table class="tbl"><thead><tr><th>Instrument</th><th>Setup</th><th>Backtest</th><th>Kora forward</th><th>Kora paper</th><th>Your trades</th><th>Status</th></tr></thead><tbody>
+    <table class="tbl"><thead><tr><th>Instrument</th><th>Setup</th><th>Backtest {{ engine_tag(trained_engine) }}</th><th>Kora forward</th><th>Kora paper</th><th>Your trades</th><th>Status</th></tr></thead><tbody>
     {% for e in edge %}<tr><td style="font-weight:600;color:#fff">{{ e.code }}</td><td>{{ e.setup }}</td><td>{{ rcell(e.bt) }}</td><td>{{ rcell(e.fwd) }}</td><td>{{ rcell(e.paper) }}</td><td>{{ rcell(e.mine) }}</td>
       <td>{% if e.sid in (settings.setups_off.get(e.code) or []) %}<span class="tint a">off{% if auto_off.get(e.code ~ ':' ~ e.sid) %} (auto){% endif %}</span>{% else %}<span class="tint g">on</span>{% endif %}</td></tr>{% endfor %}
     </tbody></table>
@@ -64,7 +65,7 @@
       <div style="padding:18px 22px 6px"><h3 class="h3 lg">Paper trades</h3></div>
       <table class="tbl"><thead><tr><th>Opened</th><th>Instrument</th><th>Plan</th><th>Style</th><th>Lots</th><th style="text-align:right">Result</th></tr></thead><tbody>
       {% for t in open_trades + closed %}<tr><td class="faint" data-localtime="{{ t.opened_at or t.created_at }}" data-fmt="datetime"></td><td style="font-weight:600;color:#fff">{{ t.code }}</td>
-        <td><span class="dir {{ t.direction }}">{{ t.direction|upper }}</span> <span class="muted">{{ t.setup_name }}</span></td><td class="muted">{{ policy_names[t.policy] }}</td><td>{{ t.lots if t.lots is not none else '—' }}</td>
+        <td><span class="dir {{ t.direction }}">{{ t.direction|upper }}</span> <span class="muted">{{ t.setup_name }}</span></td><td class="muted">{{ policy_names[t.policy] }}{% if not t.engine %} <span class="tag warn-tag" title="Opened before the shared simulator: its result isn't evidence under policy P1">legacy</span>{% endif %}</td><td>{{ t.lots if t.lots is not none else '—' }}</td>
         <td style="text-align:right">{% if t.status == 'open' %}<span class="tint b">Open</span>{% elif t.status == 'pending' %}<span class="tint m">Waiting to fill</span>{% elif t.status == 'cancelled' %}<span class="tint m">Not filled</span>
           {% else %}<span class="tint {{ 'g' if (t.r or 0) > 0 else 'r' if (t.r or 0) < 0 else 'm' }}">{{ t.status|title }} {{ '%+.2fR'|format(t.r) }} · {{ D.smoney(t.pnl) }}</span>{% endif %}</td></tr>
       {% else %}<tr><td colspan="6"><div class="empty">No paper trades yet. They open automatically with Kora's next A/B plan.</div></td></tr>{% endfor %}

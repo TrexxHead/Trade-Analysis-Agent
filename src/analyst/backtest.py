@@ -69,9 +69,12 @@ def run(meta: dict, tf: str = "H1", days: int = 180, setups: list[str] | None = 
         "kind": "kora", "code": meta["code"], "symbol": meta["symbol"], "tf": tf, "days": days,
         "setups": setups or sorted(SETUP_NAMES), "risk_usd": risk_usd,
         "candle_range": {"start": candles[0]["time"], "end": candles[-1]["time"], "count": len(candles)},
-        "ran_at": datetime.now(timezone.utc).isoformat(), "stats": stats,
+        "ran_at": datetime.now(timezone.utc).isoformat(), "stats": stats, "engine_version": ENGINE_VERSION,
         "by_setup": sorted(setup_rows, key=lambda r: -r["total_r"]), "curve": curve, "trades": trades,
     }
+
+
+from src.sim.engine import ENGINE_VERSION  # noqa: E402
 
 
 def save(result: dict) -> str:

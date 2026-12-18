@@ -276,6 +276,7 @@ def search(code: str, meta: dict, tf: str, candles: list[dict], cost: float, bud
         out["born"].append({
             "id": sid, "code": code, "tf": tf, "params": idea["params"], "origin": idea["origin"],
             "label": idea.get("label", ""), "born": candles[-1]["time"], "created_at": _now().isoformat(),
+            "engine_version": R.ENGINE_VERSION,
             "evidence": {"discovery": {k: st[k] for k in ("n", "expectancy", "pf", "win_rate")},
                          "validation": {k: vb[k] for k in ("n", "expectancy", "pf", "win_rate")},
                          "holdout": {k: ho[k] for k in ("n", "expectancy", "pf", "win_rate")},
@@ -379,7 +380,7 @@ def run(conn, history_fn, cost_fn, settings: dict, budget_minutes: float = 12, s
     cursor = int(log.get("cursor", 0))
     rnd = random.Random(seed if seed is not None else int(time.time()))
     strats = kv_get(conn, KEY_STRATS, []) or []
-    summary = {"at": _now().isoformat(), "tried": 0, "discovery": 0, "robust": 0, "validated": 0, "born": [], "promoted": [],
+    summary = {"at": _now().isoformat(), "engine_version": R.ENGINE_VERSION, "tried": 0, "discovery": 0, "robust": 0, "validated": 0, "born": [], "promoted": [],
                "retired": [], "graduated": [], "instruments": [], "claude_ideas": 0}
     budget = budget_minutes * 60
 

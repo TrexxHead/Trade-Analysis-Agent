@@ -221,7 +221,8 @@ def run_all(codes: list[str], fetch, cost_fn, presets=None, progress=None, setti
     """fetch(meta, tf, bars) -> candles; cost_fn(code) -> spread."""
     from src.analyst.config import by_code
     cat = by_code()
-    out = {"ran_at": datetime.now(timezone.utc).isoformat(), "instruments": {}, "errors": {},
+    from src.sim.engine import ENGINE_VERSION
+    out = {"ran_at": datetime.now(timezone.utc).isoformat(), "engine_version": ENGINE_VERSION, "instruments": {}, "errors": {},
            "method": {"is_frac": IS_FRAC, "min_is": MIN_IS, "min_oos": MIN_OOS, "promote_at": PROMOTE_AT, "tfs": TFS}}
     cache: dict = {}
     for code in sorted(codes, key=lambda c: c != "XAUUSD"):   # gold first, so silver can reuse it

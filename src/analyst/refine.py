@@ -63,8 +63,11 @@ def retrain(conn, history_fn, days: int = 180) -> str:
             notes.append(f"{code}: failed ({e})")
     try:
         from src.analyst import context_model as CM
-        model = CM.train(samples + CM.forward_samples(conn))
+        all_samples = samples + CM.forward_samples(conn)
+        model = CM.train(all_samples)
         kv_set(conn, CM.KEY, model)
+        from src.analyst.context_reports import regime_report
+        kv_set(conn, "regime_report", regime_report(all_samples))     # K10-b
         notes.append(model["note"])
     except Exception as e:
         notes.append(f"context filter: failed ({e})")
@@ -122,6 +125,11 @@ def run_research(conn, history_fn, source: str | None = None) -> dict:
     prev = {(r["code"], r["preset"]) for r in research.promoted(kv_get(conn, "research"))}
     out = research.run_all(codes, history_fn, lambda c: research.spread_for(c, quotes), settings=get_settings(conn),
                            bars=research.bars_for(source))
+    try:
+        from src.governance import experiments as EX
+        EX.record_research(conn, out)          # K07-a/b: every preset tested, rejects included
+    except Exception as e:
+        print(f"experiment registry skipped: {e}")
     kv_set(conn, "research", out)
     conn.execute("DELETE FROM kv WHERE key = 'research_now'")
     conn.commit()

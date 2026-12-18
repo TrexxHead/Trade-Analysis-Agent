@@ -33,6 +33,11 @@ def main():
                            progress=lambda c, p: print(f"  {c}: {p}", flush=True), settings=get_settings(conn),
                            bars=research.bars_for(src))
     out["source"] = src
+    try:
+        from src.governance import experiments as EX
+        EX.record_research(conn, out)
+    except Exception as e:
+        print(f"experiment registry skipped: {e}")
     kv_set(conn, "research", out)
     passed = research.promoted(out)
     add_decision(conn, f"RESEARCH — {len(passed)} strateg{'y' if len(passed) == 1 else 'ies'} passed out-of-sample testing", "b",

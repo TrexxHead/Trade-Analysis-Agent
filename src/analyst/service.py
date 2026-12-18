@@ -416,6 +416,11 @@ class KoraService:
                 self.apply_research(rep, m, candles.get(code, {}), settings, candles)
                 self.structure_context(rep, candles.get(code, {}), settings)
                 self.size_candidates(rep, m, settings, candles.get(code, {}))
+                try:      # K10-a observation quality: the execution series' own quality grade
+                    from src.ingest.quality import check as _qcheck
+                    rep["data_quality"] = _qcheck((candles.get(code, {}) or {}).get(exec_tf) or [], exec_tf, m.get("kind") or "")
+                except Exception:
+                    pass
                 if self.gov_env is not None:
                     try:
                         GATE.evaluate_report(self.gov_env, rep, m, candles.get(code, {}))
@@ -549,9 +554,9 @@ class KoraService:
         rep["candidates"] = cands
         best = cands[0] if cands else None
         if best and best.get("source") == "mine":
-            rep["headline"] = f"{best['setup_name']} {best['direction']} · {best['confidence']}%"
+            rep["headline"] = f"{best['setup_name']} {best['direction']} · score {best['confidence']}"
             rep["verdict"] = (f"{'Signal' if best['confidence'] >= 55 else 'Marginal'}: your strategy ({st['name']}) signals "
-                              f"{best['direction']} — {best['confidence']}% calibrated confidence. Exit plan: {best['exit_rule']}. "
+                              f"{best['direction']} — setup score {best['confidence']}. Exit plan: {best['exit_rule']}. "
                               "Not yet checked against the live gates.")
             rep["verdict_tone"] = "a"
         elif mode == "mine":
@@ -663,7 +668,7 @@ class KoraService:
         elif 55 <= best["confidence"] < thr and n.get("watch"):
             key = f"watch:{rep['code']}:{best['setup']}:{best['direction']}"
             notify.notify_once(self.conn, key, f"KORA · watch · {rep['code']} {best['direction']} "
-                                               f"({best['setup_name']}, {best['confidence']}%) — {best['levels_text']}")
+                                               f"({best['setup_name']}, score {best['confidence']}) — {best['levels_text']}")
 
     def flush_setup_alerts(self, settings: dict):
         """Focused mode: one message per scan at most - the best fresh A-grade setup - with a cooldown
@@ -679,7 +684,7 @@ class KoraService:
             return
         fresh.sort(key=lambda x: (-(x[1].get("rating") or 0), -x[1]["confidence"]))
         rep, best, candles = fresh[0]
-        others = [f"{r['code']} {c['direction']} ({c['grade']}, {c['confidence']}%)" for r, c, _ in fresh[1:4]]
+        others = [f"{r['code']} {c['direction']} ({c['grade']}, score {c['confidence']})" for r, c, _ in fresh[1:4]]
         key = f"setup:{rep['code']}:{best['setup']}:{best['direction']}"
         html = notify.setup_message_html(rep, best)
         if others:

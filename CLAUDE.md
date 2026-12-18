@@ -246,7 +246,7 @@ Telegram polling runs alongside.
 ### Kora's lab (`autopilot.py`, page `/lab`)
 Kora invents strategies from the rule DSL and families, then tests them through a funnel:
 - **Discovery → robustness → validation → holdout.** The holdout carries the only confidence that counts.
-- **Birth:** confidence ≥ BIRTH_CONF 0.80 and MIN_HOLDOUT_N 15. Families are de-duplicated.
+- **Birth:** confidence ≥ BIRTH_CONF 0.90 (raised from 0.80 in Dec 2026 after a null battery birthed noise at 0.80), judged after the whole run with a haircut for every holdout test, and MIN_HOLDOUT_N 15. Families are de-duplicated.
 - **After birth:** forward test, then graduate or retire.
 - **Auto-promote** respects the user's manual playbook choices from the last 14 days.
 - **Settings:** `autopilot {enabled, auto_promote, budget_minutes 12, every_hours 24}`.
@@ -496,6 +496,17 @@ The user's `.env` once had duplicate `MT5_PATH` lines, and the later, wrong one 
   positions, the journal and the chart; `/feedback` and alert buttons on Telegram; the Feedback page `/knowledge`.
   Notion/Sheets mirrors are built and mock-tested only. They stay OFF (`feedback_sync.enabled`) until the user approves
   the workspace or sheet and the data scope. See `docs/feedback_sync.md`; the dry run is `scripts/feedback_sync.py --plan`.
+- **K07 + K10 (Dec 18):**
+  - `src/governance/robust.py`: day-clustered SE and effective n, day-block bootstrap, Student-t tail, `conservative_p`
+    (the worse of bootstrap and clustered t), walk-forward with purge/embargo.
+  - `src/governance/experiments.py`: experiment registry (`exp_runs`, `exp_candidates`, append-only) and the holdout
+    access log (`exp_holdout_log`, append-only). Shown on Research.
+  - The lab defers births: `autopilot.search(..., defer=True)` then `autopilot.judge()` haircuts for every holdout test
+    in the whole run. On 1,200 random-walk ideas that births 0 (a per-search haircut birthed 1).
+  - Evidence reports carry `n_eff`, `days` and a clustered 95% range; the gate uses the worse lower bound.
+  - `src/governance/confidence.py`: five-part confidence on every candidate (`cand["confidence_parts"]`), shown on the
+    market report. The old 0–100 "confidence" is now labelled **setup score** everywhere (not a probability).
+  - `src/analyst/context_reports.py`: regime report (kv `regime_report`) and the context model's calibration report.
 
 ## 10. Open ideas / roadmap
 - The user has announced a **"HUGE update to Kora"**. That is the next chat's first task. Ask him for it.

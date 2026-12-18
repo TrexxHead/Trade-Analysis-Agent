@@ -15,10 +15,10 @@
   {% set d = rep.digits %}
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:13px">
     <div class="stat"><div class="lbl-up">Price</div><div class="v" data-live="q:{{ meta.code }}:price">{{ D.price(rep.price, d) }}</div><div class="s"><span data-live="q:{{ meta.code }}:chg">{{ D.pct(rep.day_change_pct, 2, True) if rep.day_change_pct is not none else '—' }}</span> today · ATR {{ D.price(rep.atr, d) }}</div></div>
-    <div class="stat"><div class="lbl-up">Bias</div><div class="v c-{{ 'g' if rep.bias == 'Bullish' else 'r' if rep.bias == 'Bearish' else 'a' }}">{{ rep.bias }}</div><div class="s">Conviction {{ rep.confidence }}% · score {{ rep.bias_score }}</div></div>
+    <div class="stat"><div class="lbl-up">Bias</div><div class="v c-{{ 'g' if rep.bias == 'Bullish' else 'r' if rep.bias == 'Bearish' else 'a' }}">{{ rep.bias }}</div><div class="s">Conviction {{ rep.confidence }}/100 · score {{ rep.bias_score }}</div></div>
     <div class="stat"><div class="lbl-up">Regime</div><div class="v c-b" style="font-size:17px">{{ rep.regime.primary }}</div><div class="s">{{ rep.regime.tags|join(' · ') or '—' }}</div></div>
     <div class="stat"><div class="lbl-up">Timeframe alignment</div><div class="v">{{ rep.alignment }}</div><div class="s">D1 · H4 · H1 · M15 agreeing with bias</div></div>
-    <div class="stat"><div class="lbl-up">Best plan</div><div class="v" style="font-size:17px">{% if rep.candidates %}<span class="grade {{ rep.candidates[0].grade }}">{{ rep.candidates[0].grade }}</span> {{ rep.candidates[0].confidence }}%{% else %}None{% endif %}</div><div class="s">{{ rep.candidates|length }} setup{{ '' if rep.candidates|length == 1 else 's' }} detected</div></div>
+    <div class="stat"><div class="lbl-up">Best plan</div><div class="v" style="font-size:17px">{% if rep.candidates %}<span class="grade {{ rep.candidates[0].grade }}">{{ rep.candidates[0].grade }}</span> <span title="Setup score, not a probability">{{ rep.candidates[0].confidence }}</span>{% else %}None{% endif %}</div><div class="s">{{ rep.candidates|length }} setup{{ '' if rep.candidates|length == 1 else 's' }} detected</div></div>
   </div>
 
   <div class="{{ 'info' if rep.verdict_tone == 'g' else 'warn' }}" style="font-size:13px"><i data-lucide="{{ 'target' if rep.verdict_tone == 'g' else 'eye' }}"></i><span><b>Verdict.</b> {{ rep.verdict }}</span></div>
@@ -53,7 +53,7 @@
   {% endif %}
 
   <div class="panel">
-    <div class="ph"><h3 class="h3 lg">Entry plans</h3><span class="r">Ranked by calibrated confidence · ≥70% A-grade · 55–69% B · below 55% watch-only</span></div>
+    <div class="ph"><h3 class="h3 lg">Entry plans</h3><span class="r">Ranked by setup score (not a win probability) · ≥70 A-grade · 55–69 B · below 55 watch-only</span></div>
     {% for c in rep.candidates %}
     <div class="cand {{ c.grade }}" style="margin-bottom:12px">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
@@ -66,9 +66,17 @@
         <span class="tag">{{ c.distance_atr }} ATR from price</span>
         <div style="margin-left:auto;display:flex;align-items:center;gap:8px;min-width:160px">
           <div class="bar" style="flex:1;background:rgba(255,255,255,.1)"><i class="grad" style="width:{{ c.confidence }}%"></i></div>
-          <span class="mono c-g" style="font-weight:600;font-size:12px">{{ c.confidence }}%</span>
+          <span class="mono c-g" style="font-weight:600;font-size:12px" title="Setup score: rule score shrunk toward this setup's replayed hit rate on this market. A ranking aid, not a probability of winning.">Setup score {{ c.confidence }}</span>
         </div>
       </div>
+      {% set cp = c.confidence_parts %}
+      {% if cp and cp.parts %}
+      <div class="cparts" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:6px;margin-top:10px">
+        {% for p in cp.parts %}
+        <div class="tile" style="padding:7px 9px"><div class="l">{{ p.title }}</div><div style="font-size:11.5px;line-height:1.35;margin-top:2px"><span class="tint {{ p.tone }}" style="font-size:10px">{{ p.value if p.value is not none else 'none' }}</span> {{ p.text }}</div></div>
+        {% endfor %}
+      </div>
+      {% endif %}
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px;margin-top:12px">
         <div class="tile"><div class="l">Entry</div><div class="v">{{ D.price(c.entry, d) }}</div></div>
         <div class="tile"><div class="l">Stop loss</div><div class="v c-r">{{ D.price(c.stop, d) }}</div></div>

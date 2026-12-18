@@ -14,7 +14,7 @@ CANDLES = [{"time": str(i), "open": 2640 + i * 0.2, "high": 2642 + i * 0.2, "low
 
 def test_setup_html_bolds_key_numbers_and_escapes():
     h = notify.setup_message_html(REP, CAND)
-    assert "<b>XAUUSD BUY</b>" in h and "<b>2,648.00</b>" in h and "<b>2,641.00</b>" in h and "<b>78%</b>" in h
+    assert "<b>XAUUSD BUY</b>" in h and "<b>2,648.00</b>" in h and "<b>2,641.00</b>" in h and "setup score <b>78</b>" in h
     assert "&lt;EMA&gt;" in h and "<EMA>" not in h
 
 

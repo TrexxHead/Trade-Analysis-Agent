@@ -53,11 +53,11 @@ def feedback(conn, st: dict, code: str, sig: dict, rep: dict | None, settings: d
     want = "Bullish" if sig["direction"] == "long" else "Bearish"
     if rep:
         if rep.get("bias") == want:
-            out.append(f"Agrees with my read ({rep['bias'].lower()} {rep['confidence']}%).")
+            out.append(f"Agrees with my read ({rep['bias'].lower()}, conviction {rep['confidence']}).")
         elif rep.get("bias") == "Neutral":
             out.append("My read is neutral, so the trend gives you no extra help here.")
         else:
-            out.append(f"Against my read ({rep['bias'].lower()} {rep['confidence']}%). You're fighting the bigger picture; size down or skip.")
+            out.append(f"Against my read ({rep['bias'].lower()}, conviction {rep['confidence']}). You're fighting the bigger picture; size down or skip.")
         mine = next((c for c in rep.get("candidates") or [] if c.get("source") != "mine" and c["direction"] == sig["direction"]), None)
         if mine:
             out.append(f"I have a {mine['grade']}-grade {mine['setup_name'].lower()} the same way: confluence.")
@@ -215,7 +215,7 @@ def message(entry: dict, html: bool = True) -> str:
     side = "BUY" if s["direction"] == "long" else "SELL"
     entry_s, stop_s = f"{s['entry']:,.{d}f}", f"{s['stop']:,.{d}f}"
     lines = [f"🧪 {b('YOUR STRATEGY · ' + esc(entry['name']))}",
-             f"{b(entry['code'] + ' ' + side)} on {entry['tf']} · {s['confidence']}% calibrated",
+             f"{b(entry['code'] + ' ' + side)} on {entry['tf']} · setup score {s['confidence']}",
              f"Entry {b(entry_s)} · SL {b(stop_s)} · TP1 {s['tp1']:,.{d}f}"
              + (f" · TP2 {s['tp2']:,.{d}f}" if s.get("tp2") else ""),
              f"Exit plan: {esc(s.get('exit_rule') or '')}", "", b("Kora's take:")]

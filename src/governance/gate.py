@@ -223,7 +223,25 @@ def evaluate_candidate(env: Env, rep: dict, meta: dict, cand: dict, tf: str, bar
     if record:
         d = L.record_decision(env.conn, d)
     cand["decision"] = d
+    try:
+        cand["confidence_parts"] = confidence_parts(env, rep, cand, setup)
+    except Exception as e:          # a label must never break a decision
+        cand["confidence_parts"] = {"error": str(e)}
     return d
+
+
+def confidence_parts(env: Env, rep: dict, cand: dict, setup: str) -> dict:
+    """K10-a: five separate answers instead of one number (see governance/confidence.py)."""
+    from src.analyst import context_model as CM
+    from src.governance import confidence as CF
+    from src.governance import evidence as EV
+    cache = env.__dict__.setdefault("_ev_cache", {})
+    sc = LC.scope_of(setup, rep["code"])
+    if sc not in cache:
+        cache[sc] = EV.report(env.conn, sc)
+    if "_ctx_store" not in env.__dict__:
+        env._ctx_store = CM.load(env.conn)
+    return CF.parts(rep, cand, cache[sc], CM.model_for(env._ctx_store, rep["code"]), env)
 
 
 def evaluate_report(env: Env, rep: dict, meta: dict, candles_by_tf: dict | None = None, record: bool = True) -> dict:
@@ -259,7 +277,7 @@ def _rewrite_verdict(rep: dict) -> None:
     d = (best or {}).get("decision")
     if not best or not d:
         return
-    what = f"{best.get('setup_name')} {best.get('direction')} ({best.get('grade')}-grade, {best.get('confidence')}%)"
+    what = f"{best.get('setup_name')} {best.get('direction')} ({best.get('grade')}-grade, score {best.get('confidence')})"
     if d.get("actionable"):
         rep["verdict"] = f"Eligible for your review: {what}, {best.get('rr1')}R to TP1. Your call, not an instruction."
         rep["verdict_tone"] = "g"

@@ -83,4 +83,4 @@ def test_card_shows_stop_moves_and_kora_at_entry(tmp_path, monkeypatch):
     page = c.get("/journal").get_data(as_text=True)
     assert "Stop moved" in page and "2×" in page
     assert "Kora at entry" in page and "≠ your bullish" in page
-    assert "Trend pullback long · M15 · 71%" in page
+    assert "Trend pullback long · M15 · score 71" in page

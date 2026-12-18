@@ -108,7 +108,7 @@
         </div>
         {% if rep %}
         <div style="font-size:11.5px;margin-top:7px;line-height:1.45;color:rgba(235,235,245,.7);min-height:33px">
-          {% if r.best %}<span class="grade {{ r.best.grade }}">{{ r.best.grade }}</span> {{ r.best.setup_name }} {{ r.best.direction }} · <b class="mono">{{ r.best.confidence }}%</b>{% else %}{{ rep.headline or rep.verdict|truncate(70) }}{% endif %}
+          {% if r.best %}<span class="grade {{ r.best.grade }}">{{ r.best.grade }}</span> {{ r.best.setup_name }} {{ r.best.direction }} · <b class="mono" title="Setup score, not a win probability">score {{ r.best.confidence }}</b>{% else %}{{ rep.headline or rep.verdict|truncate(70) }}{% endif %}
         </div>
         {% if rep.decision %}<div style="margin-top:6px"><span class="tint {{ rep.decision.tone or 'm' }}" title="{{ rep.decision.summary }}" style="font-size:10.5px">{{ rep.decision.label }}</span></div>{% endif %}
         <div style="display:flex;gap:8px;margin-top:8px;font-size:10px" class="faint"><span>{{ rep.regime.primary }}</span><span>· {{ rep.alignment }} aligned</span><span style="margin-left:auto">{{ rep.exec_tf }}</span></div>

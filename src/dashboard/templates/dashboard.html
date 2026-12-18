@@ -107,7 +107,7 @@
         <span style="font-weight:600;color:#fff">{{ rep.code }}</span>
         <span style="min-width:0"><span class="dir {{ c.direction }}">{{ c.direction|upper }}</span> <span style="color:var(--text)">{{ c.setup_name }}</span>
           <span class="faint" style="display:block;font-size:12px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ c.levels_text }}</span></span>
-        <span style="display:flex;align-items:center;gap:8px"><span class="bar" style="flex:1"><i class="grad" style="width:{{ c.confidence }}%"></i></span><span class="mono" style="font-weight:600;font-size:13px">{{ c.confidence }}%</span></span>
+        <span style="display:flex;align-items:center;gap:8px"><span class="bar" style="flex:1"><i class="grad" style="width:{{ c.confidence }}%"></i></span><span class="mono" style="font-weight:600;font-size:13px" title="Setup score, not a win probability">{{ c.confidence }}</span></span>
         <span style="text-align:right"><span class="grade {{ c.grade }}">{{ c.grade }}</span></span>
       </a>
       {% else %}

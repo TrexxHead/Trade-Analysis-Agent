@@ -22,7 +22,7 @@ def _client(tmp_path, monkeypatch):
 def _seed(conn, rs):
     t0 = datetime.now(timezone.utc) - timedelta(days=40)
     for i, r in enumerate(rs):
-        t = (t0 + timedelta(hours=i)).isoformat()
+        t = (t0 + timedelta(hours=13 * i)).isoformat()      # spread over weeks: same-day trades count as one cluster
         conn.execute("INSERT INTO kora_plans (dedupe_key, code, setup, direction, entry_type, entry, stop, tp1, created_at, status, "
                      "result_r, engine_version, net_r, net_r_severe, cost_known, exit_time) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                      (f"ui{i}", "XAUUSD", "trend_pullback", "long", "market", 100, 99, 102, t, "won" if r > 0 else "lost", r,

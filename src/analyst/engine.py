@@ -179,10 +179,10 @@ def analyse_instrument(meta: dict, candles_by_tf: dict[str, list[dict]], exec_tf
         # Policy P1: the engine only finds setups. Whether one is eligible for the live account is decided by
         # src/governance (fresh data, approval, cost, size, news, exposure), which rewrites this verdict.
         verdict = (f"Setup: {best['setup_name']} {best['direction']} — {best['grade']}-grade, "
-                   f"{best['confidence']}% confidence, {best['rr1']}R to TP1. Not yet checked against the live gates.")
+                   f"setup score {best['confidence']}, {best['rr1']}R to TP1. Not yet checked against the live gates.")
         tone = "a"
     elif best:
-        verdict = f"Marginal: {best['setup_name']} {best['direction']} at {best['confidence']}% — below the 55% bar; watch only."
+        verdict = f"Marginal: {best['setup_name']} {best['direction']} at setup score {best['confidence']} — below the 55 bar; watch only."
         tone = "a"
     else:
         near = min(key_levels, key=lambda lv: abs(lv["distance_atr"]), default=None)
@@ -192,7 +192,7 @@ def analyse_instrument(meta: dict, candles_by_tf: dict[str, list[dict]], exec_tf
                    (f" Nearest level {fmt(near['price'], digits)} ({near['kind']}, {near['distance_atr']:+} ATR) is the one to watch." if near else ""))
         tone = "r"
     if best:
-        headline = f"{best['setup_name']} {best['direction']} · {best['confidence']}%"
+        headline = f"{best['setup_name']} {best['direction']} · score {best['confidence']}"
     opportunity = round(best["confidence"] if best else bias_conf * 0.45)
 
     expected_move = expected_rr = None
@@ -234,7 +234,7 @@ def decision_for(report: dict) -> dict:
     elif best:
         action = f"WATCH — {code} {best['direction']} ({best['setup_name']})"
         tone = "a"
-        expl = (f"A setup formed but scored {best['confidence']}%, under the 55% bar. "
+        expl = (f"A setup formed but scored {best['confidence']}, under the 55 bar. "
                 f"Holding back because: {'; '.join(best['against'][:3]) or 'confluence is thin'}. {best['levels_text']}.")
         conf = best["confidence"]
     else:

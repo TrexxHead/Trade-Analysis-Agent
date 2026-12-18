@@ -129,7 +129,7 @@ def cmd_setups() -> str:
     for r, c in rows[:5]:
         d = r.get("digits", 2)
         side = "BUY" if c["direction"] == "long" else "SELL"
-        out.append(f"\n<b>{r['code']} {side}</b> · {SY.style_of(c)} ({c['timeframe']}) · {c['grade']}-grade {c['confidence']}%\n"
+        out.append(f"\n<b>{r['code']} {side}</b> · {SY.style_of(c)} ({c['timeframe']}) · {c['grade']}-grade · score {c['confidence']}\n"
                    f"Entry <b>{c['entry']:,.{d}f}</b> · SL <b>{c['stop']:,.{d}f}</b> · TP1 {c['tp1']:,.{d}f} ({c['rr1']}R) · TP2 {c['tp2']:,.{d}f} ({c['rr2']}R)\n"
                    f"{notify.esc(SY.call(c, s.get('min_rr', 2.0), s.get('appetite', 'bold')))}\n"
                    + _decision_line(c))
@@ -286,7 +286,7 @@ def cmd_chart(arg: str):
     rep = reps[code]
     cand = (rep.get("candidates") or [None])[0]
     pics = snapshot.photos_for(rep, cand, None, get_settings(conn))
-    cap = f"<b>{code}</b> · {rep['bias']} {rep['confidence']}%"
+    cap = f"<b>{code}</b> · {rep['bias']} · conviction {rep['confidence']}"
     if cand:
         cap += "\n" + notify.setup_message_html(rep, cand)
     else:

@@ -861,8 +861,18 @@ def research_page():
     for code, d in (store.get("instruments") or {}).items():
         insts.append({"code": code, **d, "evidence": RS.evidence_for(code),
                       "passed": [r for r in d.get("rows", []) if r.get("promoted")]})
+    from src.analyst import context_model as CM
+    from src.governance import experiments as EX
+    try:
+        exp = {"totals": EX.totals(conn), "runs": EX.runs(conn, 12)}
+    except Exception:
+        exp = {"totals": {}, "runs": []}
+    regime = kv_get(conn, "regime_report") or {}
+    model = CM.load(conn) or {}
+    calib = (model.get("global") or model).get("calibration") if model else None
     return render_template("research.html", active="research", store=store, insts=insts, job=_RESEARCH_JOB,
-                           method=RS, n_presets=len(L.PRESETS), live=get_settings(conn).get("research_live", True))
+                           method=RS, n_presets=len(L.PRESETS), live=get_settings(conn).get("research_live", True),
+                           exp=exp, regime=regime, calib=calib)
 
 
 @app.route("/api/research", methods=["GET", "POST"])
@@ -1226,14 +1236,14 @@ def journal():
                 want = "long" if t["direction"] == "buy" else "short"
                 cand = next((c for c in rep["candidates"] if c["direction"] == want), None)
                 kbias, ktf = rep.get("bias"), (cand or {}).get("timeframe") or rep.get("exec_tf")
-                kconf, kplan = rep.get("confidence"), (f"{cand['setup_name']} {want} · {cand['timeframe']} · {cand['confidence']}%" if cand else None)
+                kconf, kplan = rep.get("confidence"), (f"{cand['setup_name']} {want} · {cand['timeframe']} · score {cand['confidence']}" if cand else None)
                 if cand:
                     align = "aligned"
                     suggest = cand["setup_name"]
-                    note = f"Aligned with Kora: {cand['setup_name']} {want} was live at entry ({cand['confidence']}% confidence, {cand['levels_text']})."
+                    note = f"Aligned with Kora: {cand['setup_name']} {want} was live at entry (setup score {cand['confidence']}, {cand['levels_text']})."
                 elif rep["bias"] != "Neutral" and (rep["bias"] == "Bullish") != (want == "long"):
                     align = "against"
-                    note = f"Against Kora's {rep['bias'].lower()} bias ({rep['confidence']}%) at entry — no matching setup was active."
+                    note = f"Against Kora's {rep['bias'].lower()} bias (conviction {rep['confidence']}) at entry — no matching setup was active."
                 else:
                     align = "discretionary"
                     note = f"Discretionary — Kora had no {want} setup at entry (bias {rep['bias'].lower()}, regime {rep['regime']['primary'].lower()})."
@@ -1717,9 +1727,9 @@ def _trade_context(conn, trade_id: str):
             want = "long" if t["direction"] == "buy" else "short"
             cand = next((c for c in rep["candidates"] if c["direction"] == want), None)
             if cand:
-                align, note = "aligned", f"{cand['setup_name']} {want} live ({cand['confidence']}%): {cand['levels_text']}"
+                align, note = "aligned", f"{cand['setup_name']} {want} live (score {cand['confidence']}): {cand['levels_text']}"
             elif rep["bias"] != "Neutral" and (rep["bias"] == "Bullish") != (want == "long"):
-                align, note = "against", f"Kora's bias was {rep['bias'].lower()} ({rep['confidence']}%), no {want} setup"
+                align, note = "against", f"Kora's bias was {rep['bias'].lower()} (conviction {rep['confidence']}), no {want} setup"
             else:
                 align, note = "discretionary", f"No {want} setup; bias {rep['bias'].lower()}, regime {rep['regime']['primary'].lower()}"
     similar = [x for x in get_trades(conn) if x["symbol"] == t["symbol"] and x["direction"] == t["direction"] and x["id"] != trade_id]

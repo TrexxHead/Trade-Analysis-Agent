@@ -124,7 +124,11 @@ def fit_one(samples: list[dict]) -> dict:
     tr, te = rows[:cut], rows[cut:]
     w, b, mu, sd = _fit([s["x"] for s in tr], [1 if s["r"] > 0 else 0 for s in tr])
     probe = {"w": w, "b": b, "mu": mu, "sd": sd}
-    keep = [expected_r(_p(probe, s["x"]), float(s.get("rr1") or 1)) > 0 for s in te]
+    probs_te = [_p(probe, s["x"]) for s in te]
+    from src.analyst.context_reports import calibration_report
+    calib = calibration_report(probs_te, [1 if s["r"] > 0 else 0 for s in te],
+                               base_rate=sum(1 for s in tr if s["r"] > 0) / len(tr))      # K10-c, out of sample
+    keep = [expected_r(p, float(s.get("rr1") or 1)) > 0 for p, s in zip(probs_te, te)]
     kept = [s for s, k in zip(te, keep) if k]
     dropped = [s for s, k in zip(te, keep) if not k]
     base = sum(s["r"] for s in te) / len(te)
@@ -150,7 +154,7 @@ def fit_one(samples: list[dict]) -> dict:
                 " the ones it would skip) to change your setups yet.")
     return {"enabled": enabled, "trained_at": now, "n": len(rows), "features": FEATURES, "w": [round(v, 5) for v in w],
             "b": round(b, 5), "mu": [round(v, 6) for v in mu], "sd": [round(v, 6) for v in sd],
-            "base_p": round(base_p, 4), "test": test, "note": note}
+            "base_p": round(base_p, 4), "test": test, "note": note, "calibration": calib}
 
 
 def _welch_t(a: list[float], b: list[float]) -> float:

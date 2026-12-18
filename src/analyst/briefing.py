@@ -63,7 +63,7 @@ def focus_ranking(reps: dict, wl: list, cat: dict, now_utc: datetime) -> list[tu
 
 def _entry_lines(r: dict, c: dict, d: int) -> list[str]:
     sz = c.get("sizing") or {}
-    lines = [f"  {c['direction'].upper()} {c['setup_name']} — rated {c.get('rating', c['confidence'] / 10)}/10 ({c['grade']}-grade, {c['confidence']}%)",
+    lines = [f"  {c['direction'].upper()} {c['setup_name']} — rated {c.get('rating', c['confidence'] / 10)}/10 ({c['grade']}-grade, score {c['confidence']})",
              f"  Entry {c['entry']:,.{d}f} ({c['entry_type']}) · SL {c['stop']:,.{d}f} · TP1 {c['tp1']:,.{d}f} ({c['rr1']}R) · TP2 {c['tp2']:,.{d}f}"]
     if sz.get("lots") is not None:
         line = f"  Size: {sz['lots']:g} lots risks {_money(sz['risk_usd'])} ({sz['risk_pct']:.1f}%) to make {_money(sz['reward_usd'])} at TP1"
@@ -143,7 +143,7 @@ def _setup_block(r: dict, c: dict, settings: dict, prof: dict, free_margin, firs
     side = "BUY" if c["direction"] in ("long", "buy") else "SELL"
     weak = any(l.get("id") == "sym_worst" and l.get("symbol") in ((by_code().get(r["code"]) or {}).get("symbol"), r["code"])
                for l in prof.get("leaks", []))
-    out = [f"{'🎯' if first else '▫️'} {r['code']} {side} · {sty} ({c['timeframe']}) · {c['grade']}-grade {c['confidence']}% · {c.get('rating', round(c['confidence'] / 10, 1))}/10",
+    out = [f"{'🎯' if first else '▫️'} {r['code']} {side} · {sty} ({c['timeframe']}) · {c['grade']}-grade · score {c['confidence']} · {c.get('rating', round(c['confidence'] / 10, 1))}/10",
            f"   {c['setup_name']} · hold {SY.HOLD[sty]}",
            f"   Entry {_f(c['entry'], d)} {c['entry_type']} · SL {_f(c['stop'], d)}",
            f"   TP1 {_f(c['tp1'], d)} ({c['rr1']}R) · TP2 {_f(c['tp2'], d)} ({c['rr2']}R)"
@@ -289,7 +289,7 @@ def _live_block(conn, r: dict, c: dict, settings: dict, prof: dict, now: datetim
                for l in prof.get("leaks", []))
     sz, pr = c.get("sizing") or {}, c.get("precision") or {}
     out = [f"{'🎯' if first else '▫️'} {r['code']} {_side(c)} · {c['setup_name']} ({c.get('timeframe', 'H1')}) · "
-           f"{c['grade']}-grade {c['confidence']}% · {c.get('rating', round(c['confidence'] / 10, 1))}/10"]
+           f"{c['grade']}-grade · score {c['confidence']} · {c.get('rating', round(c['confidence'] / 10, 1))}/10"]
     if c.get("fit") == "precision" and pr.get("possible"):
         out += [f"   Zone {_f(c['entry'], d)} · precision stop ≤ {_f(pr['stop'], d)} ({pr['tf']} confirmation)",
                 f"   TP1 {_f(c['tp1'], d)} (~{pr['rr1']}R) · TP2 {_f(c['tp2'], d)}" + (f" (~{pr['rr2']}R)" if pr.get("rr2") else ""),
@@ -337,7 +337,7 @@ def _spread(conn, r: dict, c: dict, now: datetime) -> str | None:
 
 def _demo_line(conn, r: dict, c: dict, why: str, now: datetime | None = None) -> list[str]:
     d = r.get("digits", 2)
-    out = [f"• {r['code']} {_side(c)} · {c['setup_name']} ({c.get('timeframe', 'H1')}, {c['confidence']}%)",
+    out = [f"• {r['code']} {_side(c)} · {c['setup_name']} ({c.get('timeframe', 'H1')}, score {c['confidence']})",
            f"   Entry {_f(c['entry'], d)} {c['entry_type']} · SL {_f(c['stop'], d)} · TP1 {_f(c['tp1'], d)} ({c['rr1']}R)"]
     sp = _spread(conn, r, c, now or datetime.now(timezone.utc))
     if sp:
@@ -471,7 +471,7 @@ def if_then(r: dict, by: str) -> str | None:
     if best:
         trig = (best.get("trigger") or "the trigger prints").rstrip(".")
         return (f"• {code}: if price reaches {_f(best['entry'], d)} and {trig[0].lower() + trig[1:]} by {by} → "
-                f"{best['setup_name']} {_side(best)} becomes a setup (now {best['confidence']}%). "
+                f"{best['setup_name']} {_side(best)} becomes a setup (score now {best['confidence']}). "
                 f"{_a(tf)[0].upper() + _a(tf)[1:]} close beyond {_f(best['stop'], d)} kills it.")
     bias = r.get("bias", "Neutral")
     if bias == "Bullish" and below:

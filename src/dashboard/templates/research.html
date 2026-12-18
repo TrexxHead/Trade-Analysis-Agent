@@ -11,7 +11,7 @@
         <li><b>Chronological split.</b> Settings, variant and timeframe are picked on the first {{ (method.IS_FRAC * 100)|int }}% of history. The last {{ ((1 - method.IS_FRAC) * 100)|int }}% is never seen until the final test.</li>
         <li><b>Costs.</b> Every trade pays the spread. Boom/Crash stops hit by a spike get extra slippage.</li>
         <li><b>Enough trades.</b> At least {{ method.MIN_IS }} in-sample and {{ method.MIN_OOS }} out-of-sample.</li>
-        <li><b>Luck haircut.</b> Testing many strategies makes some look good by chance, so confidence is adjusted for how many were tried (Sidak correction on a bootstrap p-value).</li>
+        <li><b>Luck haircut.</b> Testing many strategies makes some look good by chance, so confidence is adjusted for how many were tried (Sidak correction on a bootstrap p-value that resamples whole days, because trades on the same day aren't independent).</li>
         <li><b>Families.</b> Related strategies (e.g. all trend followers) are also tested as one portfolio. Every member counts, winners and losers, so nothing is cherry-picked.</li>
         <li><b>Promotion at {{ (method.PROMOTE_AT * 100)|int }}%.</b> Only then does a strategy feed Kora's live plans{% if not live %} (switched off in Settings){% endif %}. Everything is re-tested every week on fresh data and dropped if it stops passing.</li>
       </ol>
@@ -45,7 +45,7 @@
       {% endfor %}
     </div>
     {% endif %}
-    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Strategy</th><th>Chart</th><th>In-sample</th><th>Unseen data</th><th>PF</th><th>Halves</th><th style="min-width:130px">Confidence</th><th>Verdict</th></tr></thead><tbody>
+    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Strategy</th><th>Chart</th><th>In-sample</th><th>Unseen data</th><th>PF</th><th>Halves</th><th style="min-width:130px" title="Day-block bootstrap confidence that the out-of-sample average is above zero, after the multiple-testing haircut">Confidence avg &gt; 0</th><th>Verdict</th></tr></thead><tbody>
     {% for r in inst.rows %}
     {% set o = r.oos_stats or {} %}{% set i = r.is_stats or {} %}
     <tr>
@@ -68,6 +68,42 @@
     {% endif %}
   </div>
   {% endfor %}
+  <div class="panel">
+  <div class="ph"><h3 class="h3">Experiment registry</h3><span class="r">Every idea tested, rejects included</span></div>
+  {% set t = exp.totals %}
+  {% if t.candidates %}
+  <div class="note" style="margin:-4px 0 10px">{{ t.candidates }} candidates recorded across {{ t.families }} families · {{ t.born or 0 }} born · {{ t.holdout_looks }} holdout looks, {{ t.reused_holdout_looks or 0 }} of them at a window that family had already seen (counted as extra trials).</div>
+  <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Run</th><th>Market</th><th>Tried</th><th>Funnel (last stage reached)</th><th>Engine</th></tr></thead><tbody>
+  {% for r in exp.runs %}
+    <tr><td><span data-localtime="{{ r.started_at }}" data-fmt="datetime"></span> <span class="faint">{{ r.kind }}</span></td>
+      <td>{{ r.code }}{% if r.tf %} {{ r.tf }}{% endif %}</td><td>{{ r.trials if r.trials is not none else '…' }}</td>
+      <td class="faint" style="font-size:11.5px">{% set fs = [] %}{% for st in ['discovery','robustness','validation','holdout','born'] %}{% if r.funnel.get(st) %}{% set _ = fs.append(st ~ ' ' ~ r.funnel[st]) %}{% endif %}{% endfor %}{{ fs|join(' · ') }}</td>
+      <td>{{ engine_tag(r.engine_version) }}</td></tr>
+  {% endfor %}
+  </tbody></table></div>
+  {% else %}<div class="empty">No experiments recorded yet. The next lab or research run fills this in.</div>{% endif %}
+</div>
+
+  <div class="panel">
+    <div class="ph"><h3 class="h3">When setups work</h3><span class="r">Regime table, shrunk toward each setup's average</span></div>
+    {% set cells = (regime.cells or [])|selectattr('enough')|list %}
+    {% if cells %}
+    <div class="note" style="margin:-4px 0 10px">Cells with fewer than {{ regime.min_support }} trades are hidden. Each average is pulled toward the setup's overall average (weight {{ regime.shrink_k }} trades), so small cells can't look special. Nothing here changes a decision.</div>
+    <div style="overflow-x:auto;max-height:420px"><table class="tbl"><thead><tr><th>Market · setup</th><th>Condition</th><th>Trades</th><th>Avg R (shrunk)</th><th>vs setup avg</th></tr></thead><tbody>
+    {% for c in cells[:60] %}<tr><td>{{ c.code }} <span class="faint">{{ c.setup }}</span></td><td>{{ c.value }}</td><td>{{ c.n }}</td>
+      <td class="{{ 'c-g' if c.shrunk_mean > 0 else 'c-r' }}">{{ '%+.2f'|format(c.shrunk_mean) }}R</td><td>{{ '%+.2f'|format(c.edge_vs_pooled) }}R</td></tr>{% endfor %}
+    </tbody></table></div>
+    {% else %}<div class="empty">Not enough data yet. The regime table is built at the next retrain (it needs {{ regime.min_support or 20 }}+ trades per cell).</div>{% endif %}
+  </div>
+  <div class="panel">
+    <div class="ph"><h3 class="h3">Does the context model's probability mean anything?</h3></div>
+    {% if calib and calib.n %}
+    <div class="note" style="margin:-4px 0 10px">{{ calib.note }}</div>
+    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Model said</th><th>Setups</th><th>Average said</th><th>Actually won</th></tr></thead><tbody>
+    {% for b in calib.table %}<tr><td>{{ b.bin }}</td><td>{{ b.n }}</td><td>{{ '%.0f'|format(b.predicted * 100) }}%</td><td>{{ '%.0f'|format(b.observed * 100) }}%</td></tr>{% endfor %}
+    </tbody></table></div>
+    {% else %}<div class="empty">No calibration check yet. It runs on held-out setups at the next retrain. Until it beats the base rate, no win probability is shown anywhere.</div>{% endif %}
+  </div>
 </div>
 {% endblock %}
 {% block scripts %}

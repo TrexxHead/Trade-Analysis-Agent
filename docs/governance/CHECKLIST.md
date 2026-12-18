@@ -62,15 +62,15 @@ backlog (K00–K14).
   MFE and MAE, three cost scenarios.
 - [x] Null battery: random walk, 12 seeds, gross ≈ 0, net < 0.
 - [x] New forward plans and strategy signals are resolved by the engine. Legacy results never count.
-- [ ] **Repoint the research and builder engine (`rules.simulate`) to sim-1.0.** *(K02-a)*
-- [ ] **Repoint Model A–D (`smc.simulate`).** *(K02-b)*
-- [ ] **Repoint calibration replay.** *(K02-c)*
-- [ ] **Repoint the lab (autopilot) through `rules`.** *(K02-d)*
-- [ ] **Paper trades carry an engine version, and legacy paper is labelled.** *(K02-e)*
-- [ ] **Per-engine equivalence test:** the same intent and candles give an identical fill in every consumer. *(K02-f)*
-- [ ] **Commission and lot-step cost fields** (commission per side in R; swap marked "not modelled"). *(K02-g)*
-- [ ] **Results carry engine version, cost scenario and dataset hash.** *(K02-h)*
-- [ ] **Legacy results labelled "legacy / not comparable"** on Research, Lab and Setups replay. *(K02-i)*
+- [x] **Repoint the research and builder engine (`rules.simulate`) to sim-1.0.** *(K02-a)* The old model stays as `simulate_legacy` for comparison only.
+- [x] **Repoint Model A–D (`smc.simulate`).** *(K02-b)*
+- [x] **Repoint calibration replay.** *(K02-c)*
+- [x] **Repoint the lab (autopilot) through `rules`.** *(K02-d)*
+- [x] **Paper trades carry an engine version, and legacy paper is labelled.** *(K02-e)*
+- [x] **Per-engine equivalence test:** the same intent and candles give an identical fill in every consumer. *(K02-f)* `tests/test_sim_consumers.py`.
+- [x] **Commission and lot-step cost fields** (commission per side in R; swap marked "not modelled"). *(K02-g)* Commission is charged in R; the lot step is applied in sizing; swaps are stated as not modelled.
+- [x] **Results carry engine version, cost scenario and dataset hash.** *(K02-h)*
+- [x] **Legacy results labelled "legacy / not comparable"** on Research, Lab and Setups replay. *(K02-i)*
 - [ ] ⏳ Rerun Model A–D, library and lab on sim-1.0 and publish a before/after comparison without claiming an edge.
   The code is ready (`scripts/rerun_sim.py`); it needs your PC's history.
 
@@ -126,12 +126,12 @@ backlog (K00–K14).
 - [ ] ⏳ Tick bid/ask archiving around signals (MT5 `copy_ticks_range`): built, but only runs on your PC.
 
 ## K07: Research science (P1)
-- [ ] **Experiment registry:** every lab and research candidate, including rejects, with family, parameter hash,
+- [x] **Experiment registry:** every lab and research candidate, including rejects, with family, parameter hash,
   windows, trials, costs, result and gate reasons. *(K07-a)*
-- [ ] **Holdout access log:** a holdout seen once is never called unseen again. *(K07-b)*
-- [ ] **Block bootstrap and effective sample size** in evidence reports (clusters by day). *(K07-c)*
-- [ ] **Walk-forward with purge and embargo** helper used by research. *(K07-d)*
-- [ ] **Whole-pipeline null battery:** the lab funnel run on random walks should birth (almost) nothing. *(K07-e)*
+- [x] **Holdout access log:** a holdout seen once is never called unseen again. *(K07-b)* A reused window counts as an extra trial in the haircut.
+- [x] **Block bootstrap and effective sample size** in evidence reports (clusters by day). *(K07-c)* The qualification gate uses the worse of the plain and the day-clustered lower bound.
+- [x] **Walk-forward with purge and embargo** helper used by research. *(K07-d)* Research and the lab purge `max_hold` bars at every split; the multi-fold helper is in `src/governance/robust.py`.
+- [x] **Whole-pipeline null battery:** the lab funnel run on random walks should birth (almost) nothing. *(K07-e)* 1,200 noise ideas: 2 births at the old 80% bar, 1 with a per-search haircut at 90%, 0 with the run-wide haircut now used.
 
 ## K08: Today board (P1)
 - [ ] **Today page:** eligible, watch and blocked counts; positions to review; data health; live/demo; focus market
@@ -146,10 +146,10 @@ backlog (K00–K14).
 - [ ] **Mobile:** one chart at a time and a bottom sheet for the decision; checked at 320, 390 and 430 px. *(K09-c)*
 
 ## K10: Context and confidence (P2)
-- [ ] **Confidence split into five labelled parts:** observation quality, historical evidence, predictive probability
-  (null until calibrated), suitability and the overall decision. No unlabelled percentages. *(K10-a)*
-- [ ] **Regime report:** pooled and shrunk context table per instrument and setup, with minimum support. *(K10-b)*
-- [ ] **Calibration report** for the context model: Brier score vs base rate and a reliability table with counts.
+- [x] **Confidence split into five labelled parts:** observation quality, historical evidence, predictive probability
+  (null until calibrated), suitability and the overall decision. No unlabelled percentages. *(K10-a)* The old 0–100 number is now called the "setup score" everywhere, never a percentage.
+- [x] **Regime report:** pooled and shrunk context table per instrument and setup, with minimum support. *(K10-b)*
+- [x] **Calibration report** for the context model: Brier score vs base rate and a reliability table with counts.
   Stays in shadow. *(K10-c)*
 - [ ] ⏳ Gradient-boosted challenger. Only once there's enough forward data; the code stays shadow until then.
 

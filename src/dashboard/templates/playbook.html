@@ -16,7 +16,7 @@
     <div class="ph"><h3 class="h3 lg">Your playbook</h3><span class="r">{% if not decided %}<button class="btn-pri" id="pb-apply">Use Kora's proposal</button>{% endif %}</span></div>
     <div class="note" style="line-height:1.6"><b>Live</b>: traded and alerted. <b>Training</b>: Kora keeps forward-testing it on paper (she still learns), but it never reaches your phone. <b>Off</b>: ignored.
       A setup earns live status at <b>{{ PB.PROMOTE_N }} forward results averaging +{{ PB.PROMOTE_R }}R</b>, or by passing out-of-sample research. It drops back after {{ PB.DEMOTE_N }} results below zero or {{ PB.DEMOTE_STREAK }} losses in a row.
-      {% if lab.settings.auto_promote %}With auto-promote on, Kora applies these moves herself after each lab run; anything you set by hand in the last 14 days is left alone.{% else %}Kora only suggests; you decide.{% endif %}</div>
+      Kora only suggests. Under policy P1 nothing reaches your live account until its fresh forward record qualifies and you approve it on the <a href="/governance">Approvals</a> tab. Setting a row to Live here is a request, not an approval.</div>
   </div>
 
   {% set L = lab.log.last or {} %}
@@ -48,7 +48,7 @@
     <details><summary class="pbgroup" style="cursor:pointer">Lab settings</summary>
       <div class="labset">
         <label><input type="checkbox" id="lab-en" {{ 'checked' if lab.settings.enabled }}> Run the lab automatically</label>
-        <label><input type="checkbox" id="lab-ap" {{ 'checked' if lab.settings.auto_promote }}> Let Kora promote / demote by the agreed numbers</label>
+        <label><input type="checkbox" id="lab-ap" {{ 'checked' if lab.settings.auto_promote }}> Let Kora demote (switch off) losing setups by the agreed numbers - she never promotes</label>
         <label>Every <input type="number" id="lab-every" min="3" max="168" value="{{ lab.settings.every_hours or 24 }}" style="width:64px"> hours, for up to
           <input type="number" id="lab-budget" min="2" max="60" value="{{ lab.settings.budget_minutes or 12 }}" style="width:56px"> minutes</label>
         <div class="note" style="margin-top:8px">Research universe (markets Kora studies but doesn't alert on, besides your watchlist):</div>

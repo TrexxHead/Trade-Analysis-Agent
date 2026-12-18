@@ -205,9 +205,8 @@ chat artifact, Word doc, or PDF.
 
 ## Legacy: trading proposals (propose -> approve -> execute)
 
-> Superseded by Kora's analysis-only entry plans. The dashboard no longer has
-> approve/execute buttons; the CLI below remains for anyone who still wants
-> it, and it is still demo-gated.
+> Superseded by Kora's analysis-only entry plans. Execution code has been
+> deleted; this section is kept only as history.
 
 
 `config/strategy.yaml` defines a baseline trend-following-pullback strategy
@@ -221,23 +220,15 @@ on. Platform matters because risk works completely differently per product:
 | `deriv_multipliers` | monetary stop-loss/take-profit | stake = risk amount directly (Multipliers cap max loss at stake by design) |
 | `deriv_options` (Rise/Fall-style) | none — fixed duration instead | stake IS the risk, full stop; no stop-loss concept exists for these contracts |
 
-Run a scan, then review and decide on whatever it finds — nothing executes
-without an explicit decision:
+Execution has been **removed**: Kora is analysis-only and no script, page,
+bot command or sync can place, modify or close a trade (ADR-001 in
+`docs/governance/README.md`; `tests/test_no_order_paths.py` enforces it).
+Legacy proposals can still be listed and rejected for the record:
 
 ```bash
-python scripts/run_scan.py                    # checks every instrument in strategy.yaml, files proposals
-python scripts/decide_proposal.py --list       # see pending proposals + rationale
-python scripts/decide_proposal.py --approve 3  # executes proposal #3
+python scripts/decide_proposal.py --list
 python scripts/decide_proposal.py --reject 3 --note "not liking the setup"
 ```
-
-**The demo-only guard is enforced at execution time, not just in config.**
-`decide_proposal.py --approve` checks the *actual connected account* — Deriv's
-loginid prefix (`VR...` = virtual) or MetaApi's reported account type — and
-refuses to place the order if it doesn't resolve to demo/virtual. Going live
-requires passing `--live` explicitly; there's no config flag that quietly
-flips this, on purpose, since that's the kind of thing that shouldn't be
-possible to trigger by accident.
 
 ### Scanning multiple instruments
 

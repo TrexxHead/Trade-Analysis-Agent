@@ -49,7 +49,7 @@ def test_ladder_and_line():
     assert [r["code"] for r in lad["fits"]] == ["V75"]
     assert lad["locked"][0]["code"] == "XAUUSD" and lad["locked"][0]["unlock"] == 500.0
     line = SA.ladder_line(lad)
-    assert "$250" in line and "XAUUSD at $500" in line
+    assert "$250" in line and "XAUUSD (min lot" in line and "unlock" not in line   # no deposit-to-unlock language
 
 
 def _trades(pnls, start_days=30):

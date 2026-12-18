@@ -130,12 +130,35 @@ def test_focused_mode_sends_one_setup_per_scan_and_no_repeats(tmp_path, monkeypa
         for code, conf, rating in (("XAUUSD", 75, 8.0), ("XAGUSD", 72, 7.5), ("V75", 80, 7.0)):
             r, c = mk(code, conf, rating)
             r["candidates"] = [c]
-            PB.set_status(svc.conn, "pb", code, "live")
+            c["decision"] = {"status": "ELIGIBLE_FOR_REVIEW", "actionable": True}   # approved + every gate passed
             svc.maybe_alert(r, c, st)
         svc.flush_setup_alerts(st)
     assert len(sent) == 2                                     # one per scan...
     assert "XAUUSD" in sent[0] and "Also forming" in sent[0]  # ...the best one, others summarised
     assert "XAUUSD" not in sent[1].split("\n")[0]              # second scan: XAUUSD is cooling down, next best goes
+
+
+def test_playbook_live_without_an_eligible_decision_never_alerts(tmp_path, monkeypatch):
+    from src.analyst import playbook as PB
+    from src.analyst.config import get_settings
+    sent = []
+    svc = _svc(tmp_path, monkeypatch, sent)
+    st = get_settings(svc.conn)
+    st["notify"]["snapshots"] = False
+    r = {"code": "XAUUSD", "digits": 2, "bias": "Bullish", "regime": {"primary": "Trending"}, "alignment": "3/4", "atr": 5}
+    for dec in (None, {"status": "WATCH", "actionable": False, "reasons": [{"code": "SCOPE_NOT_APPROVED"}]},
+                {"status": "NOT_ELIGIBLE", "actionable": False, "reasons": [{"code": "DATA_STALE_QUOTE"}]}):
+        c = {"setup": "pb", "setup_name": "Pullback", "direction": "long", "grade": "A", "confidence": 90, "rating": 9,
+             "timeframe": "H1", "entry": 100.0, "entry_type": "limit", "stop": 99.0, "tp1": 102.0, "tp2": 103.0, "rr1": 2.0,
+             "rr2": 3.0, "confluence": ["x"], "against": [], "invalidation": "y", "calibration": {"note": ""}}
+        if dec:
+            c["decision"] = dec
+        r["candidates"] = [c]
+        PB.set_status(svc.conn, "pb", "XAUUSD", "live", by="you")
+        svc._pending_alerts = []
+        svc.maybe_alert(r, c, st)
+        svc.flush_setup_alerts(st)
+    assert sent == []
 
 
 def test_position_watch_messages_on_change_only(tmp_path, monkeypatch):

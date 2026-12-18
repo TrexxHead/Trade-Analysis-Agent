@@ -40,7 +40,8 @@ COMMANDS = [("ltf", "Lower timeframes (M15/M5/M1), e.g. /ltf XAUUSD"), ("zone", 
             ("report", "Tonight's night brief, right now"), ("week", "This week's recap (Saturday-night format)"), ("strategies", "Your strategies, scanned live"),
             ("lab", "Kora's own research: what she invented and tested"),
             ("brief", "The brief, right now"), ("positions", "Your open trades + next step"),
-            ("setups", "Best setups on the board"), ("focus", "Today's 1% focus and streak"),
+            ("setups", "Best setups on the board, with their decision"), ("status", "Health, and why nothing is eligible"),
+            ("focus", "Today's 1% focus and streak"),
             ("chart", "Chart snapshot, e.g. /chart XAUUSD"), ("mute", "Pause alerts, e.g. /mute 2 (hours)"),
             ("unmute", "Resume alerts"), ("help", "What I can do")]
 _started = False
@@ -130,8 +131,47 @@ def cmd_setups() -> str:
         side = "BUY" if c["direction"] == "long" else "SELL"
         out.append(f"\n<b>{r['code']} {side}</b> · {SY.style_of(c)} ({c['timeframe']}) · {c['grade']}-grade {c['confidence']}%\n"
                    f"Entry <b>{c['entry']:,.{d}f}</b> · SL <b>{c['stop']:,.{d}f}</b> · TP1 {c['tp1']:,.{d}f} ({c['rr1']}R) · TP2 {c['tp2']:,.{d}f} ({c['rr2']}R)\n"
-                   f"{notify.esc(SY.call(c, s.get('min_rr', 2.0), s.get('appetite', 'bold')))}")
-    out.append("\nSend /chart CODE for a picture of any of them.")
+                   f"{notify.esc(SY.call(c, s.get('min_rr', 2.0), s.get('appetite', 'bold')))}\n"
+                   + _decision_line(c))
+    out.append("\nOnly <b>Eligible for review</b> is for your live account; everything else is watch / demo only. "
+               "Send /chart CODE for a picture, /status for why.")
+    return "\n".join(out)
+
+
+def _decision_line(c: dict) -> str:
+    d = c.get("decision") or {}
+    if not d:
+        return "<i>Decision: not checked yet - treat as watch only.</i>"
+    icon = "✅" if d.get("actionable") else "⛔"
+    why = next((r["message"] for r in d.get("reasons") or []), "")
+    return f"{icon} <b>{notify.esc(d.get('label') or d.get('status'))}</b>" + (f" - {notify.esc(why)}" if why else "")
+
+
+def cmd_status() -> str:
+    """Read-only: service health, decision counts and what is approved. Approving happens only in the hub."""
+    from src.governance import ledger as GL
+    from src.governance import policy as GP
+    from src.ops import health as HL
+    conn = _conn()
+    h = HL.health(conn)
+    out = [f"<b>Kora status: {h['state'].upper()}</b>"]
+    if h["problems"]:
+        out.append("⚠ " + notify.esc(" · ".join(h["problems"])) + " (decisions fail closed until this clears)")
+    bk = h.get("backup") or {}
+    out.append(f"Backup: {'%.1fh ago' % bk['age_h'] if bk.get('age_h') is not None else 'none yet'}"
+               f"{' · encrypted' if bk.get('encrypted') else ''}")
+    GL.ensure(conn)
+    from src.governance import lifecycle as LC
+    approved = [sc for (sc,) in conn.execute("SELECT DISTINCT scope FROM gov_lifecycle_events")
+                if LC.state(conn, sc)["state"] == GP.APPROVED and not LC.approval_problems(conn, sc)]
+    out.append(f"Approved setups: {', '.join(notify.esc(a) for a in approved) if approved else 'none yet'}")
+    counts: dict = {}
+    for d in GL.decisions(conn, limit=200):
+        counts[d["status"]] = counts.get(d["status"], 0) + 1
+    if counts:
+        out.append("Recent decisions: " + " · ".join(f"{GP.LABEL.get(k, k)} {v}" for k, v in counts.items()))
+    out.append(f"<i>Policy {GP.POLICY_VERSION} · simulator {h['engine_version']}. Approvals happen only in the hub "
+               "(Strategy Lab → Approvals), never from chat.</i>")
     return "\n".join(out)
 
 
@@ -321,6 +361,8 @@ def handle(text: str) -> None:
             reply(cmd_setups())
         elif cmd == "focus":
             reply(cmd_focus())
+        elif cmd == "status":
+            reply(cmd_status())
         elif cmd == "chart":
             cap, pics = cmd_chart(arg)
             reply(cap, pics)

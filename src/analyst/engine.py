@@ -164,9 +164,11 @@ def analyse_instrument(meta: dict, candles_by_tf: dict[str, list[dict]], exec_tf
 
     # --- verdict -----------------------------------------------------------
     if best and best["confidence"] >= 55:
-        verdict = (f"Actionable: {best['setup_name']} {best['direction']} — {best['grade']}-grade, "
-                   f"{best['confidence']}% confidence, {best['rr1']}R to TP1.")
-        tone = "g"
+        # Policy P1: the engine only finds setups. Whether one is eligible for the live account is decided by
+        # src/governance (fresh data, approval, cost, size, news, exposure), which rewrites this verdict.
+        verdict = (f"Setup: {best['setup_name']} {best['direction']} — {best['grade']}-grade, "
+                   f"{best['confidence']}% confidence, {best['rr1']}R to TP1. Not yet checked against the live gates.")
+        tone = "a"
     elif best:
         verdict = f"Marginal: {best['setup_name']} {best['direction']} at {best['confidence']}% — below the 55% bar; watch only."
         tone = "a"

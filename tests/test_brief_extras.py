@@ -137,7 +137,8 @@ def test_send_records_suggestions_and_attaches_buttons(tmp_path, monkeypatch):
     cand = {"setup": "trend_pullback", "setup_name": "Trend pullback", "direction": "long", "confidence": 72, "grade": "A", "rating": 7.2,
             "entry_type": "limit", "entry": 2000.0, "stop": 1990.0, "tp1": 2020.0, "tp2": 2030.0, "rr1": 2.0, "rr2": 3.0,
             "timeframe": "H1", "confluence": ["a", "b"], "against": [], "fit": "full",
-            "sizing": {"lots": 0.01, "risk_usd": 10.0, "risk_pct": 1.0, "reward_usd": 20.0, "tradable": True}}
+            "sizing": {"lots": 0.01, "risk_usd": 10.0, "risk_pct": 1.0, "reward_usd": 20.0, "tradable": True},
+            "decision": {"status": "ELIGIBLE_FOR_REVIEW", "actionable": True, "reasons": [], "blockers": []}}
     save_analysis(conn, "XAUUSD", "c", {**_rep("Bullish", [cand]), "confidence": 70, "opportunity": 60,
                                         "regime": {"primary": "Trending"}, "fundamentals": {}})
     sent, buttons = [], []

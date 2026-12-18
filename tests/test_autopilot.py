@@ -95,19 +95,22 @@ def test_kora_strategies_are_scanned_and_feed_the_playbook(tmp_path):
     assert [(s["id"], c) for s, c in pairs] == [("kora_feedbeef", "XAUUSD")]
     f = PB.forward(conn, "my:kora_feedbeef", "XAUUSD")
     assert f["n"] == 31 and f["avg_r"] == 0.3
-    assert PB.proposal(conn, "my:kora_feedbeef", "XAUUSD") == "live"
+    # policy P1: a strong legacy forward record no longer makes anything live by itself
+    assert PB.proposal(conn, "my:kora_feedbeef", "XAUUSD") == "training"
 
 
-def test_auto_promote_respects_your_recent_manual_choices(tmp_path, monkeypatch):
+def test_auto_suggestions_never_promote_and_respect_your_recent_choices(tmp_path, monkeypatch):
     conn = get_connection(tmp_path / "a.db")
-    PB.set_status(conn, "trend_pullback", "XAUUSD", "training", by="you")
+    PB.set_status(conn, "trend_pullback", "XAUUSD", "live", by="you")
+    PB.set_status(conn, "range_reversion", "XAUUSD", "live", by="kora")
     monkeypatch.setattr(PB, "suggestions", lambda c: [
-        {"setup": "trend_pullback", "code": "XAUUSD", "name": "Trend pullback", "status": "training", "to": "live", "why": "x"},
-        {"setup": "range_reversion", "code": "XAUUSD", "name": "Range reversion", "status": "training", "to": "live", "why": "y"}])
+        {"setup": "breakout_retest", "code": "XAUUSD", "name": "Breakout retest", "status": "training", "to": "live", "why": "x"},
+        {"setup": "trend_pullback", "code": "XAUUSD", "name": "Trend pullback", "status": "live", "to": "training", "why": "y"},
+        {"setup": "range_reversion", "code": "XAUUSD", "name": "Range reversion", "status": "live", "to": "training", "why": "z"}])
     done = AP.apply_suggestions(conn)
-    assert len(done) == 1 and "Range reversion" in done[0]
-    assert PB.status(conn, "range_reversion", "XAUUSD") == "live"
-    assert PB.status(conn, "trend_pullback", "XAUUSD") == "training"     # you set it by hand; left alone
+    assert len(done) == 1 and "Range reversion" in done[0]                 # demotion applied
+    assert PB.status(conn, "breakout_retest", "XAUUSD") == "training"     # promotion never applied (policy P1)
+    assert PB.status(conn, "trend_pullback", "XAUUSD") == "live"          # you set it by hand; left alone
 
 
 def test_due(tmp_path):

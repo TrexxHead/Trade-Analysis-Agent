@@ -155,51 +155,5 @@ def get_account() -> dict:
     return asyncio.run(_get_account_async())
 
 
-async def _place_order_async(payload: dict, require_demo: bool) -> dict:
-    token = os.environ["DERIV_API_TOKEN"]
-    app_id = os.environ.get("DERIV_APP_ID", "1089")
-    async with _authorized_connection(token, app_id) as (ws, account):
-        if require_demo and not is_demo_account(account["loginid"]):
-            raise RuntimeError(
-                f"Refusing to place a trade: {account['loginid']} is not a Deriv demo/virtual account. "
-                "Pass require_demo=False explicitly once you're ready to trade live."
-            )
-        response = await _request(ws, payload)
-        return response["buy"]
-
-
-def place_multiplier_trade(symbol: str, direction: str, stake: float, multiplier: int,
-                            stop_loss_amount: float, take_profit_amount: float,
-                            require_demo: bool = True) -> dict:
-    payload = {
-        "buy": 1,
-        "price": stake,
-        "parameters": {
-            "amount": stake,
-            "basis": "stake",
-            "contract_type": "MULTUP" if direction == "long" else "MULTDOWN",
-            "currency": "USD",
-            "symbol": symbol,
-            "multiplier": multiplier,
-            "limit_order": {"stop_loss": stop_loss_amount, "take_profit": take_profit_amount},
-        },
-    }
-    return asyncio.run(_place_order_async(payload, require_demo))
-
-
-def place_option_trade(symbol: str, contract_type: str, stake: float, duration: int, duration_unit: str,
-                        require_demo: bool = True) -> dict:
-    payload = {
-        "buy": 1,
-        "price": stake,
-        "parameters": {
-            "amount": stake,
-            "basis": "stake",
-            "contract_type": contract_type,
-            "currency": "USD",
-            "symbol": symbol,
-            "duration": duration,
-            "duration_unit": duration_unit,
-        },
-    }
-    return asyncio.run(_place_order_async(payload, require_demo))
+# Order placement was removed on purpose: Kora is analysis-only and never sends,
+# modifies or closes a trade (see docs/governance/README.md, ADR-001).

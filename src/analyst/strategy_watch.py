@@ -129,7 +129,7 @@ def scan(conn, candles: dict, reps: dict, settings: dict, stats: dict, watchlist
                 sigs.append({"id": f"{key}|{c[-1]['time']}", "strategy": st["id"], "name": st["name"], "code": code, "tf": tf,
                              "direction": sig["direction"], "entry": sig["entry"], "stop": sig["stop"], "tp1": sig["tp1"],
                              "tp2": sig.get("tp2"), "entry_type": "market", "created_at": c[-1]["time"], "status": "open", "r": None,
-                             "digits": meta.get("digits", 2), "feedback": fb})
+                             "digits": meta.get("digits", 2), "feedback": fb, **_engine_tags(conn, code, c, sig)})
                 fresh.append({**entry, "signal": {**entry["signal"], "feedback": fb}})
             else:
                 entry["signal"]["feedback"] = prev.get("feedback", [])
@@ -140,9 +140,23 @@ def scan(conn, candles: dict, reps: dict, settings: dict, stats: dict, watchlist
     return fresh
 
 
+def _engine_tags(conn, code: str, c: list[dict], sig: dict) -> dict:
+    """What the shared simulator needs to resolve this signal honestly: the spread and ATR seen now and
+    the time the signal became known (the open of the bar after the closed signal bar)."""
+    from src.sim.engine import ENGINE_VERSION
+    from src.store.db import get_quotes
+    q = get_quotes(conn).get(code) or {}
+    spr = (q["ask"] - q["bid"]) if q.get("ask") and q.get("bid") and q["ask"] >= q["bid"] else None
+    trs = [max(b["high"] - b["low"], abs(b["high"] - a["close"]), abs(b["low"] - a["close"])) for a, b in zip(c[-16:-1], c[-15:])]
+    return {"engine_version": ENGINE_VERSION, "known_at": c[-1]["time"], "spread_at_signal": spr,
+            "atr_at_signal": (sum(trs) / len(trs)) if trs else None}
+
+
 def resolve(conn, candles: dict) -> list[dict]:
-    """Forward-test open strategy signals on the candles of their own timeframe."""
+    """Forward-test open strategy signals on the candles of their own timeframe (engine-versioned
+    signals on the shared simulator; older ones on the legacy resolver, marked incompatible)."""
     from src.analyst.calibration import resolve_plan
+    from src.governance import forward as FWD
     sigs = kv_get(conn, SIGNALS, []) or []
     done = []
     for s in sigs:
@@ -150,6 +164,12 @@ def resolve(conn, candles: dict) -> list[dict]:
             continue
         c = (candles.get(s["code"]) or {}).get(s["tf"])
         if not c:
+            continue
+        if s.get("engine_version"):
+            o = FWD.resolve(c, s)
+            if o:
+                FWD.apply_to_signal(s, o)
+                done.append(s)
             continue
         res = resolve_plan(c, s["created_at"], s)
         if res:

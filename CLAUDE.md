@@ -16,8 +16,18 @@ what was found. Read it all before changing anything.
 - She sends briefs and alerts to Telegram.
 
 **Kora NEVER places, modifies or closes a trade.** Not from the service, the dashboard, Telegram or any script.
-MT5 access is read-only. Position advice ("hold / take partial / close") is advice only. The README still has a
-"Legacy: trading proposals" section from before this rule. Do not revive execution.
+MT5 access is read-only. Position advice ("hold / take partial / close") is advice only. The old order functions
+were removed in Dec 2026 (ADR-001, `docs/governance/adr.md`), and `tests/test_no_order_paths.py` fails if any come
+back. Do not revive execution.
+
+**Policy P1 (Dec 2026, `src/governance/`, `docs/governance/README.md`):**
+- **When a setup reaches the live account:** only when the setup-on-market scope's *fresh* forward record on the shared
+  simulator `sim-1.0` passes the qualification gates, **and** the user approves it in the hub (Strategy Lab → Approvals).
+- **Kora's powers:** she may qualify, quarantine and demote, but never promote or approve.
+- **Decisions:** every candidate gets a fail-closed decision (`cand["decision"]`). Only `actionable` decisions alert or
+  appear in the brief's live section.
+- **Evidence:** legacy (pre-sim-1.0) results never count.
+- Never re-enable auto-promotion.
 
 **Honest UI rule:** every number, chip and gauge must be backed by real data. If data doesn't exist yet, say so.
 Simulated data exists only behind `KORA_DATA_SOURCE=sim` and is labelled on every screen. Never fabricate
@@ -113,7 +123,7 @@ He pastes errors back verbatim, so read them carefully.
 
 ```bash
 pip install -r requirements.txt           # requirements-optional.txt has extras
-python3 -m pytest -q                      # 134 tests, about 30 s, all passing at d804147
+python3 -m pytest -q                      # 222 tests after Stage 1 governance (134 at d804147), about 35 s
 python3 scripts/run_dashboard.py --port 5000
 KORA_DATA_SOURCE=sim python3 scripts/run_kora.py   # sandbox: no MT5 here, use sim or the Deriv feed
 ```
@@ -439,6 +449,7 @@ jumbled old comments; they are harmless.
   DASHBOARD_PASSWORD, DASHBOARD_PUBLIC_URL, FLASK_SECRET
 - **MT5:** MT5_PATH, MT5_DEMO_PATH, MT5_LOGIN, MT5_PASSWORD, MT5_SERVER, KORA_MT5_PATH_LOCKED
 - **Deriv and MetaApi:** DERIV_API_TOKEN, DERIV_APP_ID, DERIV_WS_URL, METAAPI_ACCOUNT_ID, METAAPI_TOKEN
+- **Backups and health:** KORA_BACKUP_KEY, KORA_BACKUP_OFFSITE_DIR, KORA_HEARTBEAT_URL
 - **Alerts:** TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, KORA_TELEGRAM_CHAT, KORA_WEBHOOK_URL, NTFY_SERVER, NTFY_TOPIC
 - **Email:** BRIEF_EMAIL_TO, SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD
 
@@ -457,6 +468,22 @@ The user's `.env` once had duplicate `MT5_PATH` lines, and the later, wrong one 
   react to the release itself.
 - **Audit doc** (full history, limitations, ML bottlenecks, market evaluation, UX and chart review, the autonomy plan):
   https://claude.ai/artifact/U64i8eN4AjtPbDPRyMdYMX (Claude Doc "Kora platform audit").
+
+## 9b. Stage 1 governance (Dec 2026)
+- **New packages:**
+  - `src/sim/engine.py`: the shared cost-aware simulator.
+  - `src/governance/`: `policy`, `decision`, `gate`, `ledger`, `lifecycle`, `evidence`, `forward`.
+  - `src/ops/`: `backup` and `health`.
+- **New scripts:** `scripts/backup_kora.py` and `scripts/kora_audit.py`.
+- **New page and endpoints:** `/governance` (the Approvals tab), `/api/governance` (JSON only, reason required),
+  `/api/decisions`, `/healthz`.
+- **Telegram:** `/status` is read-only; approvals never happen from chat.
+- **Still to do:**
+  - K02 is not finished: calibration, `rules.simulate`, `smc.simulate`, the autopilot and paper still use their own
+    fill models (labelled legacy).
+  - K06: the engine still evaluates the forming bar.
+  - K05 (Notion / Sheets) needs the user's approval of the accounts and data scope first.
+- **Backlog and audit:** `docs/governance/`.
 
 ## 10. Open ideas / roadmap
 - The user has announced a **"HUGE update to Kora"**. That is the next chat's first task. Ask him for it.

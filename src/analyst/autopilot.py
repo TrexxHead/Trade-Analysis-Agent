@@ -19,7 +19,9 @@ universe):
 6. FORWARD TEST - a strategy that passes is "born" in Training. From then on, every run re-tests
    it ONLY on candles that printed after its birth: a true out-of-sample record. Live scans on
    your watchlist also forward-test it.
-7. DECISIONS - with auto-promote on, the playbook's own numbers act without waiting for you:
+7. DECISIONS - Kora only DEMOTES automatically (policy P1). Nothing becomes alertable without a
+   qualified cost-aware forward record and your approval on the Governance page. Previously,
+   with auto-promote on, the playbook's own numbers acted without waiting for you:
    30 forward results averaging +0.15R -> Live (alerts); negative after 20 or 8 losses in a row ->
    retired. Your own manual Playbook choices from the last 14 days are respected.
 
@@ -435,9 +437,13 @@ def run(conn, history_fn, cost_fn, settings: dict, budget_minutes: float = 12, s
     # 3) promote what the forward test has proven; retire what it has disproven; keep the list bounded
     for s in strats:
         f = s.get("forward") or {}
-        if s.get("status") == "training" and f.get("n", 0) >= PB.PROMOTE_N and f.get("avg_r", 0) >= PB.PROMOTE_R:
-            s["status"], s["live_at"] = "live", _now().isoformat()
-            summary["graduated"].append(f"{s['code']} {s['tf']}: {s.get('label')} (forward {f['n']} trades, {f['avg_r']:+.2f}R)")
+        if s.get("status") == "training" and f.get("n", 0) >= PB.PROMOTE_N and f.get("avg_r", 0) >= PB.PROMOTE_R \
+                and not s.get("review_flagged_at"):
+            # Policy P1: no automatic promotion. Reaching the old bar only flags it for review; it stays in
+            # shadow until the cost-aware forward record qualifies it and you approve it (Governance page).
+            s["review_flagged_at"] = _now().isoformat()
+            summary["graduated"].append(f"{s['code']} {s['tf']}: {s.get('label')} reached the review bar on its legacy "
+                                        f"forward record ({f['n']} trades, {f['avg_r']:+.2f}R) - still shadow, not approved")
         if s.get("status") in ("training", "live") and ((f.get("n", 0) >= PB.DEMOTE_N and f.get("avg_r", 0) < 0) or f.get("loss_streak", 0) >= 8):
             s["status"], s["retired_at"] = "retired", _now().isoformat()
             summary["retired"].append(f"{s['code']} {s['tf']}: {s.get('label')} (forward {f.get('n')} trades, {f.get('avg_r'):+.2f}R)")
@@ -447,9 +453,9 @@ def run(conn, history_fn, cost_fn, settings: dict, budget_minutes: float = 12, s
             s["status"] = "retired"
     kv_set(conn, KEY_STRATS, strats[-300:])
 
-    # 4) let the playbook's own numbers decide (your recent manual choices are respected)
+    # 4) automatic DEMOTIONS only (suppressing is always safe); promotion needs your approval (policy P1)
     ap = settings.get("autopilot") or {}
-    if ap.get("auto_promote", True):
+    if ap.get("auto_promote", False):
         summary["promoted"] = apply_suggestions(conn)
 
     summary["minutes"] = round((time.time() - t0) / 60, 1)
@@ -475,6 +481,8 @@ def apply_suggestions(conn) -> list[str]:
     recent = _now() - timedelta(days=14)
     done = []
     for s in PB.suggestions(conn):
+        if s["to"] == "live":            # never promote automatically (policy P1)
+            continue
         e = (store.get("entries") or {}).get(f"{s['setup']}|{s['code']}") or {}
         if e.get("by") == "you" and e.get("since", "") >= recent.isoformat():
             continue

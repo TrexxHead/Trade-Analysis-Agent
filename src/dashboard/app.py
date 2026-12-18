@@ -596,7 +596,15 @@ def data_page():
     spreads = {c: RG.spread_summary(conn, c) for c in codes}
     return render_template("data.html", active="data", health=HL.health(conn), cov=cov, incidents=RG.incidents(conn, limit=60),
                            spreads={c: s for c, s in spreads.items() if s.get("n")}, versions=RG.versions(conn, limit=60),
-                           links=RG.plan_vs_actual(conn, 40), insts=RG.instruments(conn))
+                           links=RG.plan_vs_actual(conn, 40), insts=RG.instruments(conn), up=_uptime(conn))
+
+
+def _uptime(conn):
+    from src.ops import uptime as UP
+    try:
+        return UP.baseline(conn)
+    except Exception as e:
+        return {"days": 0, "enough": False, "verdict": f"Couldn't compute uptime ({e})."}
 
 
 # ------------------------------------------------------------------ feedback (K05)
@@ -630,11 +638,35 @@ def api_feedback_revise(cid):
         return jsonify({"ok": False, "message": "JSON required"}), 415
     b = request.get_json() or {}
     changes = {k: (b[k] or None) for k in FB.MUTABLE if k in b}
+    conn = _conn()
     try:
-        item = FB.revise(_conn(), cid, changes, why=(b.get("why") or "").strip(), actor="you", origin="hub")
+        item = FB.revise(conn, cid, changes, why=(b.get("why") or "").strip(), actor="you", origin="hub")
     except FB.FeedbackError as e:
         return jsonify({"ok": False, "message": str(e)}), 400
+    if item.get("status") in ("done", "rejected") and str(item.get("experiment_id") or "").startswith("EXP-"):
+        from src.governance import experiments as EX      # K11-c: the experiment's closure is logged with the reason
+        EX.close_manual(conn, item["experiment_id"], item["status"], (b.get("why") or "").strip())
     return jsonify({"ok": True, "item": item})
+
+
+@app.route("/api/feedback/<cid>/experiment", methods=["POST"])
+def api_feedback_experiment(cid):
+    """K11-c: turn a triaged feedback item into an experiment ID in the registry. Testing still goes through research
+    or the lab like any other idea; this only records that the question is being tested and where."""
+    from src.feedback import store as FB
+    from src.governance import experiments as EX
+    if not request.is_json:
+        return jsonify({"ok": False, "message": "JSON required"}), 415
+    conn = _conn()
+    item = next((i for i in FB.items(conn, limit=10000) if i["capture_id"] == cid), None)
+    if not item:
+        return jsonify({"ok": False, "message": "no such feedback item"}), 404
+    if item["status"] == "new":
+        return jsonify({"ok": False, "message": "triage it first (set a status other than New)"}), 409
+    rid = EX.open_manual(conn, "feedback", cid, item.get("note") or item.get("category") or "", item.get("code"))
+    why = (request.get_json() or {}).get("why") or "opened an experiment for it"
+    item = FB.revise(conn, cid, {"experiment_id": rid, "status": "testing"}, why=why, actor="you", origin="hub")
+    return jsonify({"ok": True, "experiment_id": rid, "item": item})
 
 
 @app.route("/api/feedback/conflict/<int:inbox_id>", methods=["POST"])
@@ -895,15 +927,46 @@ def research_page():
     from src.analyst import context_model as CM
     from src.governance import experiments as EX
     try:
-        exp = {"totals": EX.totals(conn), "runs": EX.runs(conn, 12)}
+        exp = {"totals": EX.totals(conn), "runs": [r for r in EX.runs(conn, 30) if r["kind"] in ("lab", "research")][:12],
+               "manual": EX.manual(conn), "sources": EX.sources(conn), "SST": EX.SOURCE_STATUSES}
     except Exception:
-        exp = {"totals": {}, "runs": []}
+        exp = {"totals": {}, "runs": [], "manual": [], "sources": [], "SST": {}}
     regime = kv_get(conn, "regime_report") or {}
     model = CM.load(conn) or {}
     calib = (model.get("global") or model).get("calibration") if model else None
     return render_template("research.html", active="research", store=store, insts=insts, job=_RESEARCH_JOB,
                            method=RS, n_presets=len(L.PRESETS), live=get_settings(conn).get("research_live", True),
                            exp=exp, regime=regime, calib=calib)
+
+
+@app.route("/api/sources", methods=["POST"])
+def api_sources_add():
+    """K12-a: record an outside idea as an untrusted, testable claim. It can't promote, approve or alert anything."""
+    from src.governance import experiments as EX
+    if not request.is_json:
+        return jsonify({"ok": False, "message": "JSON required"}), 415
+    b = request.get_json() or {}
+    try:
+        sid = EX.add_source(_conn(), b.get("url"), b.get("hypothesis"), b.get("author"), b.get("published"), b.get("title"), b.get("market"))
+    except ValueError as e:
+        return jsonify({"ok": False, "message": str(e)}), 400
+    return jsonify({"ok": True, "id": sid})
+
+
+@app.route("/api/sources/<int:sid>", methods=["POST"])
+def api_sources_update(sid):
+    from src.governance import experiments as EX
+    if not request.is_json:
+        return jsonify({"ok": False, "message": "JSON required"}), 415
+    b = request.get_json() or {}
+    conn = _conn()
+    try:
+        if b.get("action") == "experiment":
+            return jsonify({"ok": True, "experiment_id": EX.source_experiment(conn, sid)})
+        EX.set_source_status(conn, sid, b.get("status"), (b.get("note") or "").strip())
+    except ValueError as e:
+        return jsonify({"ok": False, "message": str(e)}), 400
+    return jsonify({"ok": True})
 
 
 @app.route("/api/research", methods=["GET", "POST"])
@@ -1636,6 +1699,53 @@ def api_chart(code):
                     "bias": rep["bias"] if rep else None})
 
 
+@app.route("/api/replay-practice", methods=["GET", "POST"])
+def api_replay_practice():
+    """K13-a: practice trades from replay mode. Stored apart (kv replay_practice) and labelled practice: they never
+    enter the journal, your stats, the playbook or any evidence."""
+    conn = _conn()
+    rows = kv_get(conn, "replay_practice", []) or []
+    if request.method == "POST":
+        if not request.is_json:
+            return jsonify({"ok": False, "message": "JSON required"}), 415
+        b = request.get_json() or {}
+        try:
+            row = {"label": "practice", "code": str(b["code"]).upper()[:20], "tf": str(b.get("tf") or "")[:4],
+                   "direction": "buy" if b.get("direction") == "buy" else "sell", "entry": float(b["entry"]), "stop": float(b["stop"]),
+                   "tp": float(b["tp"]), "entered_at": str(b.get("entered_at") or "")[:40], "exit_at": str(b.get("exit_at") or "")[:40],
+                   "r": max(-5.0, min(5.0, float(b["r"]))), "saved_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+        except (KeyError, TypeError, ValueError):
+            return jsonify({"ok": False, "message": "incomplete practice trade"}), 400
+        rows = (rows + [row])[-500:]
+        kv_set(conn, "replay_practice", rows)
+    rs = [x["r"] for x in rows]
+    return jsonify({"ok": True, "summary": {"n": len(rs), "avg_r": (sum(rs) / len(rs)) if rs else 0.0,
+                                            "wins": sum(1 for x in rs if x > 0), "label": "practice"}, "recent": rows[-10:]})
+
+
+@app.route("/api/line-alerts", methods=["GET", "POST"])
+def api_line_alerts():
+    """K13-b: your own price-line alerts. Informational only: never a plan, a decision or an order."""
+    from src.analyst import line_alerts as LA
+    conn = _conn()
+    if request.method == "GET":
+        return jsonify({"alerts": LA.listing(conn, request.args.get("code"))})
+    if not request.is_json:
+        return jsonify({"ok": False, "message": "JSON required"}), 415
+    b = request.get_json() or {}
+    if b.get("action") == "remove":
+        return jsonify({"ok": LA.remove(conn, str(b.get("id") or ""))})
+    code = str(b.get("code") or "").upper()
+    if code not in by_code():
+        return jsonify({"ok": False, "message": "unknown instrument"}), 400
+    try:
+        a = LA.add(conn, code, b.get("price"), b.get("kind") or "touch", b.get("tf") or "M15", b.get("hours") or 24,
+                   b.get("note") or "", current=(get_quotes(conn).get(code) or {}).get("price"))
+    except (TypeError, ValueError) as e:
+        return jsonify({"ok": False, "message": str(e)}), 400
+    return jsonify({"ok": True, "alert": a})
+
+
 @app.route("/api/drawings", methods=["GET", "POST"])
 def api_drawings():
     conn = _conn()
@@ -1827,6 +1937,7 @@ def api_trade_review():
     if flags:
         rv["habits"] = flags
         rv["improve"] = [f"Habit: {f}" for f in flags] + list(rv.get("improve") or [])
+    rv["axes"] = coach.separate(rv, t)          # K11-a: decision quality, process adherence and market outcome, apart
     q = (body.get("question") or "").strip()
     text = coach.answer_question(rv, q) if q else coach.as_text(rv)
     used_llm = False
@@ -1998,6 +2109,11 @@ def api_settings():
             cur[k] = [c for c in v if c in by_code()]
         elif k == "research_universe" and isinstance(v, list):
             cur[k] = [c for c in dict.fromkeys(str(x).upper() for x in v) if c in by_code()][:30]
+        elif k == "llm_budget" and isinstance(v, dict):
+            lb = cur.setdefault("llm_budget", dict(DEFAULT_SETTINGS["llm_budget"]))
+            for kk, lo, hi in (("daily_tokens", 10_000, 5_000_000), ("monthly_tokens", 100_000, 100_000_000), ("daily_calls", 10, 5000)):
+                if kk in v:
+                    lb[kk] = max(lo, min(hi, int(v[kk])))
         elif k == "autopilot" and isinstance(v, dict):
             ap = {**DEFAULT_SETTINGS["autopilot"], **(cur.get("autopilot") or {})}
             for kk in ("enabled", "auto_promote"):

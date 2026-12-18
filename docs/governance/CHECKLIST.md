@@ -32,10 +32,10 @@ backlog (K00–K14).
 - [x] ADRs 001–005 (`adr.md`).
 - [x] Test matrix and backlog (`README.md`).
 - [x] Runtime measurement script `scripts/kora_audit.py`, run on your PC: DB size, scan time, coverage, duplicates.
-- [ ] Architecture diagram in the repo docs (`architecture.md`).
-- [ ] Data dictionary for every table Kora writes (`data_dictionary.md`).
-- [ ] What happens on PC sleep, restart and outage, traced and written down (`architecture.md` § Outages).
-- [ ] Mocked adapters for tests (MT5, Deriv, Claude, Notion, Sheets): no live keys in tests.
+- [x] Architecture diagram in the repo docs (`architecture.md`).
+- [x] Data dictionary for every table Kora writes (`data_dictionary.md`).
+- [x] What happens on PC sleep, restart and outage, traced and written down (`architecture.md` § Outages).
+- [x] Mocked adapters for tests (MT5, Deriv, Claude, Notion, Sheets): no live keys in tests. `tests/conftest.py` now refuses any outside network connection during tests.
 
 ## K01: Fail-closed policy, human approval, kill switch (P0)
 - [x] Lifecycle DISCOVERED → HISTORICAL_VALIDATION → SHADOW → QUALIFIED → APPROVED, plus QUARANTINED and RETIRED.
@@ -89,9 +89,9 @@ backlog (K00–K14).
 - [x] Compression, a disk-full guard and clear key errors. Encryption is optional; offsite copies are made only when encrypted.
 - [x] Health state, `/healthz` and an optional outbound heartbeat.
 - [x] Failures are visible in health, `/status` and the decision feed.
-- [ ] **RPO/RTO written down,** and a restore drill command that times itself (`--drill`). *(K04-a)*
+- [x] **RPO/RTO written down,** and a restore drill command that times itself (`--drill`). *(K04-a)*
 - [x] **Outage reconciliation:** after a gap the service records an incident, and no stale alert goes out. *(K04-b)*
-- [ ] **Remote-access security guide:** Tailscale grants and device approval, no public port, no RDP (`remote_access.md`). *(K04-c)*
+- [x] **Remote-access security guide:** Tailscale grants and device approval, no public port, no RDP (`remote_access.md`). *(K04-c)*
 - [ ] 🔒 Offsite folder: you choose it and set `KORA_BACKUP_OFFSITE_DIR`.
 - [ ] 🔒 Heartbeat: you create the free check and set `KORA_HEARTBEAT_URL`.
 
@@ -154,21 +154,21 @@ backlog (K00–K14).
 - [ ] ⏳ Gradient-boosted challenger. Only once there's enough forward data; the code stays shadow until then.
 
 ## K11: Coaching and the feedback loop (P2)
-- [ ] **Post-trade review separates** decision quality, process adherence and market outcome. *(K11-a)*
-- [ ] **Weekly adherence summary:** adherence %, most common deviation, planned vs actual R. No shame, no recovery push. *(K11-b)*
-- [ ] **Feedback → experiment link:** a triaged feedback item can open an experiment ID; closure is logged. *(K11-c)*
+- [x] **Post-trade review separates** decision quality, process adherence and market outcome. *(K11-a)*
+- [x] **Weekly adherence summary:** adherence %, most common deviation, planned vs actual R. No shame, no recovery push. *(K11-b)*
+- [x] **Feedback → experiment link:** a triaged feedback item can open an experiment ID; closure is logged. *(K11-c)*
 
 ## K12: External research intake (P2)
-- [ ] **Source registry:** URL, author, date and a testable hypothesis. Treated as untrusted; it can never auto-promote. *(K12-a)*
-- [ ] **LLM budget caps** per day and month, with a usage log and a deterministic fallback. *(K12-b)*
+- [x] **Source registry:** URL, author, date and a testable hypothesis. Treated as untrusted; it can never auto-promote. *(K12-a)*
+- [x] **LLM budget caps** per day and month, with a usage log and a deterministic fallback. *(K12-b)*
 
 ## K13: Replay, line alerts, compare (P3)
-- [ ] **Replay mode** hides future candles; practice outcomes are labelled separately. *(K13-a)*
-- [ ] **Line alerts** (touch or close) with expiry and dedupe, informational only. *(K13-b)*
+- [x] **Replay mode** hides future candles; practice outcomes are labelled separately. *(K13-a)*
+- [x] **Line alerts** (touch or close) with expiry and dedupe, informational only. *(K13-b)*
 - [ ] Compare a second symbol on a separate scale (deferred: lowest value per the roadmap).
 
 ## K14: Hosting decision (P3)
-- [ ] **Uptime and incident baseline** from the incident table, to decide on PC vs VPS with data. *(K14-a)*
+- [x] **Uptime and incident baseline** from the incident table, to decide on PC vs VPS with data. *(K14-a)*
 - [ ] 🔒 VPS: only if you decide after two weeks of uptime data. Needs your approval and budget.
 
 ---
@@ -179,4 +179,4 @@ backlog (K00–K14).
 - [ ] Confirm the approval expiry (90 days) and the exception limit (30 days).
 - [ ] Confirm your daily alert cap and cooldown (defaults: 4 a day, 6 h per market and direction).
 - [ ] Choose the Notion workspace and Sheet, and what may be mirrored (default: no balances or account IDs).
-- [ ] Confirm the RPO/RTO targets (proposed: 1 h local, 24 h offsite once set; restore within 2 h).
+- [ ] Confirm the RPO/RTO targets (proposed: 1 h local, 24 h offsite once set; restore within 2 h). Run `scripts/backup_kora.py --drill` once to time a real restore.

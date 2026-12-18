@@ -42,6 +42,20 @@
     {% else %}<div class="empty">No candles stored yet. The store fills as Kora runs (and from MT5 history when your terminal is open).</div>{% endif %}
   </div>
 
+  <div class="panel">
+    <div class="ph"><h3 class="h3 lg">Uptime baseline</h3><span class="r">For deciding PC or VPS{% if up.since %} · since <span data-localtime="{{ up.since }}" data-fmt="date"></span>{% endif %}</span></div>
+    {% if up.days %}
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px">
+      <div class="stat"><div class="lbl-up">Kora scanning</div><div class="v {{ 'c-g' if (up.scan_uptime or 0) >= 0.97 else 'c-a' }}">{{ '%.1f'|format((up.scan_uptime or 0) * 100) }}%</div><div class="s">{{ up.scan_gap_hours }} h without scans</div></div>
+      <div class="stat"><div class="lbl-up">MT5 feed</div><div class="v">{{ '%.1f'|format((up.mt5_uptime or 0) * 100) }}%</div><div class="s">{{ up.fallback_hours }} h on the fallback feed</div></div>
+      <div class="stat"><div class="lbl-up">Gaps per week</div><div class="v">{{ up.gap_hours_per_week }} h</div><div class="s">over {{ up.days }} days of records</div></div>
+      <div class="stat"><div class="lbl-up">Backup failures</div><div class="v {{ 'c-a' if up.backup_failures }}">{{ up.backup_failures }}</div><div class="s">in the window</div></div>
+    </div>
+    {% endif %}
+    <div class="note" style="margin-top:10px">{{ up.verdict }}</div>
+    {% if up.by_day %}<div class="faint" style="font-size:12px;margin-top:6px">Minutes without scans: {% for d in up.by_day %}{{ d.day[5:] }} {{ d.minutes }}{% if not loop.last %} · {% endif %}{% endfor %}</div>{% endif %}
+  </div>
+
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr));align-items:start">
     <div class="panel">
       <div class="ph"><h3 class="h3 lg">Incidents</h3><span class="r">Backups, feed fallbacks and scan gaps</span></div>

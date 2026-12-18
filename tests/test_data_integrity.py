@@ -201,3 +201,44 @@ def test_data_page_renders(tmp_path, monkeypatch):
     body = c.get("/data").get_data(as_text=True)
     assert "V75" in body and "MT5 down, Deriv fallback" in body and "Clean" in body
     assert 'href="/governance"' in c.get("/playbook").get_data(as_text=True)          # Approvals is in the tab strip
+
+
+def test_uptime_baseline_from_incidents(tmp_path):
+    from datetime import datetime, timedelta, timezone
+    from src.governance import ledger as L
+    from src.governance import registry as RG
+    from src.ops import uptime as UP
+    from src.store.db import get_connection
+    conn = get_connection(tmp_path / "u.db")
+    L.ensure(conn)
+    now = datetime(2026, 12, 18, 12, tzinfo=timezone.utc)
+    assert UP.baseline(conn, now)["days"] == 0
+    conn.execute("INSERT INTO gov_decisions (decision_id, code, status, evaluated_at, reasons_json, policy_version, engine_version) "
+                 "VALUES ('d0', 'XAUUSD', 'WATCH', ?, '[]', 'P', 'E')", ((now - timedelta(days=20)).isoformat(),))
+    conn.commit()
+    # 10 hours asleep over two days, and 5 hours on the fallback feed
+    RG.record_gap(conn, "scan_gap", "service", (now - timedelta(days=3, hours=16)).isoformat(),      # 20:00 -> 06:00
+                  (now - timedelta(days=3, hours=6)).isoformat(), "asleep", now=now)
+    oid = RG.open_incident(conn, "feed_fallback", "mt5", "MT5 down", started_at=(now - timedelta(hours=5)).isoformat(), now=now)
+    b = UP.baseline(conn, now)
+    assert b["enough"] and b["days"] == 20.0
+    assert b["scan_gap_hours"] == 10.0 and b["fallback_hours"] == 5.0
+    assert b["scan_uptime"] == round(1 - 10 / (20 * 24), 4)
+    assert [d["minutes"] for d in b["by_day"]] == [240, 360]          # split at midnight UTC
+    assert "PC is doing the job" in b["verdict"]
+    short = UP.baseline(conn, now, window_days=5)
+    assert short["days"] == 5.0 and not short["enough"] and "needs 14" in short["verdict"]
+
+
+def test_every_table_is_in_the_data_dictionary(tmp_path):
+    """K00: a new table must be documented in docs/governance/data_dictionary.md."""
+    from pathlib import Path as _P
+    import src.governance.ledger as L, src.governance.experiments as E, src.feedback.store as F, src.analyst.paper as P
+    c = get_connection(tmp_path / "t.db")
+    for m in (L, E, F):
+        m.ensure(c)
+    P._schema(c)
+    names = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")} - {"sqlite_sequence"}
+    names.add("candles")
+    doc = (_P(__file__).parent.parent / "docs/governance/data_dictionary.md").read_text()
+    assert not [n for n in sorted(names) if f"`{n}`" not in doc]

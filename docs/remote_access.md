@@ -80,6 +80,40 @@ with `DASHBOARD_PASSWORD` first):
 cloudflared tunnel --url http://localhost:5000
 ```
 
+## Security checklist (do these once)
+
+Kora can't place trades, but the hub still shows your balance, positions and journal. Treat it as private.
+
+**Keep it private, never public**
+- [ ] Use `tailscale serve`, **never** `tailscale funnel`. Funnel publishes the dashboard to the whole internet.
+      Check with `tailscale serve status`: it should say the address is reachable from your tailnet only.
+- [ ] No port forwarding on your router. Start the dashboard the normal way (`py -3.13 scripts/run_dashboard.py`): it
+      listens on `127.0.0.1` only. Never add `--host 0.0.0.0` on the PC.
+- [ ] **No Remote Desktop (RDP) open to the internet.** If you ever need to control the PC remotely, turn RDP on only
+      for the Tailscale network (Windows Firewall rule scoped to `100.64.0.0/10`), or use Tailscale SSH. Never
+      forward port 3389.
+
+**Lock the Tailscale account**
+- [ ] Turn on two-factor sign-in for the account you use with Tailscale (Google, Microsoft or GitHub).
+- [ ] Admin console → **Settings → Device management → Device approval**: switch on manual approval, so a new device
+      can't join your network until you approve it.
+- [ ] Keep **key expiry** on (the default is 180 days) for phones and laptops. Re-authenticating twice a year is the price
+      of a lost phone not staying on your network forever.
+- [ ] If a device is lost: admin console → **Machines** → the device → **Remove**. Then change `DASHBOARD_PASSWORD`.
+- [ ] Optional, tighter: in **Access controls**, allow only your own devices to reach this PC on port 443:
+      ```json
+      {"grants": [{"src": ["autogroup:member"], "dst": ["tag:kora-pc"], "ip": ["443"]}]}
+      ```
+      Tag the PC `kora-pc` first (Machines → the PC → Edit ACL tags). Keep a copy of the old policy before you change it.
+
+**Lock the dashboard**
+- [ ] Set `DASHBOARD_PASSWORD` (below). The sign-in secret is generated once and kept in Kora's database, so you don't
+      need to set `FLASK_SECRET` yourself.
+- [ ] Never share the `ts.net` address in screenshots or chats. It isn't a secret on its own (Tailscale still checks the
+      device), but there's no reason to publish it.
+
+Nothing on this list needs a paid plan.
+
 ## Always set a dashboard password
 
 Before either option, add to `.env` and restart the dashboard:

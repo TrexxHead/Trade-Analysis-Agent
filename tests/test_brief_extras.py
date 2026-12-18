@@ -148,3 +148,31 @@ def test_send_records_suggestions_and_attaches_buttons(tmp_path, monkeypatch):
     ok, text = briefing.send(conn, "morning", datetime(2026, 12, 16, 7, 5).astimezone())
     assert ok and "Tap live / demo / skip" in text and "Spread" in text
     assert len(kv_get(conn, FW.KEY)) == 1 and buttons and "XAUUSD BUY" in buttons[0]["inline_keyboard"][0][0]["text"]
+
+
+def test_review_separates_decision_process_and_outcome():
+    from src.analyst import coach
+    t = {"symbol": "XAUUSD", "direction": "buy", "pnl": -1.0, "risk_amount": 1.0, "stop_loss": 99, "take_profit": 102,
+         "open_time": "2026-12-15T14:00:00+00:00", "close_time": "2026-12-15T15:00:00+00:00",
+         "notes": "H1 trend pullback into demand zone after a retest, stop under the swing, target 2R at the prior high"}
+    rv = coach.review(t, None, None, [], align="aligned")
+    ax = coach.separate(rv, t)
+    assert ax["decision"]["verdict"] == "sound" and ax["outcome"]["result"] == "loss"
+    assert ax["process"]["followed"] == ax["process"]["of"] == 4
+    assert "not a mistake" in ax["note"]
+    lucky = dict(t, pnl=2.0, notes="fomo, just went for it")
+    ax2 = coach.separate(coach.review(lucky, None, None, [], align="against"), lucky)
+    assert ax2["decision"]["verdict"] == "questionable" and "dangerous" in ax2["note"]
+    assert any(c["label"].startswith("No impulse") and c["ok"] is False for c in ax2["process"]["checks"])
+
+
+def test_weekly_adherence_is_factual_and_never_pushes_recovery(tmp_path):
+    from src.analyst import coach
+    from src.store.db import get_connection
+    conn = get_connection(tmp_path / "w.db")
+    ts = [{"symbol": "XAUUSD", "direction": "buy", "pnl": -1, "notes": "", "open_time": "2026-12-15T14:00:00+00:00"},
+          {"symbol": "XAUUSD", "direction": "sell", "pnl": 1, "stop_loss": 1, "notes": "trend break retest, stop above, target 2R",
+           "open_time": "2026-12-16T14:00:00+00:00"}]
+    out = " ".join(coach.weekly_adherence(conn, ts, "2026-12-14"))
+    assert "Process followed" in out and "Most common gap" in out and "Nothing to make back" in out
+    assert "recover" not in out.lower() and "size up" not in out.lower()

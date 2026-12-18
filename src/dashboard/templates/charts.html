@@ -18,10 +18,31 @@
     <div class="panel cpanel" id="cpanel">
       <div class="chead">
         <span class="cname">{{ meta.name if meta else code }}</span><span class="faint">{{ tf }}</span>
-        {% if cur %}<span class="mono c-{{ cur.chg_t }}" style="font-weight:600;font-size:16px" data-live="q:{{ code }}:price">{{ cur.price_s }}</span>
-        <span class="mono c-{{ cur.chg_t }}" style="font-size:12.5px"><span data-live="q:{{ code }}:chg">{{ cur.chg_s }}</span></span>{% endif %}
+        {% if cur %}<span class="mono c-{{ cur.chg_t }} rp-hide" style="font-weight:600;font-size:16px" data-live="q:{{ code }}:price">{{ cur.price_s }}</span>
+        <span class="mono c-{{ cur.chg_t }} rp-hide" style="font-size:12.5px"><span data-live="q:{{ code }}:chg">{{ cur.chg_s }}</span></span>{% endif %}
         <span class="mono faint" style="font-size:12px" id="ohlc"></span>
         <a class="mtf-link" href="/charts/mtf?code={{ code }}" title="4H → 1H → 15M side by side, linked in time" style="margin-left:auto;font-size:12.5px">4H · 1H · 15M</a>
+      </div>
+      <div class="rp-bar" id="rp-bar" hidden>
+        <b style="color:#bf9cff">Replay</b>
+        <select class="field" id="rp-start" title="Start how far back"><option value="100">100 bars back</option><option value="200" selected>200 bars back</option><option value="500">500 bars back</option></select>
+        <button class="obtn" id="rp-next" title="Next bar (→)">Next bar</button>
+        <button class="obtn" id="rp-play">Play</button>
+        <button class="obtn g" id="rp-buy">Practice buy</button><button class="obtn" id="rp-sell" style="color:#ff6b61">Practice sell</button>
+        <span class="faint" id="rp-status" style="font-size:12px"></span>
+        <button class="obtn" id="rp-exit" style="margin-left:auto">Exit replay</button>
+        <div class="faint" style="font-size:11.5px;flex-basis:100%">Future candles, live prices, Kora's current plan, your positions and strategy marks are hidden while you replay. Practice fills at the next bar's open, stop 1 ATR, target 2R, stop checked first. Practice results are kept apart: never in your journal, stats or Kora's evidence. <span id="rp-sum"></span></div>
+      </div>
+      <div class="la-pop" id="la-pop" hidden>
+        <div class="la-form">
+          <select class="field" id="la-kind"><option value="touch">Price touches</option><option value="close_above">{{ tf }} candle closes above</option><option value="close_below">{{ tf }} candle closes below</option></select>
+          <input class="field" id="la-price" type="number" step="any" placeholder="Price">
+          <select class="field" id="la-hours"><option value="4">for 4 h</option><option value="24" selected>for 24 h</option><option value="72">for 3 days</option><option value="168">for a week</option></select>
+          <input class="field" id="la-note" placeholder="Note (optional)" maxlength="200">
+          <button class="btn-pri" id="la-add" type="button">Add</button>
+        </div>
+        <div class="faint" style="font-size:11.5px;margin:6px 0">Fires once, then it's done. Informational only: it never becomes a setup, a decision or an order. Quiet hours and mute still apply.</div>
+        <div id="la-list"></div>
       </div>
       <div class="cbar">
         <button class="obtn" id="btn-ind"><i data-lucide="activity"></i>Indicators</button>
@@ -35,6 +56,8 @@
         </select>
         <span id="strat-stats" class="note"></span>
         <button class="obtn g" id="btn-build" title="Turn the indicators on this chart into a strategy you can test"><i data-lucide="git-branch"></i>Build strategy</button>
+        <button class="obtn" id="btn-replay" title="Practise on history: future candles are hidden"><i data-lucide="rewind"></i>Replay</button>
+        <button class="obtn" id="btn-lalert" title="Tell me when price touches or closes beyond a line (informational, never a signal)"><i data-lucide="bell-plus"></i>Line alert <span class="sbadge" id="la-n"></span></button>
         <span style="flex:1"></span>
         <button class="fchip on" data-show="levels">S/R</button>
         <button class="fchip on" data-show="trades">My trades</button>
@@ -71,7 +94,7 @@
     </div>
 
     <div class="cside">
-      <div class="panel flush">
+      <div class="panel flush rp-hide">
         <div style="padding:14px 16px 6px"><h3 class="h3">Watchlist</h3></div>
         {% for r in watched %}
         <a href="/charts?code={{ r.code }}&tf={{ tf }}" class="drow" style="grid-template-columns:1fr auto;padding:8px 16px;{% if r.code == code %}background:rgba(255,255,255,.06){% endif %}">
@@ -81,7 +104,7 @@
         {% endfor %}
         <div style="padding:8px 16px 12px"><a href="/settings#watchlist" class="note" style="color:var(--b)">Edit watchlist</a></div>
       </div>
-      <div class="panel" id="kora-side">
+      <div class="panel rp-hide" id="kora-side">
         <h3 class="h3" style="margin-bottom:8px">Kora on {{ code }}</h3>
         <div class="note" id="kora-side-body">Loading…</div>
         <a href="/kora/{{ code }}" class="obtn b" style="margin-top:12px;justify-content:center;width:100%">Full breakdown</a>
@@ -98,6 +121,7 @@
 <script>
 (function(){
   const K = window.KORA, code = {{ code|tojson }}, tf = {{ tf|tojson }}, T = K.INDICATOR_TYPES, TOOLS = K.CHART_TOOLS;
+  const RP = { on: false, full: null, latest: null, i: 0, open: null, timer: null };     // replay state (K13-a)
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const ohlc = K.$('#ohlc');
   let count = 1500;
@@ -109,8 +133,92 @@
       ohlc.innerHTML = `O ${K.fm(k.open,d)} H ${K.fm(k.high,d)} L ${K.fm(k.low,d)} C ${K.fm(k.close,d)} <span class="c-${ch >= 0 ? 'g' : 'r'}">${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%</span>`; },
     onTool: (t) => K.$$('#rail [data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === t)),
     onSelect: (d) => showSel(d),
-    onNeedMore: async (done) => { if (count >= 5000) return done(); count = Math.min(5000, count * 2); await load(true); done(); },
+    onNeedMore: async (done) => { if (RP.on || count >= 5000) return done(); count = Math.min(5000, count * 2); await load(true); done(); },
   });
+
+  // ---------------------------------------------------------------- replay (K13-a)
+  function rpAtr(c, n = 14) { let s = 0, k = 0; for (let i = Math.max(1, c.length - n); i < c.length; i++) { const p = c[i - 1].close, b = c[i];
+    s += Math.max(b.high - b.low, Math.abs(b.high - p), Math.abs(b.low - p)); k++; } return k ? s / k : 0; }
+  function rpRender() {
+    const f = RP.full, vis = f.candles.slice(0, RP.i), ov = [];
+    if (RP.open && RP.open.entry != null) {
+      ov.push({ price: RP.open.entry, label: 'Practice ' + RP.open.dir, color: '#bf9cff', dash: false, width: 1.4 },
+              { price: RP.open.stop, label: 'Practice SL', color: '#bf9cff', dash: true }, { price: RP.open.tp, label: 'Practice TP', color: '#bf9cff', dash: true });
+    }
+    const atEdge = !chart.view || !chart.data || chart.view.end >= chart.data.candles.length - 1;
+    chart.set({ ...f, candles: vis, overlays: ov, levels: [], plan: null, trades: [] });
+    if (atEdge || RP.jump) { RP.jump = false; chart.resetView(); }       // follow the newest visible bar unless you've panned back
+    chart.req();
+    const last = vis[vis.length - 1];
+    K.$('#rp-status').textContent = `${new Date(last.time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} · ${f.candles.length - RP.i} bars hidden`
+      + (RP.open ? (RP.open.entry == null ? ` · ${RP.open.dir} fills at the next open` : ` · in a practice ${RP.open.dir}`) : '');
+  }
+  async function rpStep() {
+    if (RP.i >= RP.full.candles.length) { rpPause(); K.toast('End of history: exit replay to see the live chart.'); return; }
+    const b = RP.full.candles[RP.i]; RP.i += 1;
+    const o = RP.open;
+    if (o) {
+      if (o.entry == null) {                                  // fill at this bar's open
+        const a = o.atr; o.entry = b.open; o.entry_time = b.time;
+        o.stop = o.dir === 'buy' ? b.open - a : b.open + a; o.tp = o.dir === 'buy' ? b.open + 2 * a : b.open - 2 * a;
+      }
+      const long = o.dir === 'buy', risk = Math.abs(o.entry - o.stop);
+      let exit = null;
+      if (long ? b.low <= o.stop : b.high >= o.stop) exit = (long ? Math.min(b.open, o.stop) : Math.max(b.open, o.stop));    // stop first
+      else if (b.time !== o.entry_time && (long ? b.high >= o.tp : b.low <= o.tp)) exit = o.tp;                            // no target on the fill bar
+      if (exit != null) {
+        const r = ((long ? exit - o.entry : o.entry - exit) / risk);
+        RP.open = null;
+        const res = await K.post('/api/replay-practice', { code, tf, direction: o.dir, entry: o.entry, stop: o.stop, tp: o.tp,
+          entered_at: o.entry_time, exit_at: b.time, exit_price: exit, r: Math.round(r * 100) / 100 });
+        K.toast(`Practice ${o.dir}: ${r >= 0 ? '+' : ''}${r.toFixed(2)}R (practice only)`); rpSummary(res.summary);
+      }
+    }
+    rpRender();
+  }
+  function rpSummary(sm) { if (!sm) return; K.$('#rp-sum').textContent = sm.n ? `Your practice so far: ${sm.n} trades, ${sm.avg_r >= 0 ? '+' : ''}${sm.avg_r.toFixed(2)}R avg.` : ''; }
+  function rpPause() { clearInterval(RP.timer); RP.timer = null; K.$('#rp-play').textContent = 'Play'; }
+  function rpStart() {
+    if (!RP.latest || !RP.latest.candles || RP.latest.candles.length < 150) { K.toast('Not enough history loaded to replay.'); return; }
+    RP.on = true; RP.full = JSON.parse(JSON.stringify(RP.latest)); RP.open = null;
+    RP.i = Math.max(60, RP.full.candles.length - parseInt(K.$('#rp-start').value, 10));
+    chart.setMarks(null); K.$('#rp-bar').hidden = false; document.body.classList.add('replaying'); RP.jump = true; rpRender();
+    fetch('/api/replay-practice').then((r) => r.json()).then((r) => rpSummary(r.summary));
+  }
+  function rpExit() { rpPause(); RP.on = false; RP.open = null; K.$('#rp-bar').hidden = true; document.body.classList.remove('replaying'); if (RP.latest) { chart.set(RP.latest); chart.resetView(); chart.req(); } loadMarks(); }
+  K.$('#btn-replay').onclick = () => (RP.on ? rpExit() : rpStart());
+  K.$('#rp-exit').onclick = rpExit;
+  K.$('#rp-start').onchange = () => { if (RP.on) { RP.open = null; RP.i = Math.max(60, RP.full.candles.length - parseInt(K.$('#rp-start').value, 10)); RP.jump = true; rpRender(); } };
+  K.$('#rp-next').onclick = rpStep;
+  K.$('#rp-play').onclick = () => { if (RP.timer) return rpPause(); RP.timer = setInterval(rpStep, 600); K.$('#rp-play').textContent = 'Pause'; };
+  const rpOpen = (dir) => { if (!RP.on) return; if (RP.open) { K.toast('One practice trade at a time.'); return; }
+    RP.open = { dir, entry: null, atr: rpAtr(RP.full.candles.slice(0, RP.i)) }; rpRender(); };
+  K.$('#rp-buy').onclick = () => rpOpen('buy'); K.$('#rp-sell').onclick = () => rpOpen('sell');
+  document.addEventListener('keydown', (e) => { if (RP.on && e.key === 'ArrowRight' && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) { e.preventDefault(); rpStep(); } });
+
+  // ---------------------------------------------------------------- line alerts (K13-b)
+  let lalerts = [];
+  const laPop = K.$('#la-pop');
+  chart.addLayer({ over(x, api) {
+    if (RP.on) return;                           // replay: today's alert lines don't belong on the past
+    lalerts.filter((a) => a.status === 'active').forEach((a) => { const y = chart.priceToY(a.price); if (y < 0 || y > api.mainH) return;
+      x.strokeStyle = '#ffc34d'; x.globalAlpha = 0.8; x.setLineDash([1, 3]); x.beginPath(); x.moveTo(0, y); x.lineTo(api.plotW, y); x.stroke();
+      x.setLineDash([]); x.fillStyle = '#ffc34d'; x.font = api.font; x.fillText('🔔 ' + (a.kind === 'touch' ? 'touch' : a.kind === 'close_above' ? 'close above' : 'close below'), 6, y - 4); x.globalAlpha = 1; }); } });
+  async function laLoad() {
+    const r = await (await fetch('/api/line-alerts?code=' + code)).json(); lalerts = r.alerts || [];
+    const act = lalerts.filter((a) => a.status === 'active'); K.$('#la-n').textContent = act.length || '';
+    K.$('#la-list').innerHTML = lalerts.slice(0, 12).map((a) => `<div class="srow"><span>${a.kind.replace('_', ' ')} ${a.price}${a.kind !== 'touch' ? ' (' + a.tf + ')' : ''}${a.note ? ' · ' + esc(a.note) : ''}</span>
+      <span>${a.status === 'active' ? `until ${new Date(a.expires_at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })} <button class="obtn" data-la-rm="${a.id}">Remove</button>` : a.status}</span></div>`).join('') || '<div class="faint" style="font-size:12px">No line alerts on ' + code + '.</div>';
+    K.$$('[data-la-rm]').forEach((b) => b.onclick = async () => { await K.post('/api/line-alerts', { action: 'remove', id: b.dataset.laRm }); laLoad(); });
+    chart.req();
+  }
+  K.$('#btn-lalert').onclick = () => { laPop.hidden = !laPop.hidden;
+    if (!laPop.hidden && chart.data && !K.$('#la-price').value) { const c = chart.data.candles; K.$('#la-price').value = c[c.length - 1].close; } };
+  K.$('#la-add').onclick = async () => {
+    const r = await K.post('/api/line-alerts', { code, tf, kind: K.$('#la-kind').value, price: parseFloat(K.$('#la-price').value),
+      hours: parseFloat(K.$('#la-hours').value), note: K.$('#la-note').value });
+    K.toast(r.ok ? 'Line alert set' : (r.message || 'Couldn\'t set it')); if (r.ok) { K.$('#la-note').value = ''; laLoad(); } };
+  laLoad();
 
   // ---------------------------------------------------------------- market structure layer
   const SKEY = 'kora-structure', SE = K.Structure.ELEMENTS;
@@ -265,12 +373,14 @@
 
   async function load(more) {
     const r = await fetch(`/api/chart/${code}?tf=${tf}&count=${count}`); const d = await r.json();
+    if (!d.error) RP.latest = d;
+    if (RP.on) return;                      // replay keeps its own frozen copy; nothing from "now" leaks in
     if (d.error) { const m = K.$('#chart-msg'); m.textContent = d.error; m.style.display = 'block'; K.$('#chart').style.display = 'none'; return; }
     if (more) chart._prepending = true;
     chart.set(d);
     const side = K.$('#kora-side-body');
-    if (d.plan) { K.$('#plan-note').textContent = `Kora plan: ${d.plan.title} · ${d.plan.grade}-grade · ${d.plan.confidence}%`;
-      side.innerHTML = `<div style="color:var(--text);font-weight:600">${esc(d.plan.title)}</div><div style="margin-top:4px">${d.plan.grade}-grade · ${d.plan.confidence}% confidence</div><div style="margin-top:6px">${esc(d.plan.levels || '')}</div>`; }
+    if (d.plan) { K.$('#plan-note').textContent = `Kora plan: ${d.plan.title} · ${d.plan.grade}-grade · score ${d.plan.confidence}`;
+      side.innerHTML = `<div style="color:var(--text);font-weight:600">${esc(d.plan.title)}</div><div style="margin-top:4px">${d.plan.grade}-grade · setup score ${d.plan.confidence} (not a win probability)</div><div style="margin-top:6px">${esc(d.plan.levels || '')}</div>`; }
     else side.textContent = d.bias ? `Bias ${d.bias.toLowerCase()} — no setup on the execution timeframe right now.` : 'Not analysed yet — start the Kora service.';
   }
   loadTemplates().then(() => { chart.setIndicators(inds); renderList(); drawAdd(); load().then(() => {
@@ -279,7 +389,7 @@
     if (qs0.get('ask') === '1') kora.toggle(true);
   }); });
   setInterval(() => load(), 60000);
-  K.onLive.push((d) => chart.live(d.quotes[code]));
+  K.onLive.push((d) => { if (!RP.on) chart.live(d.quotes[code]); });
   if (window.lucide) lucide.createIcons();
 })();
 </script>

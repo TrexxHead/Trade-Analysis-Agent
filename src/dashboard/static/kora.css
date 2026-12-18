@@ -557,3 +557,12 @@ fieldset:disabled .bx,fieldset:disabled [data-add]{display:none}
   .mtf-grip span{display:block;width:40px;height:4px;border-radius:2px;background:rgba(255,255,255,.3);margin:8px auto 0}
   .mtf{padding-bottom:90px}
 }
+.src-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:8px;margin-bottom:12px}
+.src-form textarea{grid-column:1/-1;resize:vertical}.src-form .btn-pri{justify-self:start}
+.src-row{border-top:1px solid rgba(255,255,255,.06);padding:10px 0;overflow-wrap:anywhere}
+.src-act{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center}.src-act .field{width:auto;max-width:100%}
+.la-pop{background:rgba(255,255,255,.03);border:1px solid rgba(255,195,77,.25);border-radius:12px;padding:10px 12px;margin:6px 0}
+.la-form{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.la-form .field{width:auto;max-width:100%}.la-form #la-price{width:130px}
+.rp-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:rgba(191,156,250,.06);border:1px solid rgba(191,156,250,.3);border-radius:12px;padding:8px 12px;margin:6px 0}
+.rp-bar .field{width:auto}
+.replaying .rp-hide{visibility:hidden}

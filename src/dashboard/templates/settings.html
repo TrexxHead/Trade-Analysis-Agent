@@ -26,6 +26,9 @@
       </div>
       {% endfor %}
       <div style="display:flex;align-items:center;gap:10px;margin-top:4px"><button class="obtn b" id="llm-test" type="button">Test Claude</button><span class="note" id="llm-res">Sends a few tokens to Haiku to prove the key works.</span></div>
+      {% set lu = llm_st.usage %}
+      {% if lu %}<div class="note" style="margin-top:2px">Claude use today: <b>{{ '{:,}'.format(lu.today.tokens) }}</b> of {{ '{:,}'.format(lu.budget.daily_tokens) }} tokens · {{ lu.today.calls }} of {{ lu.budget.daily_calls }} calls{% if lu.today.refused %} · <span class="c-a">{{ lu.today.refused }} refused over the cap</span>{% endif %}. This month: {{ '{:,}'.format(lu.month.tokens) }} of {{ '{:,}'.format(lu.budget.monthly_tokens) }}. Over a cap, chat pauses and briefs use Kora's rule-based text; analysis, decisions and alerts never depend on Claude.
+        <span style="display:inline-flex;gap:6px;align-items:center;margin-left:4px">Daily cap <input id="llm-cap" type="number" min="10000" step="10000" value="{{ lu.budget.daily_tokens }}" style="width:110px"> tokens <button class="obtn" id="llm-cap-save" type="button">Save</button></span></div>{% endif %}
       {% if hb.errors %}<div class="warn"><i data-lucide="alert-triangle"></i><span>Instrument errors: {% for k, v in hb.errors.items() %}<b class="mono">{{ k }}</b> {{ v }}{{ '; ' if not loop.last }}{% endfor %} — check the symbol names in config/instruments.yaml match your MT5 Market Watch.</span></div>{% endif %}
     </div>
   </div>
@@ -198,6 +201,9 @@
   };
   K.$('#llm-test').onclick = async () => { K.$('#llm-res').textContent = 'Testing…';
     const r = await K.post('/api/llm/test', {}); K.$('#llm-res').textContent = (r.ok ? '✓ ' : '✗ ') + r.message; };
+  const capBtn = K.$('#llm-cap-save');
+  if (capBtn) capBtn.onclick = async () => { const v = parseInt(K.$('#llm-cap').value, 10); if (!v) return;
+    await K.post('/api/settings', { llm_budget: { daily_tokens: v } }); K.toast('Daily Claude cap saved'); };
   K.$('#s-save').onclick = async () => {
     const r = await K.post('/api/settings', { interval_minutes: K.$('#s-interval').value, alert_threshold: K.$('#s-threshold').value,
       risk_pct: K.$('#s-risk').value, max_risk_pct: K.$('#s-maxrisk').value, min_rr: K.$('#s-minrr').value, appetite: K.$('#s-appetite').value,

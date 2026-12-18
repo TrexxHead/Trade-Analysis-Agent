@@ -194,3 +194,44 @@ def test_confidence_parts_never_invent_a_probability():
     assert CF.parts(rep, cand, None, cal)["parts"][2]["value"] == 0.61
     bad = CF.parts({"code": "X", "bar_closed": False, "data_quality": {"grade": "bad", "issues": ["3 gaps"]}}, cand, None, None)
     assert bad["parts"][0]["value"] == "bad"
+
+
+# --- feedback -> experiment (K11-c) and the source registry (K12-a) --------------------------------------------
+
+def test_feedback_opens_an_experiment_and_its_closure_is_logged(tmp_path, monkeypatch):
+    import src.dashboard.app as A
+    from src.feedback import store as FB
+    db = tmp_path / "w.db"
+    monkeypatch.setattr(A, "_conn", lambda: get_connection(db))
+    monkeypatch.setattr(A, "DASHBOARD_PASSWORD", None)
+    conn = get_connection(db)
+    it = FB.capture(conn, "missed_setup", "Crash 1000 spike reversal at 14:20 wasn't flagged", code="CRASH1000", target_kind="chart")
+    c = A.app.test_client()
+    assert c.post(f"/api/feedback/{it['capture_id']}/experiment", json={}).status_code == 409      # triage first
+    c.post(f"/api/feedback/{it['capture_id']}", json={"status": "triaged", "why": "worth a look"})
+    r = c.post(f"/api/feedback/{it['capture_id']}/experiment", json={}).get_json()
+    assert r["ok"] and r["experiment_id"].startswith("EXP-FEED-") and r["item"]["status"] == "testing"
+    c.post(f"/api/feedback/{it['capture_id']}", json={"status": "done", "why": "tested on M5: -0.08R after costs"})
+    m = EX.manual(conn, "feedback")[0]
+    assert m["summary"]["outcome"] == "done" and "-0.08R" in m["summary"]["note"]
+    assert any(v["field"] == "experiment_id" for v in FB.revisions(conn, it["capture_id"]))
+
+
+def test_source_registry_is_untrusted_and_append_only(tmp_path):
+    c = _conn(tmp_path)
+    with pytest.raises(ValueError):
+        EX.add_source(c, "file:///etc/passwd", "a long enough claim here")
+    with pytest.raises(ValueError):
+        EX.add_source(c, "https://x.example/v", "works great")                    # not testable
+    sid = EX.add_source(c, "https://x.example/v", "XAGUSD H1: RSI(2) under 10 then reclaim averages > 0.2R after costs",
+                        author="someone", market="xagusd")
+    with pytest.raises(sqlite3.DatabaseError):
+        c.execute("UPDATE exp_sources SET hypothesis = 'changed' WHERE id = ?", (sid,))
+    with pytest.raises(sqlite3.DatabaseError):
+        c.execute("DELETE FROM exp_sources")
+    rid = EX.source_experiment(c, sid)
+    assert EX.source_experiment(c, sid) == rid                                    # one experiment per source
+    EX.set_source_status(c, sid, "not_supported", "OOS -0.11R over 64 trades")
+    src = EX.sources(c)[0]
+    assert src["status"] == "not_supported" and src["market"] == "XAGUSD"
+    assert EX.manual(c, "source")[0]["summary"]["outcome"] == "not_supported"

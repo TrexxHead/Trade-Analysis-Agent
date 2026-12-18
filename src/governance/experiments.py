@@ -39,7 +39,18 @@ CREATE TRIGGER IF NOT EXISTS exp_h_immutable BEFORE UPDATE ON exp_holdout_log
 BEGIN SELECT RAISE(ABORT, 'exp_holdout_log is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS exp_h_no_delete BEFORE DELETE ON exp_holdout_log
 BEGIN SELECT RAISE(ABORT, 'exp_holdout_log is append-only'); END;
+CREATE TABLE IF NOT EXISTS exp_sources (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, added_at TEXT NOT NULL, url TEXT NOT NULL, author TEXT, published TEXT,
+    title TEXT, market TEXT, hypothesis TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'new', experiment_id TEXT,
+    status_note TEXT, updated_at TEXT
+);
+CREATE TRIGGER IF NOT EXISTS exp_src_claim_fixed BEFORE UPDATE OF url, author, published, title, market, hypothesis, added_at
+ON exp_sources BEGIN SELECT RAISE(ABORT, 'a source''s original claim is never edited'); END;
+CREATE TRIGGER IF NOT EXISTS exp_src_no_delete BEFORE DELETE ON exp_sources
+BEGIN SELECT RAISE(ABORT, 'exp_sources keeps every source'); END;
 """
+SOURCE_STATUSES = {"new": "Not tested", "testing": "Being tested", "supported": "Held up in our tests",
+                   "not_supported": "Didn't hold up", "rejected": "Not testable / not worth testing"}
 
 STAGES = ("discovery", "robustness", "validation", "holdout", "born")
 _READY: set = set()
@@ -170,3 +181,90 @@ def record_research(conn, store: dict, now=None) -> int:
         finish_run(conn, rid, len(rows), {"tested": sum(1 for r in rows if r.get("status") == "tested"),
                                           "promoted": sum(1 for r in rows if r.get("promoted"))})
     return n
+
+
+# ---- manual experiments (K11-c, K12-a): a feedback item or an outside source opens one; closing it is logged
+def open_manual(conn, kind: str, ref: str, hypothesis: str, code: str | None = None, now=None) -> str:
+    """Open (or return the already-open) experiment for one feedback item / source. Never changes a strategy."""
+    ensure(conn)
+    for r in conn.execute("SELECT run_id, windows_json, summary_json FROM exp_runs WHERE kind = ?", (kind,)):
+        w = json.loads(r[1] or "null") or {}
+        if w.get("ref") == ref and not (json.loads(r[2] or "null") or {}).get("closed"):
+            return r[0]
+    rid = "EXP-" + kind.upper()[:4] + "-" + hashlib.sha1(f"{ref}|{_now(now)}".encode()).hexdigest()[:8]
+    conn.execute("INSERT INTO exp_runs (run_id, kind, code, started_at, windows_json, summary_json) VALUES (?, ?, ?, ?, ?, ?)",
+                 (rid, kind, code, _now(now), json.dumps({"ref": ref, "hypothesis": hypothesis[:600]}),
+                  json.dumps({"status": "open"})))
+    conn.commit()
+    return rid
+
+
+def close_manual(conn, run_id: str, outcome: str, note: str = "", now=None) -> bool:
+    """Log the closure (outcome: done / rejected / ...). Returns False if it was already closed or doesn't exist."""
+    ensure(conn)
+    r = conn.execute("SELECT summary_json FROM exp_runs WHERE run_id = ?", (run_id,)).fetchone()
+    if not r or (json.loads(r[0] or "null") or {}).get("closed"):
+        return False
+    finish_run(conn, run_id, 0, {"status": "closed", "closed": _now(now), "outcome": outcome, "note": note[:400]})
+    return True
+
+
+def manual(conn, kind: str | None = None, limit: int = 50) -> list[dict]:
+    ensure(conn)
+    q = "SELECT * FROM exp_runs WHERE kind IN ('feedback', 'source')" + (" AND kind = ?" if kind else "") + " ORDER BY started_at DESC LIMIT ?"
+    out = []
+    for r in conn.execute(q, ((kind, limit) if kind else (limit,))):
+        d = dict(r)
+        d["windows"] = json.loads(d.pop("windows_json") or "null") or {}
+        d["summary"] = json.loads(d.pop("summary_json") or "null") or {}
+        out.append(d)
+    return out
+
+
+# ---- source registry (K12-a): outside trading ideas are untrusted claims until tested. Nothing here can promote,
+# approve or alert; a source only ever becomes an experiment that goes through research / the lab like any idea.
+def add_source(conn, url: str, hypothesis: str, author: str | None = None, published: str | None = None,
+               title: str | None = None, market: str | None = None, now=None) -> int:
+    ensure(conn)
+    url, hypothesis = (url or "").strip(), (hypothesis or "").strip()
+    if not url.lower().startswith(("http://", "https://")):
+        raise ValueError("the source needs a web address (http or https)")
+    if len(hypothesis) < 15:
+        raise ValueError("write the claim as something testable, e.g. 'XAGUSD H1: RSI(2) < 10 then a close above the 5 EMA "
+                         "averages > 0.2R after costs'")
+    cur = conn.execute("INSERT INTO exp_sources (added_at, url, author, published, title, market, hypothesis) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                       (_now(now), url[:500], (author or "")[:120] or None, (published or "")[:20] or None, (title or "")[:200] or None,
+                        (market or "").upper()[:20] or None, hypothesis[:1000]))
+    conn.commit()
+    return cur.lastrowid
+
+
+def set_source_status(conn, sid: int, status: str, note: str = "", now=None) -> None:
+    ensure(conn)
+    if status not in SOURCE_STATUSES:
+        raise ValueError(f"unknown status {status}")
+    row = conn.execute("SELECT experiment_id FROM exp_sources WHERE id = ?", (sid,)).fetchone()
+    if not row:
+        raise ValueError("no such source")
+    conn.execute("UPDATE exp_sources SET status = ?, status_note = ?, updated_at = ? WHERE id = ?", (status, note[:400], _now(now), sid))
+    conn.commit()
+    if row[0] and status in ("supported", "not_supported", "rejected"):
+        close_manual(conn, row[0], status, note, now)
+
+
+def source_experiment(conn, sid: int, now=None) -> str:
+    ensure(conn)
+    r = conn.execute("SELECT hypothesis, market, experiment_id FROM exp_sources WHERE id = ?", (sid,)).fetchone()
+    if not r:
+        raise ValueError("no such source")
+    if r[2]:
+        return r[2]
+    rid = open_manual(conn, "source", f"src-{sid}", r[0], r[1], now)
+    conn.execute("UPDATE exp_sources SET experiment_id = ?, status = 'testing', updated_at = ? WHERE id = ?", (rid, _now(now), sid))
+    conn.commit()
+    return rid
+
+
+def sources(conn, limit: int = 100) -> list[dict]:
+    ensure(conn)
+    return [dict(r) for r in conn.execute("SELECT * FROM exp_sources ORDER BY id DESC LIMIT ?", (limit,))]

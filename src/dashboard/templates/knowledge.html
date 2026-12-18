@@ -40,6 +40,7 @@
             <input class="field kn-exp" placeholder="Experiment ID (optional)" value="{{ r.experiment_id or '' }}" maxlength="120">
             <input class="field kn-why" placeholder="Why (kept in the history)" maxlength="500">
             <button class="obtn b kn-save">Save</button>
+            {% if r.status != 'new' and not (r.experiment_id or '').startswith('EXP-') %}<button class="obtn kn-exp-open" title="Record this as an experiment in the registry (Research page)">Open experiment</button>{% endif %}
           </div>
           {% if r.revisions %}<details class="kn-hist"><summary>History ({{ r.revisions|length }})</summary>
             {% for v in r.revisions %}<div class="faint" style="font-size:12px"><span data-localtime="{{ v.at }}" data-fmt="datetime"></span> · {{ v.actor }} ({{ v.origin }}): {{ v.field }} {{ v.old or '—' }} → <b style="color:#fff">{{ v.new or '—' }}</b>{% if v.why %} · “{{ v.why }}”{% endif %}</div>{% endfor %}
@@ -124,6 +125,11 @@
     const r = await K.post('/api/feedback/conflict/' + b.dataset.conflict, { keep: b.dataset.keep });
     K.toast(r.ok ? 'Settled' : (r.message || 'Could not settle'));
     if (r.ok) location.reload();
+  });
+  K.$$('.kn-exp-open').forEach((b) => b.onclick = async () => {
+    const it = b.closest('[data-cid]'); if (!it) return;
+    const r = await K.post('/api/feedback/' + it.dataset.cid + '/experiment', { why: K.$('.kn-why', it).value.trim() || undefined });
+    K.toast(r.ok ? 'Experiment ' + r.experiment_id + ' opened' : r.message); if (r.ok) setTimeout(() => location.reload(), 600);
   });
 })();
 </script>

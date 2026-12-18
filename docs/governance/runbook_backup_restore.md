@@ -22,6 +22,27 @@ Snapshots go to `backups/` in the repo folder. It is gitignored and never commit
 - **Failures are visible:** a failing backup (bad key, full disk) shows on Approvals → Service health, in Telegram
   `/status` and once in Kora's decision feed. Kora retries every 10 minutes.
 
+## Recovery targets (RPO / RTO)
+
+These are proposed targets. Confirm or change them; they're also listed under "Policy decisions waiting for you" in
+`CHECKLIST.md`.
+
+| Target | Proposed | What it means |
+|---|---|---|
+| **RPO, local** | 1 hour | At most an hour of Kora's records lost if `trades.db` breaks (hourly snapshots). |
+| **RPO, offsite** | 24 hours | At most a day lost if the PC itself is lost. This only holds once you set `KORA_BACKUP_OFFSITE_DIR` with an encryption key. |
+| **RTO** | 2 hours | Back up and running, following "Real recovery" below. |
+
+The broker keeps your real trade history, so a restore never loses trades themselves: MT5 re-syncs them. What a
+lost database would cost is Kora's own records: decisions, plans, journal notes, approvals and feedback.
+
+**Timed restore drill:** restores the newest snapshot into a throwaway folder, checks every hash, the integrity and
+the row counts, times it, and compares the snapshot's age with the RPO. The result shows in health
+(`/healthz` → `backup.drill`). Run it monthly, or after changing anything about backups:
+```bash
+py -3.13 scripts/backup_kora.py --drill
+```
+
 ## Commands
 
 Snapshot now:

@@ -1,0 +1,106 @@
+# Kora data dictionary (K00)
+
+This lists every table and stored key that Kora writes. The data lives on your PC in `data/trades.db` and
+`data/candles.db` (both SQLite in WAL mode). **None of it is ever committed to Git.** Backups go to `backups/`,
+encrypted when `KORA_BACKUP_KEY` is set.
+
+**Append-only** means database triggers block `UPDATE` and `DELETE` on the row, or on the fields that matter, so the
+record can't be rewritten after the fact. Corrections are new rows that point back at the old one.
+
+**Private** means the field can hold account data, so it never goes to Notion or Sheets, PRs or published docs.
+
+The schema comes from a fresh database; regenerate it with the snippet at the end if tables change.
+
+## `data/candles.db`
+
+| Table | What it holds | Key columns | Written by |
+|---|---|---|---|
+| `candles` | The local candle store, growing over time | `src, code, tf, time` (primary key), `open, high, low, close, volume` | `src/store/candles.py`, every scan and history sync |
+
+## `data/trades.db`: governance ledger (Policy P1)
+
+| Table | What it holds | Notes |
+|---|---|---|
+| `gov_signals` | One row per distinct setup signal: market, timeframe, direction, entry/stop/targets, planned R, first/last seen, `valid_until`, data and quote time, feed, account mode, policy, engine and feature-schema versions, context snapshot | Append-only. `signal_key` gives each signal a lasting identity, so an expired one is never revived. |
+| `gov_decisions` | Every fail-closed decision: status, reason codes, evaluation and expiry times, the decision it supersedes, whether it alerted | Append-only. The source for Today, briefs, Telegram `/status` and `/api/decisions`. |
+| `gov_lifecycle_events` | Strategy-scope lifecycle moves (discovered → … → approved / quarantined / retired), with who did it (you or Kora), the reason, the evidence and the expiry | Append-only. Only you can write an approval. |
+| `gov_strategy_versions` | Each rule version a setup has run under (rules JSON) | Append-only. Approvals are tied to one version. |
+| `gov_incidents` | Outages and problems: `scan_gap`, `feed_fallback`, `backup`, data quality. Start, detection and resolution times | Append-only apart from resolving. Feeds the Data health page and the uptime baseline. |
+| `gov_instruments` | The instrument registry: symbol, aliases, asset class, session time zone, hours, feeds, digits | Refreshed at service start. |
+| `gov_spread_obs` | Spread observations (bid/ask/spread per market and time) | Append-only. Used for cost estimates. |
+| `gov_trade_links` | Links your trades to the signal they matched, with how (manual or auto), the entry difference in R and the minutes after | Append-only. **Private** (it holds your trades). |
+| `gov_scan_stats` | Per-scan counts and duration | For the audit and health. |
+
+## `data/trades.db`: research and experiments
+
+| Table | What it holds | Notes |
+|---|---|---|
+| `exp_runs` | Every research or lab run: kind, market, timeframe, seed, bars, dataset, engine version, costs, windows, number of trials, summary | The registry that makes multiple-testing haircuts possible. |
+| `exp_candidates` | Each idea tested in a run: family, parameter hash, stage reached, status, reasons, results | Append-only. |
+| `exp_holdout_log` | Every look at the holdout window, with how many times that idea had looked before | Append-only. It shows how much the holdout has been reused. |
+| `exp_sources` | Outside ideas: URL, author, date, title, market, a testable hypothesis, status, linked experiment | Append-only claim fields. Treated as untrusted; can never promote anything. |
+
+## `data/trades.db`: feedback
+
+| Table | What it holds | Notes |
+|---|---|---|
+| `fb_items` | Each piece of feedback: category, severity, rating, note, what it was about (decision, chart, alert…), market, page, status, linked experiment | Append-only. Status changes go through `fb_revisions`. |
+| `fb_revisions` | Every change to a feedback item: field, old, new, who, why | Append-only. |
+| `fb_outbox` | Messages waiting to mirror to Notion or Sheets, with attempts and errors | Mirrors are **off** until you approve a workspace and the data scope. |
+| `fb_inbox` | Replies pulled back from a mirror | Append-only. |
+
+## `data/trades.db`: Kora's analysis and forward record
+
+| Table | What it holds | Notes |
+|---|---|---|
+| `analyses` | Each market report from a scan (bias, conviction, full report JSON) | The latest one per market drives the hub. |
+| `decisions` | Kora's decision log (the human-readable lines on the Agent page: START, GAP, alerts sent) | Not the policy decisions; those are `gov_decisions`. |
+| `kora_plans` | Every A/B plan Kora recorded, then its outcome on real candles: fill, exit, gross/net R, costs, severe-cost R, MFE/MAE, ambiguity | Kora's forward track record, kept apart from backtests. |
+| `setup_stats` | Calibration results per market, setup and direction: n, wins, average R, expectancy | Rebuilt by calibration on sim-1.0. |
+| `paper_trades` | Paper (simulated) trades for training-mode setups and rule strategies | Labelled paper everywhere. |
+| `alerts_sent` | Dedupe keys for alerts already sent | Stops repeats. |
+| `scan_status` | Last scan per symbol and timeframe, with any error | |
+| `quotes` | Latest quote per market | Overwritten each minute. |
+
+## `data/trades.db`: your account and journal (all **private**)
+
+| Table | What it holds |
+|---|---|
+| `trades` | Your closed trades from MT5 (live and demo, tagged by `source` and `account_id`): symbol, direction, volume, times, prices, P/L, balance after |
+| `trade_annotations` | Your journal entry per trade: setup, emotion, notes, risk, Kora's saved review, extra details |
+| `trade_charts` | A candle window stored around each closed trade, for journal thumbnails |
+| `trade_flags` | Rule breaches found in a trade (for the Mistakes page) |
+| `trade_proposals` | Legacy table from before ADR-001. Kora no longer writes to it; it stays so nothing is deleted. |
+
+## `data/trades.db`: the `kv` table
+
+`kv` holds `key → JSON value` for settings and state. The keys that matter:
+
+| Group | Keys |
+|---|---|
+| Settings | `settings` (everything on the Settings page), `chart_templates`, `drawings` |
+| Service state | `heartbeat`, `last_cycle`, `agent_control`, `feed_state`, `feed_error`, `mt5_probe`, `history_sync`, `notify_mute` |
+| Account (**private**) | `account`, `account_seen`, `account_sync`, `terminal_account`, `positions`, `orders` (pending orders, read-only), `equity_history`, `equity_peak`, `equity_sod`, `paper_account`, `symbol_specs`, `broker_quotes` |
+| Briefs and alerts | `brief_sent`, `brief_suggestions`, `evening_sent`, `evening_reports`, `evening_snapshot`, `weekly_snapshot`, `spread_log`, `position_watch`, `position_plans`, `line_alerts`, `calendar` |
+| Strategies and research | `playbook`, `playbook_backup_pre_p1`, `kora_strategies`, `strategy_backups`, `strategy_bt`, `research`, `best_policy`, `auto_disabled`, `correlations`, `sparklines`, `research_now`, `autopilot_now`, `retrain_now` |
+| Models | `context_model`, `regime_report`, `trained_at`, `trained_engine`, `trained_source` |
+| Kora's memory and growth | `kora_memory`, `kora_interactions`, `kaizen`, `kaizen_kora`, `tg_history` |
+| Ops | `backup_state`, `llm_status`, `llm_usage` (token use per day, kept 62 days), `usage` (page visits) |
+| Practice | `replay_practice` (replay-mode practice trades, labelled practice, capped at 500; never in your journal, stats or evidence) |
+| One-time migrations | `fix_*` flags (each guards a migration that ran once, with a backup) |
+| Login | `flask_secret` (the dashboard's session-signing key; never leaves the PC) |
+
+## Files outside the databases
+
+| Path | What | In Git? |
+|---|---|---|
+| `.env` | Your keys and paths | Never |
+| `data/journal_shots/` | Journal screenshots | Never |
+| `backups/` | Snapshots, manifests and `last_drill.json` | Never |
+| `*.log` | Service logs | Never |
+
+## Regenerating the table list
+
+```bash
+py -3.13 -c "from pathlib import Path; import tempfile; from src.store.db import get_connection; import src.governance.ledger as L, src.governance.experiments as E, src.feedback.store as F, src.analyst.paper as P; c=get_connection(Path(tempfile.mkdtemp())/'t.db'); [m.ensure(c) for m in (L,E,F)]; P._schema(c); print([r[0] for r in c.execute(\"select name from sqlite_master where type='table' order by name\")])"
+```

@@ -123,7 +123,7 @@ He pastes errors back verbatim, so read them carefully.
 
 ```bash
 pip install -r requirements.txt           # requirements-optional.txt has extras
-python3 -m pytest -q                      # 222 tests after Stage 1 governance (134 at d804147), about 35 s
+python3 -m pytest -q                      # 307 tests after B7 (134 at d804147), about 50 s
 python3 scripts/run_dashboard.py --port 5000
 KORA_DATA_SOURCE=sim python3 scripts/run_kora.py   # sandbox: no MT5 here, use sim or the Deriv feed
 ```
@@ -518,6 +518,25 @@ The user's `.env` once had duplicate `MT5_PATH` lines, and the later, wrong one 
     one chart at a time and the decision in a bottom sheet.
   - **Position lines** (`position_overlays`): solid, labelled "Your BUY/SL/TP" with money and R. Kora's plan lines are
     faint, dashed and labelled "Kora plan".
+- **B7, K04/K11–K14 + K00 docs (Dec 18):**
+  - **Restore drill:** `scripts/backup_kora.py --drill` restores into a temp folder, checks hashes, integrity and row
+    counts, times it and saves `backups/last_drill.json`. Proposed RPO 1 h local / 24 h offsite, RTO 2 h (`runbook_backup_restore.md`).
+  - **Remote access:** a security checklist in `docs/remote_access.md` (serve, never funnel; no open ports; no RDP).
+  - **Uptime baseline** (`src/ops/uptime.py`): built from `gov_incidents`. Shown on `/data`; it gives a verdict after 14 days (PC vs VPS).
+  - **LLM budget** (`llm.py`): daily/monthly token and call caps (`llm_budget`), usage log in kv `llm_usage`, set in
+    Settings. Over the cap, chat answers with a fixed message and no call is made.
+  - **Outside ideas:** `exp_sources` (URL, author, date and hypothesis; append-only; never promotes) on Research.
+    Feedback items and sources can open an `EXP-…` experiment, and closing them closes it.
+  - **Coaching axes** (`coach.separate`): reviews split decision quality, process adherence and outcome. The weekly
+    recap has "🧭 YOUR PROCESS THIS WEEK".
+  - **Line alerts** (`line_alerts.py`, `/api/line-alerts`, chart button): touch or close above/below, with expiry.
+    Each fires once, on finished bars only, and is informational only.
+  - **Replay mode** (chart page): hides future bars, live prices, Kora's current plan, positions and marks. Practice
+    trades fill at the next open, with a 1 ATR stop and 2R target, stop checked first. They're stored in kv
+    `replay_practice` (`/api/replay-practice`), labelled practice, and are never in the journal, stats or evidence.
+  - **Docs:** `docs/governance/architecture.md` (diagrams and § Outages) and `data_dictionary.md` (a test fails if a
+    table is undocumented). `tests/conftest.py` blocks any outside network connection during tests.
+  - Working list: `docs/governance/CHECKLIST.md` (100 done; what's left needs the user's approval, his PC or time).
 
 ## 10. Open ideas / roadmap
 - The user has announced a **"HUGE update to Kora"**. That is the next chat's first task. Ask him for it.

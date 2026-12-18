@@ -844,6 +844,20 @@ class KoraService:
         evening.mark_sent(self.conn)
         print(f"Sent the {'weekly recap' if kind == 'weekly' else 'night brief'}.")
 
+    def line_alerts(self):
+        """K13-b: your own price lines (informational). Each fires once; quiet hours and mute still apply."""
+        from src.analyst import line_alerts as LA
+        from src.store import candles as CS
+        try:
+            if not any(a["status"] == "active" for a in LA.listing(self.conn)):
+                return
+            src = getattr(self.source, "name", None)
+            bars = (lambda code, tf: CS.load(src, code, tf, 6)) if src else None
+            for a in LA.check(self.conn, get_quotes(self.conn), bars):
+                notify.notify_once(self.conn, f"line:{a['id']}", a["message"], within_hours=24 * 30)
+        except Exception:
+            traceback.print_exc()
+
     def watch_positions(self):
         """Message about open positions only when the recommended next step changes."""
         from src.analyst import position_watch as PW
@@ -1134,6 +1148,7 @@ class KoraService:
                             traceback.print_exc()
                         self.news_alerts()
                         self.risk_alerts()
+                        self.line_alerts()
                         self.watch_positions()
                         self.send_brief_if_due()
                         self.evening_report_if_due()

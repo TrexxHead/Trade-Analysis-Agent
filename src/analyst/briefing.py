@@ -897,6 +897,13 @@ def build_weekly(conn, now: datetime | None = None, save: bool = False) -> str:
     fs = FW.summary(FW.stats(conn, since=start))
     if fs:
         lines += ["", "🎯 FOLLOW-THROUGH · my suggestions vs what you did", f"• {fs}"]
+    try:
+        from src.analyst.coach import weekly_adherence
+        adh = weekly_adherence(conn, live_t + demo_t, start)        # K11-b
+    except Exception:
+        adh = []
+    if adh:
+        lines += ["", "🧭 YOUR PROCESS THIS WEEK"] + adh
     lines += ["", "✅ WHAT WORKED · ❌ WHAT DIDN'T"] + (worked or ["• Not enough closed trades or resolved plans this week to compare."])
 
     # ---- changes only

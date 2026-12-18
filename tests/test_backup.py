@@ -230,3 +230,18 @@ def test_same_idea_is_not_logged_twice_when_atr_shifts(tmp_path):
     assert similar_plan_exists(conn, "XAUUSD", "trend_pullback", "long", 2651.0, 2.5)        # same idea, new ATR bucket
     assert not similar_plan_exists(conn, "XAUUSD", "trend_pullback", "long", 2660.0, 2.5)    # a genuinely new level
     assert not similar_plan_exists(conn, "XAUUSD", "trend_pullback", "short", 2650.0, 2.5)
+
+
+def test_restore_drill_times_itself_and_checks_rows(tmp_path, monkeypatch):
+    monkeypatch.delenv("KORA_BACKUP_KEY", raising=False)
+    root = tmp_path / "bk"
+    assert "no snapshots" in BK.drill(out_root=root)["error"]
+    p, conn = _db(tmp_path)
+    snap = BK.snapshot({"trades": p}, out_root=root)
+    res = BK.drill(out_root=root)
+    assert res["ok"] and res["files"]["trades"]["rows_match"] and res["restore_seconds"] >= 0
+    assert res["rpo_met"] and res["rpo_target_h"] == BK.RPO_LOCAL_H and res["rto_target_h"] == BK.RTO_H
+    assert BK.status(root)["drill"]["snapshot"] == snap.name          # health can show the last drill
+    late = BK.drill(out_root=root, now=datetime.now(timezone.utc) + timedelta(hours=3))
+    assert not late["rpo_met"] and "target" in late["note"]
+    assert list(tmp_path.glob("kora-drill-*")) == []                   # nothing left behind

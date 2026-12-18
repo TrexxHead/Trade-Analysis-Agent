@@ -26,7 +26,7 @@ import time
 from flask import Flask, Response, flash, jsonify, redirect, render_template, request, session, url_for
 
 from src.analyst import llm, notify
-from src.analyst.config import DEFAULT_SETTINGS, by_code, get_settings, instruments, load_watchlist
+from src.analyst.config import DEFAULT_SETTINGS, by_code, get_settings, instruments, load_watchlist, watchlist_codes
 from src.analyst.fundamentals import sessions
 from src.analysis.metrics import breakdown_by_hour, breakdown_by_weekday, compute_period_stats
 from src.dashboard import data as D
@@ -84,6 +84,7 @@ PAGES = {
     "growth": ("Growth", "Kaizen: 1% better every day - your habits, Kora's lessons", "/growth", "sprout"),
     "insights": ("AI Insights", "Ask Kora anything", "/insights", "sparkles"),
     "settings": ("Settings", "Data, alerts & Kora", "/settings", "settings"),
+    "data": ("Data health", "Feeds, candle coverage, incidents and records", "/data", "database"),
 }
 # Sidebar sections. Sections listed in TABBED also get a tab strip on each of
 # their pages, because those pages feed each other.
@@ -99,10 +100,11 @@ NAV_GROUPS = [
 # first page (e.g. Scanner, Setups replay, Growth and Ask Kora are all part of the Kora Agent).
 TAB_SETS = {
     "Kora": ["kora", "scanner", "backtests", "growth", "insights"],
-    "Strategy Lab": ["playbook", "strategies", "research", "lab"],
+    "Strategy Lab": ["playbook", "strategies", "research", "lab", "governance"],
     "Portfolio": ["positions", "analytics", "journal"],
+    "System": ["settings", "data"],
 }
-TAB_LABELS = {"kora": "Overview", "backtests": "Setups replay", "growth": "Growth & lessons", "insights": "Ask Kora", "risk": "Risk"}
+TAB_LABELS = {"settings": "Settings", "data": "Data health", "kora": "Overview", "backtests": "Setups replay", "growth": "Growth & lessons", "insights": "Ask Kora", "risk": "Risk"}
 TABBED = set(TAB_SETS)
 
 
@@ -547,6 +549,22 @@ def governance_page():
     return render_template("governance.html", active="governance", rows=rows, decs=decs, counts=counts, GP=GP,
                            gov_settings=gov_settings, limits=limits,
                            health=HL.health(conn), events=GL.events(conn, limit=40))
+
+
+@app.route("/data")
+def data_page():
+    """K06 + K03: where Kora's data comes from and how good it is - feed, candle coverage and quality per market and
+    timeframe, incidents, spread observations, rule versions and your trades matched to signals. Read-only."""
+    from src.governance import registry as RG
+    from src.ingest import quality as Q
+    from src.ops import health as HL
+    conn = _conn()
+    cov = Q.coverage({m["code"]: m for m in instruments()})
+    codes = sorted({r["code"] for r in cov} | set(watchlist_codes(get_settings(conn))))
+    spreads = {c: RG.spread_summary(conn, c) for c in codes}
+    return render_template("data.html", active="data", health=HL.health(conn), cov=cov, incidents=RG.incidents(conn, limit=60),
+                           spreads={c: s for c, s in spreads.items() if s.get("n")}, versions=RG.versions(conn, limit=60),
+                           links=RG.plan_vs_actual(conn, 40), insts=RG.instruments(conn))
 
 
 @app.route("/api/governance", methods=["POST"])

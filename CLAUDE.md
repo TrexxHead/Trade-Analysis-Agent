@@ -484,7 +484,10 @@ The user's `.env` once had duplicate `MT5_PATH` lines, and the later, wrong one 
     as `simulate_legacy` / `engine="legacy"` for comparison; old results show a "Legacy result" tag.
     `tests/test_sim_consumers.py` checks every consumer gives the identical fill. Still to do on the PC:
     `py -3.13 scripts/rerun_sim.py` (read-only before/after report), then a retrain.
-  - K06: the engine still evaluates the forming bar.
+  - K03/K06 done in code (Dec 18): finished bars only (`src/ingest/quality.py`), candle quality and coverage,
+    incidents, rule-version and instrument registries, spread observations, trade↔signal links
+    (`src/governance/registry.py`). The new page `/data` ("Data health", a tab next to Settings) shows them. An automatic
+    Deriv fallback makes decisions watch-only. Approvals is now in the Strategy Lab tab strip.
   - K05 (Notion / Sheets) needs the user's approval of the accounts and data scope first.
 - **Backlog and audit:** `docs/governance/`.
 

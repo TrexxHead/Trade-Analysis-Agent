@@ -93,6 +93,8 @@ class KoraService:
         try:
             from src.analyst import spreads
             spreads.record(self.conn, q)       # throttled: one sample per market per 5 minutes
+            from src.governance import registry as RG
+            RG.record_spreads(self.conn, q, self.source.name)    # K06-e: raw observations in the ledger, every 15 min
         except Exception as e:
             print(f"spread log failed: {e}", file=sys.stderr)
         self.paper_tick(q)
@@ -178,6 +180,9 @@ class KoraService:
                     if not res.get("ok"):
                         add_decision(conn, "BACKUP — restore check FAILED", "r", f"{snap.name}: {res}")
                 BK.prune()
+                if state.get("error"):
+                    from src.governance import registry as RG
+                    RG.resolve_incident(conn, "backup", "snapshot", f"backup {snap.name} succeeded")
                 state.pop("error", None)
                 state.pop("error_at", None)
                 kv_set(conn, "backup_state", state)
@@ -192,6 +197,8 @@ class KoraService:
                     state = kv_get(conn, "backup_state", {}) or {}
                     if state.get("error") != msg:
                         add_decision(conn, "BACKUP — failed", "r", msg)
+                    from src.governance import registry as RG
+                    RG.open_incident(conn, "backup", "snapshot", msg, severity="error")
                     state.update(error=msg, error_at=now().isoformat())
                     kv_set(conn, "backup_state", state)
             except Exception:
@@ -322,11 +329,37 @@ class KoraService:
                 print(f"candle store write failed: {e}", file=sys.stderr)
         return out
 
+    def reconcile_gap(self, settings: dict) -> bool:
+        """K04-b: if scans stopped for a while (PC asleep, service stopped, crash), record the gap as an incident.
+        Nothing queued before the gap is sent: every alert is rebuilt from this scan's fresh decisions."""
+        last = (kv_get(self.conn, "last_cycle") or {}).get("at")
+        if not last:
+            return False
+        try:
+            gap = (now() - datetime.fromisoformat(last)).total_seconds()
+        except ValueError:
+            return False
+        every = float(settings.get("interval_minutes", 15)) * 60
+        if gap <= 3 * every:
+            return False
+        from src.governance import registry as RG
+        RG.record_gap(self.conn, "scan_gap", "service", (datetime.fromisoformat(last) + timedelta(seconds=every)).isoformat(),
+                      now().isoformat(), f"No scans for {gap / 60:.0f} min (PC asleep, Kora stopped or crashed). "
+                      "Nothing from before the gap was sent; alerts restart from this scan.")
+        self._pending_alerts = []
+        add_decision(self.conn, f"GAP — no scans for {gap / 60:.0f} min", "a",
+                     "Recorded as an incident. Signals are re-checked from scratch; nothing stale will be alerted.")
+        return True
+
     async def cycle(self, state: str):
         settings = get_settings(self.conn)
         active = instruments(include_disabled=False, settings=settings)
         cycle_id = uuid.uuid4().hex[:10]
         t0 = now()
+        try:
+            self.reconcile_gap(settings)
+        except Exception:
+            traceback.print_exc()
         candles = await self.fetch_all(active)
         self.last_candles = candles   # reused for the brief's chart snapshot
         quotes = get_quotes(self.conn)
@@ -346,7 +379,9 @@ class KoraService:
         reads_by_code = {}
         for m in active:
             c = candles.get(m["code"], {})
-            reads_by_code[m["code"]] = {tf: read_at(Features(v), len(v) - 1, tf) for tf, v in c.items() if v and len(v) >= 60}
+            from src.ingest.quality import closed_bars
+            fin = {tf: closed_bars(v or [], tf)[0] for tf, v in c.items()}       # finished bars only (K06)
+            reads_by_code[m["code"]] = {tf: read_at(Features(v), len(v) - 1, tf) for tf, v in fin.items() if v and len(v) >= 60}
 
         previous = latest_analyses(self.conn)
         last_dec = {d["code"]: d for d in reversed(list_decisions(self.conn, limit=200)) if d["code"]}
@@ -680,6 +715,16 @@ class KoraService:
             pass
         self._mt5_down_since = None
         print(f"Data source switched to {name}: {why}")
+        try:   # K06-d / K03-e: an automatic fallback is a degraded feed and an incident until MT5 is back
+            from src.governance import registry as RG
+            fallback = name != "mt5" and "MT5 stopped" in why
+            kv_set(self.conn, "feed_state", {"source": name, "fallback": fallback, "since": now().isoformat(), "why": why})
+            if fallback:
+                RG.open_incident(self.conn, "feed_fallback", "mt5", why)
+            elif name == "mt5":
+                RG.resolve_incident(self.conn, "feed_fallback", "mt5", "MT5 answered again; back on your terminal's prices")
+        except Exception:
+            traceback.print_exc()
         add_decision(self.conn, f"FEED — now using {'your MT5 terminal' if name == 'mt5' else 'the Deriv public feed'}", "b", why)
         if name == "mt5":
             self.sync_history(days=365)
@@ -873,6 +918,10 @@ class KoraService:
             from src.store import accounts as AC
             FW.auto_match(self.conn, get_trades(self.conn), AC.all_positions(self.conn))
             FW.resolve(self.conn, candles)
+            from src.dashboard import data as D
+            from src.governance import registry as RG
+            reg = AC.registry(self.conn)
+            RG.link_trades(self.conn, get_trades(self.conn), D.symbol_to_code(), lambda a: AC.kind(reg, a))
         except Exception as e:
             print(f"brief follow-through update failed: {e}", file=sys.stderr)
 
@@ -1021,6 +1070,12 @@ class KoraService:
                 print(f"Policy P1: recorded {n} legacy playbook choice(s) in the governance ledger (none count as approvals).")
         except Exception as e:
             print(f"governance migration skipped: {e}", file=sys.stderr)
+        try:   # K03-c: instrument registry, and the feed we start on (a fresh start is never a fallback)
+            from src.governance import registry as RG
+            RG.sync_instruments(self.conn, self.all_instruments)
+            kv_set(self.conn, "feed_state", {"source": self.source.name, "fallback": False, "since": now().isoformat()})
+        except Exception as e:
+            print(f"registry sync skipped: {e}", file=sys.stderr)
         self.sync_history(days=365)
         if not kv_get(self.conn, "agent_control"):
             kv_set(self.conn, "agent_control", {"state": "RUNNING", "run_now": False})

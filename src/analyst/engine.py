@@ -27,8 +27,20 @@ def grade(conf: float) -> str:
 
 def analyse_instrument(meta: dict, candles_by_tf: dict[str, list[dict]], exec_tf: str,
                        fundamentals: dict, stats: dict, live_price: float | None = None,
-                       ctx_model: dict | None = None) -> dict:
+                       ctx_model: dict | None = None, now=None) -> dict:
     digits = meta.get("digits", 2)
+    # K06: setups are judged on FINISHED bars only. The bar still forming can paint a setup that is gone when it
+    # closes, so it is split off here and used only for the live price.
+    from src.ingest.quality import closed_bars
+    forming = {}
+    split = {}
+    for tf, c in candles_by_tf.items():
+        split[tf], fb = closed_bars(c or [], tf, now)
+        if fb:
+            forming[tf] = fb
+    candles_by_tf = split
+    if live_price is None and forming.get(exec_tf):
+        live_price = forming[exec_tf]["close"]
     feats = {tf: Features(c) for tf, c in candles_by_tf.items() if c and len(c) >= 60}
     reads = {tf: read_at(f, f.n - 1, tf) for tf, f in feats.items()}
     if exec_tf not in feats:
@@ -115,7 +127,7 @@ def analyse_instrument(meta: dict, candles_by_tf: dict[str, list[dict]], exec_tf
     d1 = feats.get("D1")
     prev_day = None
     if d1 and d1.n >= 2:
-        pdc = d1.c[-2]
+        pdc = d1.c[-1] if forming.get("D1") else d1.c[-2]     # yesterday: the last finished daily bar
         prev_day = {"high": pdc["high"], "low": pdc["low"], "close": pdc["close"]}
 
     # --- live signals (agent page) -----------------------------------------
@@ -189,10 +201,11 @@ def analyse_instrument(meta: dict, candles_by_tf: dict[str, list[dict]], exec_tf
         expected_move = f"{pts:+,.{digits}f} to {fmt(best['tp1'], digits)}"
         expected_rr = f"1 : {best['rr1']}"
 
-    day_open = d1.c[-1]["open"] if d1 else None
+    day_open = forming["D1"]["open"] if forming.get("D1") else (d1.c[-1]["open"] if d1 else None)
     return {
         "code": meta["code"], "name": meta["name"], "kind": meta["kind"], "digits": digits,
         "generated_at": datetime.now(timezone.utc).isoformat(), "exec_tf": exec_tf,
+        "bar_closed": fx.c[-1]["time"], "forming_excluded": sorted(forming),
         "price": price, "day_open": day_open,
         "day_change_pct": round((price / day_open - 1) * 100, 2) if day_open else None,
         "bias": bias, "bias_score": None if s is None else round(s, 2), "confidence": bias_conf,

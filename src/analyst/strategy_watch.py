@@ -101,7 +101,7 @@ def scan(conn, candles: dict, reps: dict, settings: dict, stats: dict, watchlist
         if not meta:
             continue
         tf = st["params"].get("entry_tf", "M15")
-        c = (candles.get(code) or {}).get(tf) or []
+        c = _with_forming((candles.get(code) or {}).get(tf) or [], tf)
         key = f"{st['id']}|{code}"
         seen.add(key)
         if len(c) < 60:
@@ -121,6 +121,7 @@ def scan(conn, candles: dict, reps: dict, settings: dict, stats: dict, watchlist
         if sig:
             entry["signal"] = {k: sig.get(k) for k in ("direction", "entry", "stop", "tp1", "tp2", "confidence", "exit_rule", "setup_name")}
             entry["signal"]["bar"] = c[-1]["time"]
+            entry["signal"]["signal_bar"] = c[-2]["time"]   # the finished bar the rules were evaluated on
             is_new = not prev or prev.get("direction") != sig["direction"] or prev.get("bar") != c[-1]["time"] and \
                 abs((prev.get("entry") or 0) - sig["entry"]) > abs(sig["entry"] - sig["stop"]) * 0.5
             if is_new:
@@ -138,6 +139,23 @@ def scan(conn, candles: dict, reps: dict, settings: dict, stats: dict, watchlist
     kv_set(conn, STATE, state)
     kv_set(conn, SIGNALS, sigs[-2000:])
     return fresh
+
+
+def _with_forming(c: list[dict], tf: str) -> list[dict]:
+    """Strategy code evaluates c[-2] and treats c[-1] as the bar still forming (K06). If the feed's last bar has in
+    fact finished, add a placeholder for the next bar (same price, opening when the last one closed) so the newest
+    finished bar is the one evaluated and the signal is stamped with the moment it became known."""
+    from datetime import timedelta
+    from src.ingest.quality import TF_MIN, _t, closed_bars
+    if not c:
+        return c
+    fin, fb = closed_bars(c, tf)
+    if fb is not None:
+        return c
+    last = fin[-1]
+    nxt = (_t(last["time"]) + timedelta(minutes=TF_MIN.get(tf, 60))).isoformat()
+    return c + [{"time": nxt, "open": last["close"], "high": last["close"], "low": last["close"], "close": last["close"],
+                 "placeholder": True}]
 
 
 def _engine_tags(conn, code: str, c: list[dict], sig: dict) -> dict:

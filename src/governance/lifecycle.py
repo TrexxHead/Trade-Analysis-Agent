@@ -42,22 +42,29 @@ def _module_hash(mod) -> str:
     return _SRC_HASH[k]
 
 
+def rules_of(conn, setup: str, settings: dict | None = None):
+    """The rule definition a setup's version hash is computed from (stored in the version registry)."""
+    if setup.startswith("my:kora_"):
+        from src.analyst import autopilot as AP
+        st = AP.by_id(conn).get(setup[3:]) or {}
+        return st.get("params") or st.get("rules") or st
+    if setup.startswith("my:"):
+        from src.analyst import strategies as ST
+        from src.analyst.config import get_settings
+        st = ST.by_id(settings or get_settings(conn)).get(setup[3:]) or {}
+        return {k: st.get(k) for k in ("params", "rules", "kind", "exit")}
+    if setup.startswith("res:"):
+        from src.analyst import library as LIB
+        return next((p for p in LIB.PRESETS if p.get("id") == setup[4:]), {})
+    from src.analyst import setups as S
+    return {"module": "src/analyst/setups.py", "detector": setup, "source_hash": _module_hash(S)}
+
+
 def version_of(conn, setup: str, settings: dict | None = None) -> str:
     """A rule hash for the setup as it is now. Editing the rules changes the version."""
     try:
-        if setup.startswith("my:kora_"):
-            from src.analyst import autopilot as AP
-            st = AP.by_id(conn).get(setup[3:]) or {}
-            return f"{setup}@{L.stable_hash(st.get('params') or st.get('rules') or st)[:10]}"
-        if setup.startswith("my:"):
-            from src.analyst import strategies as ST
-            from src.analyst.config import get_settings
-            st = ST.by_id(settings or get_settings(conn)).get(setup[3:]) or {}
-            return f"{setup}@{L.stable_hash({k: st.get(k) for k in ('params', 'rules', 'kind', 'exit')})[:10]}"
-        if setup.startswith("res:"):
-            from src.analyst import library as LIB
-            pre = next((p for p in LIB.PRESETS if p.get("id") == setup[4:]), {})
-            return f"{setup}@{L.stable_hash(pre)[:10]}"
+        if setup.startswith(("my:", "res:")):
+            return f"{setup}@{L.stable_hash(rules_of(conn, setup, settings))[:10]}"
         from src.analyst import setups as S
         return f"{setup}@{_module_hash(S)}"
     except Exception:

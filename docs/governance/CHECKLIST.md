@@ -78,11 +78,11 @@ backlog (K00–K14).
 - [x] Append-only lifecycle events, signals and decisions (SQLite triggers).
 - [x] Every candidate is decided and recorded, including suppressed ones. No-setup scans are aggregated into `gov_scan_stats`.
 - [x] Engine-versioned outcome columns on `kora_plans`.
-- [ ] **Context snapshot on every signal:** causal features, feature schema version and missing flags. *(K03-a)*
-- [ ] **Strategy version registry table:** every version hash seen, its rules and first and last seen. *(K03-b)*
-- [ ] **Instrument registry:** aliases, asset class, session time zone and feed capability. *(K03-c)*
-- [ ] **Actual trades linked to signals:** auto-match writes `signal_id`, and a read-only plan vs actual comparison. *(K03-d)*
-- [ ] **Incident table:** backup failures, feed outages and stale scans, with start, detect and resolve times. *(K03-e)*
+- [x] **Context snapshot on every signal:** causal features, feature schema version and missing flags. *(K03-a)*
+- [x] **Strategy version registry table:** every version hash seen, its rules and first and last seen. *(K03-b)*
+- [x] **Instrument registry:** aliases, asset class, session time zone and feed capability. *(K03-c)*
+- [x] **Actual trades linked to signals:** auto-match writes `signal_id`, and a read-only plan vs actual comparison. *(K03-d)*
+- [x] **Incident table:** backup failures, feed outages and stale scans, with start, detect and resolve times. *(K03-e)*
 
 ## K04: Backup, restore, heartbeat (P0)
 - [x] Online snapshots, manifest with hashes, daily restore test, retention, isolated restore.
@@ -90,7 +90,7 @@ backlog (K00–K14).
 - [x] Health state, `/healthz` and an optional outbound heartbeat.
 - [x] Failures are visible in health, `/status` and the decision feed.
 - [ ] **RPO/RTO written down,** and a restore drill command that times itself (`--drill`). *(K04-a)*
-- [ ] **Outage reconciliation:** after a gap the service records an incident, and no stale alert goes out. *(K04-b)*
+- [x] **Outage reconciliation:** after a gap the service records an incident, and no stale alert goes out. *(K04-b)*
 - [ ] **Remote-access security guide:** Tailscale grants and device approval, no public port, no RDP (`remote_access.md`). *(K04-c)*
 - [ ] 🔒 Offsite folder: you choose it and set `KORA_BACKUP_OFFSITE_DIR`.
 - [ ] 🔒 Heartbeat: you create the free check and set `KORA_HEARTBEAT_URL`.
@@ -114,11 +114,14 @@ backlog (K00–K14).
 - [ ] 🔒 Connect your real Notion workspace and Google Sheet. Needs your approval of the account, workspace and data scope.
 
 ## K06: Data reliability (P1)
-- [ ] **Finished bars only for confirmed signals:** the forming bar is separate (fixes the K00 finding F6). *(K06-a)*
-- [ ] **Candle quality checks:** gaps, duplicates, non-monotone timestamps, outliers; reported per symbol and timeframe. *(K06-b)*
-- [ ] **Coverage report in the hub,** per symbol, timeframe and feed, with depth and gaps. *(K06-c)*
-- [ ] **Feed labelling:** MT5 live, MT5 demo or Deriv fallback recorded on every signal; fallback marked degraded. *(K06-d)*
-- [ ] **Spread and cost observations stored** for later tail simulation (`spread_log` exists, now in the ledger). *(K06-e)*
+- [x] **Finished bars only for confirmed signals:** the forming bar is separate (fixes the K00 finding F6). *(K06-a)*
+- [x] **Candle quality checks:** gaps, duplicates, non-monotone timestamps, outliers; reported per symbol and timeframe. *(K06-b)*
+- [x] **Coverage report in the hub,** per symbol, timeframe and feed, with depth and gaps. *(K06-c)*
+- [x] **Feed labelling:** MT5 live, MT5 demo or Deriv fallback recorded on every signal; fallback marked degraded. *(K06-d)*
+  An automatic fallback to Deriv makes every decision watch-only (`DATA_FALLBACK_FEED`), marks health degraded and
+  opens an incident until MT5 is back. The Data health page (`/data`, next to Settings) shows the feed, coverage,
+  quality, incidents, spreads, rule versions and plan vs actual.
+- [x] **Spread and cost observations stored** for later tail simulation (`spread_log` exists, now in the ledger). *(K06-e)*
 - [ ] ⏳ Backfill deeper Boom/Crash history from MT5 on your PC (`scripts/backfill.py`, low priority, time-boxed).
 - [ ] ⏳ Tick bid/ask archiving around signals (MT5 `copy_ticks_range`): built, but only runs on your PC.
 

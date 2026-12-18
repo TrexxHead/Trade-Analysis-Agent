@@ -86,7 +86,9 @@ class Env:
                     break
         except Exception:
             last_loss = None
+        feed = kv_get(conn, "feed_state") or {}
         return cls(conn=conn, settings=s, gov=gov, now=t, source=source,
+                   feed_fallback=bool(feed.get("fallback")) and (source or feed.get("source")) == feed.get("source"),
                    alerted=alerted, reviews_today=reviews_today, last_live_loss_at=last_loss, day0=day0,
                    calibrated_at=kv_get(conn, "trained_at"),
                    quotes=get_quotes(conn), account={"mode": mode, "age_s": fr.get("age_s"),
@@ -149,6 +151,7 @@ def build_input(env: Env, rep: dict, meta: dict, cand: dict | None, tf: str, bar
     q = env.quotes.get(code)
     mins, title = env.next_news(meta)
     inp = {"now": env.now, "code": code, "kind": meta.get("kind") or rep.get("kind"), "gov": env.gov, "source": env.source,
+           "feed_fallback": bool(getattr(env, "feed_fallback", False)),
            "service_age_s": env.service_age_s, "interval_s": env.interval_s, "quote": q, "bar_time": bar_time,
            "tf_minutes": TF_MIN.get(tf, 60), "market_open": market_open(meta.get("kind") or rep.get("kind") or "", env.now),
            "account": env.account, "positions": env.positions,
@@ -170,15 +173,27 @@ def build_input(env: Env, rep: dict, meta: dict, cand: dict | None, tf: str, bar
     return inp
 
 
-def _context(rep: dict, cand: dict) -> dict:
-    """Point-in-time context frozen with the signal (only what was known at the time)."""
+def _context(rep: dict, cand: dict, env=None) -> dict:
+    """Point-in-time context frozen with the signal (only what was known at the time, from finished bars).
+    Carries the feature schema version and names every value that was missing, so a later study can tell
+    'feature was 0' from 'feature wasn't available'."""
+    from src.analyst import context_model as CM
     reg = rep.get("regime") or {}
     h1 = (rep.get("reads") or {}).get(rep.get("exec_tf", "H1")) or {}
-    return {"bias": rep.get("bias"), "alignment": rep.get("alignment"), "regime": reg.get("primary"),
-            "adx": h1.get("adx"), "volatility": h1.get("volatility"), "atr_pct": h1.get("atr_pct"),
-            "rule_score": cand.get("score"), "confidence_score": cand.get("confidence"), "grade": cand.get("grade"),
-            "fit": cand.get("fit"), "ctx_x": cand.get("ctx_x"), "price": rep.get("price"),
-            "sizing": {k: (cand.get("sizing") or {}).get(k) for k in ("tradable", "reason", "lots", "risk_usd")}}
+    x = cand.get("ctx_x")
+    feats = dict(zip(CM.FEATURES, x)) if isinstance(x, (list, tuple)) and len(x) == len(CM.FEATURES) else {}
+    ctx = {"feature_schema_version": P.FEATURE_SCHEMA_VERSION, "features": feats,
+           "bias": rep.get("bias"), "alignment": rep.get("alignment"), "regime": reg.get("primary"),
+           "adx": h1.get("adx"), "volatility": h1.get("volatility"), "atr_pct": h1.get("atr_pct"),
+           "rule_score": cand.get("score"), "confidence_score": cand.get("confidence"), "grade": cand.get("grade"),
+           "fit": cand.get("fit"), "price": rep.get("price"), "bar_closed": rep.get("bar_closed"),
+           "forming_excluded": rep.get("forming_excluded"),
+           "feed": {"source": getattr(env, "source", None), "fallback": bool(getattr(env, "feed_fallback", False)),
+                    "account_mode": (getattr(env, "account", None) or {}).get("mode")},
+           "sizing": {k: (cand.get("sizing") or {}).get(k) for k in ("tradable", "reason", "lots", "risk_usd")}}
+    ctx["missing"] = sorted([k for k in CM.FEATURES if k not in feats] +
+                            [k for k in ("bias", "regime", "adx", "volatility", "atr_pct", "rule_score", "price") if ctx.get(k) is None])
+    return ctx
 
 
 def evaluate_candidate(env: Env, rep: dict, meta: dict, cand: dict, tf: str, bar_time: str | None,
@@ -194,8 +209,13 @@ def evaluate_candidate(env: Env, rep: dict, meta: dict, cand: dict, tf: str, bar
             "timeframe": tf, "direction": cand["direction"], "entry_type": cand.get("entry_type", "market"),
             "entry": cand["entry"], "stop": cand["stop"], "tp1": cand["tp1"], "tp2": cand.get("tp2"),
             "planned_r": cand.get("rr1"), "data_asof": bar_time, "quote_asof": q.get("updated_at"), "source": env.source,
-            "account_mode": env.account.get("mode"), "context_json": json.dumps(_context(rep, cand), default=str)},
+            "account_mode": env.account.get("mode"), "context_json": json.dumps(_context(rep, cand, env), default=str)},
             validity_s(cand, tf, env.interval_s), env.now)
+        try:   # K03-b: remember the exact rules this version stands for
+            from src.governance import registry as RG
+            RG.see_version(env.conn, sig.get("version_id"), setup, LC.rules_of(env.conn, setup, env.settings), env.now)
+        except Exception:
+            pass
     else:
         v = validity_s(cand, tf, env.interval_s)
         sig = {"valid_until": (env.now + timedelta(seconds=v)).isoformat()}

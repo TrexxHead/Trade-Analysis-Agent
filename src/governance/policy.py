@@ -37,6 +37,8 @@ TONE = {DATA_UNAVAILABLE: "r", EXPIRED: "b", INVALIDATED: "r", NOT_ELIGIBLE: "r"
 R = {
     "KILL_SWITCH": (NOT_ELIGIBLE, "Kill switch is on: nothing is presented as eligible."),
     "DATA_SIMULATED": (DATA_UNAVAILABLE, "Prices are simulated (KORA_DATA_SOURCE=sim), not a market."),
+    "DATA_FALLBACK_FEED": (WATCH, "Your MT5 terminal is down, so prices come from the Deriv fallback feed: entries and "
+                                  "spreads may differ from your broker's quotes. Watch only until MT5 is back."),
     "DATA_NO_QUOTE": (DATA_UNAVAILABLE, "No live quote for this market."),
     "DATA_STALE_QUOTE": (DATA_UNAVAILABLE, "The last quote is too old to act on."),
     "DATA_STALE_BARS": (DATA_UNAVAILABLE, "The newest candle is too old: the feed may have stopped."),

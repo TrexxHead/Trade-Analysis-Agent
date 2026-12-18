@@ -39,6 +39,8 @@ def data_reasons(inp: dict) -> list[dict]:
         out.append(P.reason("KILL_SWITCH"))
     if inp.get("source") == "sim":
         out.append(P.reason("DATA_SIMULATED"))
+    if inp.get("feed_fallback"):
+        out.append(P.reason("DATA_FALLBACK_FEED"))
     svc = inp.get("service_age_s")
     if svc is not None and svc > P.setting(gov, "service_max_age_mult") * (inp.get("interval_s") or 900):
         out.append(P.reason("DATA_SERVICE_STALE", f"last scan {svc / 60:.0f} min ago"))

@@ -80,6 +80,51 @@ BEGIN SELECT RAISE(ABORT, 'gov_decisions rows are immutable (only the alerted fl
 CREATE TABLE IF NOT EXISTS gov_scan_stats (
     cycle_id TEXT PRIMARY KEY, at TEXT NOT NULL, counts_json TEXT NOT NULL, seconds REAL
 );
+
+-- K03-b: every rule version ever seen, with the rules themselves (immutable apart from last_seen_at)
+CREATE TABLE IF NOT EXISTS gov_strategy_versions (
+    version_id TEXT PRIMARY KEY, setup TEXT NOT NULL, rules_json TEXT, first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS gov_ver_immutable BEFORE UPDATE ON gov_strategy_versions
+WHEN NEW.version_id IS NOT OLD.version_id OR NEW.rules_json IS NOT OLD.rules_json OR NEW.first_seen_at IS NOT OLD.first_seen_at
+BEGIN SELECT RAISE(ABORT, 'gov_strategy_versions rows are immutable (only last_seen_at may change)'); END;
+CREATE TRIGGER IF NOT EXISTS gov_ver_no_delete BEFORE DELETE ON gov_strategy_versions
+BEGIN SELECT RAISE(ABORT, 'gov_strategy_versions is append-only'); END;
+
+-- K03-c: instrument registry (refreshed from config/instruments.yaml; a reference table, not a ledger)
+CREATE TABLE IF NOT EXISTS gov_instruments (
+    code TEXT PRIMARY KEY, symbol TEXT, aliases_json TEXT, asset_class TEXT, session_tz TEXT, hours TEXT,
+    feeds_json TEXT, digits INTEGER, updated_at TEXT NOT NULL
+);
+
+-- K03-e: incidents (backup failures, feed outages, scan gaps). Only resolved_at / resolution may change.
+CREATE TABLE IF NOT EXISTS gov_incidents (
+    incident_id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, key TEXT NOT NULL, severity TEXT NOT NULL,
+    started_at TEXT NOT NULL, detected_at TEXT NOT NULL, resolved_at TEXT, detail TEXT, resolution TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_gov_inc_open ON gov_incidents(kind, key, resolved_at);
+CREATE TRIGGER IF NOT EXISTS gov_inc_immutable BEFORE UPDATE ON gov_incidents
+WHEN NEW.kind IS NOT OLD.kind OR NEW.key IS NOT OLD.key OR NEW.started_at IS NOT OLD.started_at
+  OR NEW.detected_at IS NOT OLD.detected_at OR NEW.detail IS NOT OLD.detail OR OLD.resolved_at IS NOT NULL
+BEGIN SELECT RAISE(ABORT, 'gov_incidents: only an open incident may be resolved'); END;
+CREATE TRIGGER IF NOT EXISTS gov_inc_no_delete BEFORE DELETE ON gov_incidents
+BEGIN SELECT RAISE(ABORT, 'gov_incidents is append-only'); END;
+
+-- K06-e: spread observations from live quotes (append-only), the raw material for cost scenarios
+CREATE TABLE IF NOT EXISTS gov_spread_obs (
+    code TEXT NOT NULL, at TEXT NOT NULL, source TEXT NOT NULL, bid REAL, ask REAL, spread REAL NOT NULL,
+    PRIMARY KEY (code, at, source)
+) WITHOUT ROWID;
+CREATE TRIGGER IF NOT EXISTS gov_spr_immutable BEFORE UPDATE ON gov_spread_obs
+BEGIN SELECT RAISE(ABORT, 'gov_spread_obs is append-only'); END;
+
+-- K03-d: your actual trades linked to the signal they followed (matched by market, side, time and price)
+CREATE TABLE IF NOT EXISTS gov_trade_links (
+    trade_id TEXT PRIMARY KEY, signal_id TEXT NOT NULL, account_kind TEXT, method TEXT NOT NULL, matched_at TEXT NOT NULL,
+    entry_diff_r REAL, minutes_after REAL
+);
+CREATE TRIGGER IF NOT EXISTS gov_link_immutable BEFORE UPDATE ON gov_trade_links
+BEGIN SELECT RAISE(ABORT, 'gov_trade_links is append-only'); END;
 """
 
 PLAN_COLUMNS = {   # additive columns on the legacy kora_plans table (forward outcomes, engine-versioned)

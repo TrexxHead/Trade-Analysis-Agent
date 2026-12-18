@@ -185,8 +185,9 @@ KORA_DATA_SOURCE=sim python3 scripts/run_kora.py   # sandbox: no MT5 here, use s
 - `docs/improvement_checklist.md`, `docs/dashboard_feature_research.md`, `docs/kora_roadmap.md`
 
 **Dashboard pages:**
+- **Today:** `/today` (first page: what deserves attention now)
 - **Overview:** `/`
-- **Trading:** `/charts`, `/positions` (Risk was merged in here at the user's request), `/journal`, `/trades`, `/mistakes`, `/pnl-calendar`
+- **Trading:** `/charts` (plus `/charts/mtf`, the 4H/1H/15M workspace), `/positions` (Risk was merged in here at the user's request), `/journal`, `/trades`, `/mistakes`, `/pnl-calendar`
 - **Analysis:** `/scanner`, `/calendar`, `/insights`, `/analytics`
 - **Kora:** `/kora` (Agent page), `/lab` (Kora's lab), `/playbook`, `/growth`
 - **Strategies:** `/strategies` (Strategy Lab: build and test), `/research`, `/backtests`
@@ -507,6 +508,16 @@ The user's `.env` once had duplicate `MT5_PATH` lines, and the later, wrong one 
   - `src/governance/confidence.py`: five-part confidence on every candidate (`cand["confidence_parts"]`), shown on the
     market report. The old 0–100 "confidence" is now labelled **setup score** everywhere (not a probability).
   - `src/analyst/context_reports.py`: regime report (kv `regime_report`) and the context model's calibration report.
+- **K08 + K09 (Dec 18):**
+  - **Today** (`/today`, `src/dashboard/today.py`, `_decision_card.html`): first in the sidebar and the phone tab bar.
+    It shows eligible/watch/blocked counts, decision cards, your markets' stance and "wait for" lines, positions with
+    Kora's last advice, high-impact news for the next 24h, and sync/health. It's read-only and never shows the login.
+  - **Readiness checklist (K01-e):** opt-in (`readiness_checklist`, off by default). Five questions per card: invalidation,
+    confirmation, not late, exposure, no revenge. It never changes a decision.
+  - **Chart workspace** `/charts/mtf?code=X`: 4H/1H/15M with a linked crosshair time and linked scrolling. On phones,
+    one chart at a time and the decision in a bottom sheet.
+  - **Position lines** (`position_overlays`): solid, labelled "Your BUY/SL/TP" with money and R. Kora's plan lines are
+    faint, dashed and labelled "Kora plan".
 
 ## 10. Open ideas / roadmap
 - The user has announced a **"HUGE update to Kora"**. That is the next chat's first task. Ask him for it.

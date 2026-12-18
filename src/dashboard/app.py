@@ -66,6 +66,7 @@ app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
 _FAILED: dict[str, list[float]] = {}
 
 PAGES = {
+    "today": ("Today", "What deserves your attention right now", "/today", "sun"),
     "dashboard": ("Dashboard", "Portfolio overview — live", "/", "layout-dashboard"),
     "charts": ("Charts", "Multi-timeframe workspace", "/charts", "candlestick-chart"),
     "kora": ("Kora", "Market analyst · setups & reasoning · never trades", "/kora", "bot"),
@@ -90,7 +91,7 @@ PAGES = {
 # Sidebar sections. Sections listed in TABBED also get a tab strip on each of
 # their pages, because those pages feed each other.
 NAV_GROUPS = [
-    ("", ["dashboard"]),
+    ("", ["today", "dashboard"]),
     ("Markets", ["charts", "calendar"]),
     ("Kora", ["kora"]),
     ("Strategy Lab", ["playbook", "strategies", "research", "lab"]),
@@ -455,6 +456,23 @@ def _kaizen_card(conn, trades):
         return None
 
 
+from src.governance.policy import SEVERITY as P_SEV  # noqa: E402  (used by the chart workspace)
+
+
+@app.route("/today")
+def today_page():
+    from src.dashboard import today as TD
+    return render_template("today.html", active="today", t=TD.build(_conn()))
+
+
+@app.route("/api/today")
+def api_today():
+    from src.dashboard import today as TD
+    t = TD.build(_conn())
+    return jsonify({"counts": t["counts"], "review_positions": t["review_positions"], "next_refresh": t["next_refresh"],
+                    "health": {"state": t["health"]["state"], "problems": t["health"]["problems"]}})
+
+
 @app.route("/charts")
 def charts():
     rows = D.instrument_rows(_conn())
@@ -467,6 +485,19 @@ def charts():
     strat_opts += [{"ref": f"lib:{p['id']}:0", "name": p["name"], "tf": None, "group": "Library"} for p in L.PRESETS]
     return render_template("charts.html", active="charts", rows=rows, code=code, tf=tf, meta=by_code().get(code),
                            strat_opts=strat_opts, strategy=request.args.get("strategy") or "")
+
+
+@app.route("/charts/mtf")
+def charts_mtf():
+    """K09-b: the 4H -> 1H -> 15M read, linked in time, with the market's decision beside it (a bottom sheet on phones)."""
+    conn = _conn()
+    rows = D.instrument_rows(conn)
+    code = (request.args.get("code") or (rows[0]["code"] if rows else "")).upper()
+    rep = latest_analyses(conn).get(code) or {}
+    cands = rep.get("candidates") or []
+    best = max(cands, key=lambda c: (P_SEV.get((c.get("decision") or {}).get("status"), 0), c.get("confidence") or 0), default=None)
+    return render_template("charts_mtf.html", active="charts", rows=rows, code=code, meta=by_code().get(code), rep=rep, best=best,
+                           tfs=["H4", "H1", "M15"])
 
 
 @app.route("/kora")
@@ -1531,6 +1562,43 @@ def _fetch_chart_candles(conn, meta: dict, tf: str, count: int) -> list[dict]:
     return candles
 
 
+def position_overlays(conn, code: str) -> list[dict]:
+    """K09-a: your open positions as solid, read-only lines, with money and R where the stop is known.
+    Live and demo both shown; demo is labelled. Nothing here can move or close anything."""
+    from src.store import accounts as AC
+    try:
+        pos = [p for p in AC.all_positions(conn) if (p.get("code") or p.get("symbol")) == code]
+    except Exception:
+        pos = [p for p in kv_get(conn, "positions", []) or [] if p.get("code") == code]
+    try:
+        equity = (kv_get(conn, "account") or {}).get("equity")
+        pos = D.enrich_positions(conn, pos, equity)
+    except Exception:
+        pass
+    out = []
+    for p in pos:
+        buy = p["direction"] == "buy"
+        tag = "Your " + ("demo " if p.get("acct_kind") == "demo" else "") + p["direction"].upper() + (f" {p['volume']}" if p.get("volume") else "")
+        o, sl, tp, cur = p.get("open_price"), p.get("stop_loss"), p.get("take_profit"), p.get("current_price")
+        risk = abs(o - sl) if o is not None and sl else None
+        r_now = ((cur - o) if buy else (o - cur)) / risk if risk and cur is not None else None
+        pnl = (p.get("profit") or 0) + (p.get("swap") or 0)
+        lab = tag + f" {D.smoney(pnl)}" + (f" {r_now:+.2f}R" if r_now is not None else "")
+        common = {"pos": True, "kind": "position", "width": 1.8}
+        out.append({**common, "price": o, "label": lab, "color": "#9bd35a" if buy else "#ff6b61", "dash": False})
+        if sl:
+            m = f" {D.smoney(p['to_stop'])}" if p.get("to_stop") is not None else ""
+            out.append({**common, "price": sl, "label": f"Your SL{m} (-1R)", "color": "#ff6b61", "dash": False, "width": 1.2})
+        if tp:
+            rr = abs(tp - o) / risk if risk else None
+            m = f" +{D.money(p['to_target'])}" if p.get("to_target") is not None else ""
+            out.append({**common, "price": tp, "label": f"Your TP{m}" + (f" (+{rr:.1f}R)" if rr else ""), "color": "#9bd35a",
+                        "dash": False, "width": 1.2})
+        if not sl:
+            out[-1 if not tp else -2]["label"] += " · no stop"
+    return out
+
+
 @app.route("/api/chart/<code>")
 def api_chart(code):
     code = code.upper()
@@ -1546,24 +1614,19 @@ def api_chart(code):
     except Exception as e:
         print(f"chart candles failed for {code}: {e}", file=sys.stderr)
         return jsonify({"error": f"Couldn't fetch candles: {e}"}), 502
-    overlays = []
-    for p in kv_get(conn, "positions", []) or []:
-        if p["code"] == code:
-            overlays.append({"price": p["open_price"], "label": f"ENTRY {p['direction'].upper()}", "color": "#93c93f" if p["direction"] == "buy" else "#e0655f", "dash": False})
-            if p.get("stop_loss"):
-                overlays.append({"price": p["stop_loss"], "label": "SL", "color": "#e0655f", "dash": True})
-            if p.get("take_profit"):
-                overlays.append({"price": p["take_profit"], "label": "TP", "color": "#93c93f", "dash": True})
+    overlays = position_overlays(conn, code)
     rep = latest_analyses(conn).get(code)
     plan, levels = None, []
     if rep:
         if rep["candidates"]:
             c = rep["candidates"][0]
-            plan = {"title": c["title"], "confidence": c["confidence"], "grade": c["grade"], "levels": c["levels_text"],
+            plan = {"title": c.get("title") or f"{c.get('setup_name')} {c.get('direction')}", "confidence": c["confidence"],
+                    "grade": c["grade"], "levels": c.get("levels_text"),
                     "entry": c["entry"], "stop": c["stop"], "tp1": c["tp1"], "rr1": c["rr1"]}
-            for v, lab, col in ((c["entry"], "KORA ENTRY", "#29abe2"), (c["stop"], "KORA SL", "#e0655f"),
-                                (c["tp1"], "KORA TP1", "#93c93f"), (c["tp2"], "KORA TP2", "#93c93f")):
-                overlays.append({"price": v, "label": lab, "color": col, "dash": True, "kora": True})
+            for v, lab, col in ((c["entry"], "Kora plan entry", "#29abe2"), (c["stop"], "Kora plan SL", "#e0655f"),
+                                (c["tp1"], "Kora plan TP1", "#93c93f"), (c.get("tp2"), "Kora plan TP2", "#93c93f")):
+                if v is not None:     # hypothetical: dashed and faint, never confused with your real position
+                    overlays.append({"price": v, "label": lab, "color": col, "dash": True, "kora": True, "kind": "plan"})
         levels = [{"price": lv["price"], "kind": lv["kind"], "tf": lv["tf"]} for lv in rep["key_levels"][:8]]
     trades = [{k: t[k] for k in ("open_time", "close_time", "open_price", "close_price", "direction", "pnl")}
               for t in get_trades(conn) if t["symbol"] in (meta["symbol"], code)
@@ -1908,7 +1971,7 @@ def api_settings():
                     nn[kk] = max(1, min(48, int(vv)))
                 else:
                     nn[kk] = bool(vv)
-        elif k in ("research_live", "learn_from_demo", "growth_mode"):
+        elif k in ("research_live", "learn_from_demo", "growth_mode", "readiness_checklist"):
             cur[k] = bool(v)
         elif k == "rest_days" and isinstance(v, list):
             cur[k] = sorted({int(d) for d in v if str(d).isdigit() and 0 <= int(d) <= 6})

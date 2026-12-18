@@ -119,7 +119,7 @@
 </div>
 <div class="scrim" id="scrim"></div>
 <nav class="tabbar" aria-label="Main">
-  {% for key, icon, label in [('dashboard','layout-dashboard','Home'),('charts','candlestick-chart','Charts'),('kora','bot','Kora'),('positions','layers','Positions')] %}
+  {% for key, icon, label in [('today','sun','Today'),('charts','candlestick-chart','Charts'),('kora','bot','Kora'),('positions','layers','Positions')] %}
   <a href="{{ PAGES[key][2] }}" class="{{ 'on' if active == key }}"><i data-lucide="{{ icon }}"></i>{{ label }}</a>
   {% endfor %}
   <button id="tab-more"><i data-lucide="menu"></i>More</button>

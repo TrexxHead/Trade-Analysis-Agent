@@ -21,6 +21,7 @@
         {% if cur %}<span class="mono c-{{ cur.chg_t }}" style="font-weight:600;font-size:16px" data-live="q:{{ code }}:price">{{ cur.price_s }}</span>
         <span class="mono c-{{ cur.chg_t }}" style="font-size:12.5px"><span data-live="q:{{ code }}:chg">{{ cur.chg_s }}</span></span>{% endif %}
         <span class="mono faint" style="font-size:12px" id="ohlc"></span>
+        <a class="mtf-link" href="/charts/mtf?code={{ code }}" title="4H → 1H → 15M side by side, linked in time" style="margin-left:auto;font-size:12.5px">4H · 1H · 15M</a>
       </div>
       <div class="cbar">
         <button class="obtn" id="btn-ind"><i data-lucide="activity"></i>Indicators</button>

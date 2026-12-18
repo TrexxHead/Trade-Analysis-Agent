@@ -53,7 +53,7 @@ backlog (K00–K14).
 - [x] **Model and engine staleness gate:** stale calibration blocks actionability. *(K01-b)*
 - [x] **Contract spec gate:** an unknown tick value, lot step or minimum lot fails closed with `CONTRACT_UNKNOWN`. *(K01-c)*
 - [x] **Kill switch in the UI:** one toggle on Approvals that blocks every live-account review. *(K01-d)*
-- [ ] **Readiness checklist, opt in:** planned invalidation, confirmation, not late, exposure, no revenge cooldown. *(K01-e, see K11)*
+- [x] **Readiness checklist, opt in:** planned invalidation, confirmation, not late, exposure, no revenge cooldown. *(K01-e, see K11)*
 - [x] **Health degraded banner:** the hub says plainly when decisions are failing closed. *(K01-f)*
 - [x] **Chat grounded on the decision packet:** Ask Kora and Telegram chat receive the decision and can't contradict it. *(K01-g)*
 
@@ -134,16 +134,16 @@ backlog (K00–K14).
 - [x] **Whole-pipeline null battery:** the lab funnel run on random walks should birth (almost) nothing. *(K07-e)* 1,200 noise ideas: 2 births at the old 80% bar, 1 with a per-search haircut at 90%, 0 with the run-wide haircut now used.
 
 ## K08: Today board (P1)
-- [ ] **Today page:** eligible, watch and blocked counts; positions to review; data health; live/demo; focus market
+- [x] **Today page:** eligible, watch and blocked counts; positions to review; data health; live/demo; focus market
   stance; what to wait for; calendar; next refresh; sync status. *(K08-a)*
-- [ ] **Decision card:** status, data as of, account, approved version and evidence, trigger and expiry, blockers,
+- [x] **Decision card:** status, data as of, account, approved version and evidence, trigger and expiry, blockers,
   confidence definitions, chart link and feedback. *(K08-b)*
-- [ ] **One click from Today to the chart** for any market. *(K08-c)*
+- [x] **One click from Today to the chart** for any market. *(K08-c)* Decision cards open the 4H/1H/15M workspace; market rows open the full chart.
 
 ## K09: Chart workspace (P1)
-- [ ] **Read-only position lines** distinct from Kora's hypothetical plan lines, with R and money where known. *(K09-a)*
-- [ ] **4H / 1H / 15M preset** with linked time. *(K09-b)*
-- [ ] **Mobile:** one chart at a time and a bottom sheet for the decision; checked at 320, 390 and 430 px. *(K09-c)*
+- [x] **Read-only position lines** distinct from Kora's hypothetical plan lines, with R and money where known. *(K09-a)*
+- [x] **4H / 1H / 15M preset** with linked time. *(K09-b)* `/charts/mtf`: shared crosshair time, and scrolling one chart lines the others up.
+- [x] **Mobile:** one chart at a time and a bottom sheet for the decision; checked at 320, 390 and 430 px. *(K09-c)*
 
 ## K10: Context and confidence (P2)
 - [x] **Confidence split into five labelled parts:** observation quality, historical evidence, predictive probability

@@ -23,18 +23,22 @@ def _tone(good: bool | None) -> str:
     return "g" if good else ("m" if good is None else "a")
 
 
-def observation(rep: dict, env=None) -> dict:
+def observation(rep: dict, env=None, decision: dict | None = None) -> dict:
     issues = []
+    for r in (decision or {}).get("reasons") or []:         # the gate's own data checks come first
+        if str(r.get("code", "")).startswith("DATA_"):
+            issues.append(("bad: " if r.get("code") != "DATA_FALLBACK_FEED" else "") + r.get("message", r["code"]))
     if rep.get("bar_closed") is False:
         issues.append("last bar still forming")
-    if getattr(env, "feed_fallback", False):
+    if getattr(env, "feed_fallback", False) and not any("fallback" in i.lower() for i in issues):
         issues.append("backup feed (Deriv) in use")
     q = rep.get("data_quality") or {}
     if q.get("grade") in ("watch", "bad"):
         issues.append(f"candle quality {q['grade']}" + (f": {q['issues'][0]}" if q.get("issues") else ""))
-    grade = "bad" if any("bad" in i for i in issues) else ("watch" if issues else "good")
+    grade = "bad" if any(i.startswith("bad") or "quality bad" in i for i in issues) else ("watch" if issues else "good")
+    issues = [i.removeprefix("bad: ") for i in issues]
     checked = "no candle problems found" if q else "candle quality not checked this cycle"
-    text = f"Finished bars, primary feed, {checked}" if not issues else "; ".join(issues).capitalize()
+    text = f"Finished bars, primary feed, {checked}" if not issues else "; ".join(dict.fromkeys(i.rstrip(". ") for i in issues))
     return {"key": "observation", "title": "Observation quality", "value": grade, "text": text, "tone": _tone(grade == "good")}
 
 
@@ -85,11 +89,11 @@ def decision_part(d: dict | None) -> dict:
     if not d:
         return {"key": "decision", "title": "Decision", "value": None, "text": "Not evaluated", "tone": "m"}
     why = next((r.get("message") for r in d.get("reasons") or []), None)
-    return {"key": "decision", "title": "Decision", "value": d.get("status"),
+    return {"key": "decision", "title": "Decision", "value": d.get("label") or d.get("status"),
             "text": (d.get("label") or d.get("status") or "") + (f": {why}" if why else ""), "tone": d.get("tone") or "m"}
 
 
 def parts(rep: dict, cand: dict, ev: dict | None, model: dict | None, env=None) -> dict:
     return {"score": {"label": SCORE_LABEL, "value": cand.get("confidence"), "help": SCORE_HELP},
-            "parts": [observation(rep, env), evidence_part(ev), probability(cand, model), suitability(cand),
+            "parts": [observation(rep, env, cand.get("decision")), evidence_part(ev), probability(cand, model), suitability(cand),
                       decision_part(cand.get("decision"))]}

@@ -1,6 +1,6 @@
 import json
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parents[2] / "data" / "trades.db"
@@ -542,6 +542,18 @@ def record_plan(conn, key: str, code: str, cand: dict, digits: int, analysis_id:
          cand["entry_type"], cand["entry"], cand["stop"], cand["tp1"], cand["tp2"], cand["rr1"], digits, _now(), analysis_id, ctx))
     conn.commit()
     return cur.rowcount > 0
+
+
+def similar_plan_exists(conn, code: str, setup: str, direction: str, entry: float, tol: float, hours: float = 12) -> bool:
+    """True if the same setup and direction on this market already has a plan near this entry that is still open
+    or was logged within `hours`. Stops one idea being logged twice when the ATR-based key shifts between scans
+    (a repeat would count twice toward a setup's forward record)."""
+    _plans_schema(conn)
+    rows = conn.execute(
+        "SELECT entry FROM kora_plans WHERE code = ? AND setup = ? AND direction = ? "
+        "AND (status = 'open' OR created_at >= ?)",
+        (code, setup, direction, (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat())).fetchall()
+    return any(abs((r[0] or 0) - entry) <= tol for r in rows)
 
 
 def open_plans(conn) -> list[dict]:

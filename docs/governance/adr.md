@@ -110,7 +110,10 @@ still edit the DB, so backups with checksums (ADR-005) are the second line of de
 - **Daily restore test:** restores into a scratch folder, then checks the hash, the integrity and the
   signal → decision → plan chain.
 - **Retention:** 24 hourly, 7 daily, 4 weekly and 6 monthly snapshots.
-- **Encryption:** optional Fernet encryption with `KORA_BACKUP_KEY`. An offsite copy (`KORA_BACKUP_OFFSITE_DIR`, e.g. a
+- **Compression:** gzip before encryption. `trades.db` is mostly JSON (over 200 MB on the user's PC), so 41 kept
+  copies would otherwise take about 9 GB. A snapshot is refused if it would leave less than 2 GB free.
+- **Encryption:** optional Fernet encryption with `KORA_BACKUP_KEY`. An invalid key stops backups with a clear
+  message, and they never fall back to plaintext. The message never contains the key. An offsite copy (`KORA_BACKUP_OFFSITE_DIR`, e.g. a
   OneDrive folder) is made **only when encrypted**.
 - **Restore:** only into a new, empty folder, never over live data.
 - **Heartbeat:** an optional outbound ping (`KORA_HEARTBEAT_URL`, e.g. a free healthchecks.io check the user creates).

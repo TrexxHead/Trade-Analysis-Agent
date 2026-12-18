@@ -20,6 +20,22 @@ printing secrets or account numbers.
 | Catalog instruments | 24 (`config/instruments.yaml`) |
 | Dependencies | pure Python; no numpy, pandas or scikit-learn |
 
+## Runtime baseline from the user's PC (18 Dec 2026, `scripts/kora_audit.py`)
+
+| Item | Value |
+|---|---|
+| `trades.db` / `candles.db` | 216 MB / 16 MB; integrity ok |
+| Biggest tables | analyses 21,739 rows (30-day retention); paper_trades 1,765; kora_plans 804 |
+| Scan time | 6.1 s (only 1 cycle measured after the update) |
+| Forward outcomes | 685 legacy, **0 on sim-1.0** (expected: the new record starts now) |
+| Duplicate plans | 12 groups: the same idea logged again when the ATR-based key shifted. **Fixed:** a near-identical open or recent plan blocks a repeat. |
+| Governance | 7 legacy playbook entries migrated to SHADOW; decisions recorded (NO_SETUP 6, NOT_ELIGIBLE 2, DATA_UNAVAILABLE 1) |
+| Candle depth (local store) | XAUUSD/XAGUSD H1 about 2 years; M15 about 10 months; M5 about 3 months. V75 H1/M15/M5 deep. **BOOM1000/CRASH1000 shallow:** H1 about 1 month, M5 about 2–3 weeks; H4/D1 limited for all markets. |
+| Backups | The first snapshot verified ok. Unencrypted, because the key in `.env` was invalid; that is now a clear error. Snapshots were uncompressed at the time, about 9 GB at full retention; now compressed. |
+
+The local Boom/Crash M5 store is far shallower than the lab's holdout counts imply, so the lab must fetch extra
+history at run time. Whether that history is consistent is a K06 item.
+
 ## Findings, by severity
 
 | # | Finding | Where | Severity | Status |

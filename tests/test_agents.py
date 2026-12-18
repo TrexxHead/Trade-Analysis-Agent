@@ -271,3 +271,61 @@ def test_scorecard_says_not_enough_then_scores_the_veto(tmp_path):
     sc = SC.scorecard(conn)
     assert sc["enough"] and sc["veto"]["n"] == 10 and sc["veto"]["sum_r"] == pytest.approx(-10.0)
     assert "avoided 10.0R" in sc["verdict"] and "not proof" in sc["verdict"]
+
+
+def test_weekly_recap_carries_atlas_council_only_when_it_ran(tmp_path):
+    from src.analyst.briefing import _atlas_weekly
+    conn = _db(tmp_path)
+    start = (NOW - timedelta(days=7)).isoformat()
+    assert _atlas_weekly(conn, start) == []
+    AL.record_note(conn, "weekly", {"headline": "Gold pullbacks keep failing in Asia", "findings": ["a", "b", "c", "d"],
+                                    "concerns": ["stacking"], "experiments": [], "questions_for_jowayne": ["Skip Asia?"]},
+                   period="2026-W51", now=NOW)
+    out = _atlas_weekly(conn, start)
+    assert out[1].startswith("🧠 ATLAS") and len([x for x in out if x.startswith("• ")]) == 4 and "❓ Skip Asia?" in out
+
+
+def test_today_card_shows_second_opinion_only_in_veto_mode(tmp_path):
+    from src.dashboard.today import _second_opinion
+    conn = _db(tmp_path)
+    rep, cand = _rep(P.ELIGIBLE_FOR_REVIEW, reasons=[])
+    OR.review_candidate(conn, SETTINGS, Env(), rep, {}, cand, {"H1": _bars()}, provider=_fake("oppose"), now=NOW)
+    assert _second_opinion(conn, SETTINGS, cand) is None
+    so = _second_opinion(conn, {"atlas": {**OR.DEFAULTS, "mode": "veto"}}, cand)
+    assert so["available"] and so["verdict"] == "oppose" and so["vetoed"] and so["rows"]
+
+
+def test_agents_page_and_mode_switch_need_a_reason(tmp_path, monkeypatch):
+    import src.dashboard.app as APP
+    conn = _db(tmp_path)
+    rep, cand = _rep()
+    OR.review_candidate(conn, SETTINGS, Env(), rep, {}, cand, {"H1": _bars()}, provider=_fake(), now=NOW)
+    monkeypatch.setattr(APP, "_conn", lambda: get_connection(tmp_path / "t.db"))
+    monkeypatch.setattr(APP, "DASHBOARD_PASSWORD", None)
+    c = APP.app.test_client()
+    html = c.get("/agents").get_data(as_text=True)
+    assert "Side by side" in html and "Not enough data yet" in html and "Trend pullback" in html
+    assert c.post("/api/atlas/mode", json={"mode": "veto", "reason": "x"}).status_code == 400
+    r = c.post("/api/atlas/mode", json={"mode": "veto", "reason": "testing the veto on gold"}).get_json()
+    assert r["ok"] and r["enough_evidence"] is False
+    from src.analyst.config import get_settings
+    assert get_settings(get_connection(tmp_path / "t.db"))["atlas"]["mode"] == "veto"
+    assert AL.notes(get_connection(tmp_path / "t.db"), "mode")[0]["payload"]["reason"] == "testing the veto on gold"
+    # settings API never sets the mode, and clamps the caps
+    c.post("/api/settings", json={"atlas": {"mode": "shadow", "monthly_usd": 999, "daily_usd": 5}})
+    at = get_settings(get_connection(tmp_path / "t.db"))["atlas"]
+    assert at["mode"] == "veto" and at["monthly_usd"] == 50.0 and at["daily_usd"] == 5.0
+
+
+def test_an_earlier_objection_applies_when_the_setup_turns_eligible_in_veto_mode(tmp_path):
+    conn = _db(tmp_path)
+    veto = {"atlas": {**OR.DEFAULTS, "mode": "veto"}}
+    rep, cand = _rep(P.WATCH, sid="later")
+    fp = _fake("oppose")
+    OR.review_candidate(conn, veto, Env(), rep, {}, cand, {"H1": _bars()}, provider=fp, now=NOW)
+    rep2, cand2 = _rep(P.ELIGIBLE_FOR_REVIEW, sid="later", reasons=[])          # same signal, now eligible
+    picked = OR.pick(conn, veto, rep2, ["XAUUSD"], NOW)
+    assert picked == [cand2]
+    OR.review_candidate(conn, veto, Env(), rep2, {}, cand2, {"H1": _bars()}, provider=fp, now=NOW)
+    assert cand2["decision"]["status"] == P.WATCH and len(fp.calls) == 2         # no new model calls
+    assert OR.pick(conn, SETTINGS, rep2, ["XAUUSD"], NOW) == []                  # shadow: nothing to do

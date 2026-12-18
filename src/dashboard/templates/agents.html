@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+{% block content %}
+{% set TONE = {'bullish': 'g', 'bearish': 'r', 'neutral': 'm', 'unclear': 'm',
+               'ready': 'g', 'incomplete': 'a', 'late': 'r', 'invalid': 'r',
+               'sufficient': 'g', 'limited': 'a', 'insufficient': 'r',
+               'feasible': 'g', 'questionable': 'a', 'infeasible': 'r',
+               'support': 'g', 'caution': 'a', 'oppose': 'r'} %}
+{% set ST = {'ready': ('Working', 'g', 'Reviews setups and writes its notes on schedule.'),
+             'waiting': ('Ready', 'b', 'Key found. Its first review comes with the next qualifying setup.'),
+             'no_key': ('No API key', 'a', 'Add OPENAI_API_KEY to your .env and restart Kora.'),
+             'paused': ('Paused', 'a', paused or ''),
+             'off': ('Off', 'm', 'Switched off below. Kora works exactly as before.')} %}
+{% set s_label, s_tone, s_help = ST[status] %}
+<div class="screen">
+  <div class="info"><i data-lucide="users"></i><span><b>Kora</b> finds setups; <b>Atlas</b> (on the OpenAI API) reviews them independently. It reads the market <b>before</b> seeing Kora's plan, then challenges the plan. Neither can trade, approve a strategy or loosen a gate. Every view is recorded before the outcome is known and scored afterwards. Agreement between two AIs isn't evidence: only resolved outcomes are.</span></div>
+
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px">
+    <div class="stat"><div class="lbl-up">Atlas</div><div class="v c-{{ s_tone }}" style="font-size:20px">{{ s_label }}</div><div class="s">{{ s_help }}</div></div>
+    <div class="stat"><div class="lbl-up">Mode</div><div class="v" style="font-size:20px">{{ 'Veto' if cfg.mode == 'veto' else 'Shadow' }}</div>
+      <div class="s">{% if cfg.mode == 'veto' %}can downgrade an eligible setup to Watch, never upgrade{% else %}recorded and scored; changes nothing{% endif %}</div></div>
+    <div class="stat"><div class="lbl-up">Spend this month</div><div class="v" style="font-size:20px">${{ ('%.3f' if use.month_usd < 1 else '%.2f')|format(use.month_usd) }} <span class="faint" style="font-size:13px">of ${{ '%.2f'|format(use.monthly_usd) }}</span></div>
+      <div class="s">${{ '%.3f'|format(use.today_usd) }} today of ${{ '%.2f'|format(use.daily_usd) }} · {{ use.month_calls }} calls · model {{ model }}</div></div>
+    <div class="stat"><div class="lbl-up">Scored reviews</div><div class="v" style="font-size:20px">{{ sc.n }}</div><div class="s">{{ reviews|length }} recent reviews · outcomes resolve over days</div></div>
+  </div>
+
+  <div class="grid ag-grid">
+    <div class="panel">
+      <div class="ph"><h3 class="h3 lg">Side by side</h3><span class="r">Newest first · one review per setup</span></div>
+      {% if reviews %}
+      <div class="ag-list">
+      {% for r in reviews %}
+        {% set a = r.agreement or {} %}{% set cons = r.consolidated or {} %}
+        <div class="ag-item">
+          <div class="ag-top">
+            <b style="color:#fff">{{ r.code }}</b><span>{{ r.setup }}</span><span class="faint">{{ r.direction }}</span>
+            <span class="tint {{ 'g' if r.decision_status == 'ELIGIBLE_FOR_REVIEW' else 'a' if r.decision_status in ('WATCH', 'WAIT_FOR_CONFIRMATION') else 'm' }}">{{ cons.label or r.decision_status }}</span>
+            {% if r.would_veto %}<span class="tint r" title="Atlas opposed this setup{{ '' if r.mode == 'veto' else ' (shadow: nothing was changed)' }}">{{ 'Vetoed' if r.mode == 'veto' and r.decision_status == 'ELIGIBLE_FOR_REVIEW' else 'Would veto' }}</span>{% endif %}
+            <span class="faint" style="font-size:12px;margin-left:auto"><span data-localtime="{{ r.at }}" data-fmt="datetime"></span></span>
+          </div>
+          {% if r.atlas_available %}
+          <table class="tbl ag-tbl">
+            <thead><tr><th></th><th>Kora</th><th>Atlas</th><th></th></tr></thead>
+            <tbody>
+            {% for row in a.rows or [] %}
+              <tr class="{{ 'ag-diff' if row.agree == false }}"><td class="faint">{{ row.label }}</td>
+                <td><span class="tint {{ TONE.get(row.kora, 'm') }}">{{ (row.kora or '—')|capitalize }}</span></td>
+                <td><span class="tint {{ TONE.get(row.atlas, 'm') }}">{{ (row.atlas or '—')|capitalize }}</span></td>
+                <td class="{{ 'c-g' if row.agree else 'c-r' if row.agree == false else 'faint' }}" style="font-size:12px">{{ 'agree' if row.agree else 'differ' if row.agree == false else '' }}</td></tr>
+            {% endfor %}
+              <tr><td class="faint">Verdict</td>
+                <td><span class="tint {{ TONE.get(a.verdicts.kora, 'm') }}">{{ (a.verdicts.kora or '—')|capitalize }}</span></td>
+                <td><span class="tint {{ TONE.get(a.verdicts.atlas, 'm') }}">{{ (a.verdicts.atlas or '—')|capitalize }}</span></td><td></td></tr>
+            </tbody>
+          </table>
+          {% if a.blind_direction %}<div class="faint" style="font-size:12px">Atlas's own first read, before seeing the plan: <b class="c-{{ TONE.get(a.blind_direction, 'm') }}">{{ a.blind_direction }}</b>{% if a.blind_agrees == false %} (different from Kora){% endif %}.</div>{% endif %}
+          {% endif %}
+          <ul class="ag-reasons">{% for x in cons.reasons or [] %}<li>{{ x }}</li>{% endfor %}</ul>
+          {% if r.atlas %}<details class="ag-more"><summary>Atlas's notes and Kora's reasons</summary>
+            {% if r.atlas.summary %}<div style="margin:6px 0"><b>Atlas:</b> {{ r.atlas.summary }}</div>{% endif %}
+            {% for k, t in (('objections', 'Could fail because'), ('missing_evidence', 'Missing evidence'), ('changes', 'Changed its mind after seeing the plan')) %}
+              {% if r.atlas[k] %}<div class="faint" style="font-size:12px;margin-top:4px">{{ t }}:</div><ul class="ag-reasons">{% for x in r.atlas[k] %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+            {% endfor %}
+            {% if r.kora %}<div class="faint" style="font-size:12px;margin-top:6px">Kora (from her engine): {{ r.kora.summary }}</div>{% endif %}
+          </details>{% endif %}
+        </div>
+      {% endfor %}
+      </div>
+      {% else %}
+      <div class="empty">No reviews yet. {% if status == 'no_key' %}Atlas needs <code>OPENAI_API_KEY</code> in your <code>.env</code>.{% else %}Atlas reviews every setup that becomes eligible, plus up to {{ cfg.sample_per_day }} of the best A/B plans on your watchlist each day, so it builds a record even while nothing is approved.{% endif %}</div>
+      {% endif %}
+    </div>
+
+    <div class="ag-side">
+      <div class="panel">
+        <div class="ph"><h3 class="h3 lg">Does Atlas help?</h3></div>
+        <div class="note" style="line-height:1.6">{{ sc.verdict }}</div>
+        {% if sc.n %}
+        <table class="tbl" style="margin-top:8px">
+          <thead><tr><th>Atlas said</th><th>Setups</th><th>Avg result</th></tr></thead>
+          <tbody>{% for v in ('support', 'caution', 'oppose') %}{% set b = sc.by_verdict[v] %}
+            <tr><td><span class="tint {{ TONE[v] }}">{{ v|capitalize }}</span></td><td>{{ b.n }}</td>
+              <td class="{{ 'c-g' if (b.mean_r or 0) > 0 else 'c-r' if (b.mean_r or 0) < 0 else 'faint' }}">{{ '%+.2fR'|format(b.mean_r) if b.mean_r is not none else '—' }}</td></tr>{% endfor %}
+          </tbody>
+        </table>
+        <div class="faint" style="font-size:12px;margin-top:6px">Net R after costs, on the plans Kora logged. When Atlas's first read agreed with Kora's direction: {{ sc.blind.agree_n }} setups{% if sc.blind.agree_mean_r is not none %}, {{ '%+.2fR'|format(sc.blind.agree_mean_r) }} avg{% endif %}; disagreed: {{ sc.blind.disagree_n }}{% if sc.blind.disagree_mean_r is not none %}, {{ '%+.2fR'|format(sc.blind.disagree_mean_r) }} avg{% endif %}.</div>
+        {% endif %}
+      </div>
+
+      <div class="panel">
+        <div class="ph"><h3 class="h3 lg">Mode</h3></div>
+        <div class="note" style="line-height:1.6">{% if cfg.mode == 'veto' %}<b>Veto:</b> when Atlas opposes a setup that's eligible for your live account, it's shown as Watch only, with Atlas's reason. Atlas can never upgrade anything. If Atlas can't run, Kora's decision stands.{% else %}<b>Shadow:</b> Atlas's reviews are recorded and scored, and change nothing. Switch to veto only once the scorecard above shows it avoids more losses than it costs.{% endif %}</div>
+        <div class="ag-mode">
+          <input class="field" id="ag-why" maxlength="500" placeholder="Why are you switching? (kept on record)">
+          <button class="obtn {{ 'b' if cfg.mode == 'shadow' }}" id="ag-mode" data-to="{{ 'shadow' if cfg.mode == 'veto' else 'veto' }}">{{ 'Back to shadow' if cfg.mode == 'veto' else 'Switch to veto' }}</button>
+        </div>
+        {% if modes %}<div class="faint" style="font-size:12px;margin-top:8px">{% for m in modes[:3] %}<div><span data-localtime="{{ m.at }}" data-fmt="datetime"></span>: {{ m.payload.from }} → {{ m.payload.to }} · “{{ m.payload.reason }}”</div>{% endfor %}</div>{% endif %}
+      </div>
+
+      {% for title, rows in (('Weekly council', weekly), ('Daily review', daily)) %}
+      <div class="panel">
+        <div class="ph"><h3 class="h3 lg">{{ title }}</h3><span class="r">{{ 'Saturday ' ~ cfg.weekly_time if title == 'Weekly council' else 'daily at ' ~ cfg.daily_time }}</span></div>
+        {% if rows %}{% set n = rows[0] %}{% set p = n.payload or {} %}
+          <div style="font-weight:600;color:#fff">{{ p.headline }}</div>
+          <div class="faint" style="font-size:12px;margin-bottom:6px">{{ n.period }} · <span data-localtime="{{ n.at }}" data-fmt="datetime"></span></div>
+          {% for k, t in (('findings', 'Findings'), ('concerns', 'Concerns'), ('questions_for_jowayne', 'Questions for you')) %}
+            {% if p[k] %}<div class="faint" style="font-size:12px;margin-top:6px">{{ t }}</div><ul class="ag-reasons">{% for x in p[k] %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+          {% endfor %}
+          {% for e in p.experiments or [] %}
+            <div class="ag-exp"><div><b>Try:</b> {{ e.hypothesis }}<div class="faint" style="font-size:12px">{{ e.test }}{% if e.market %} · {{ e.market }}{% endif %}</div></div>
+              <button class="obtn" data-exp-note="{{ n.note_id }}" data-exp-i="{{ loop.index0 }}">Open experiment</button></div>
+          {% endfor %}
+        {% else %}<div class="empty" style="padding:10px 0">None yet. The first one runs at the next scheduled time once Atlas has a key.</div>{% endif %}
+      </div>
+      {% endfor %}
+
+      <div class="panel">
+        <div class="ph"><h3 class="h3 lg">Research critiques</h3></div>
+        {% if labs %}
+        <div class="ag-mode"><select class="field" id="ag-lab">{% for l in labs %}<option value="{{ l.id }}">{{ l.code }} {{ l.tf }} · {{ l.label or l.id }}</option>{% endfor %}</select>
+          <button class="obtn" id="ag-crit">Ask Atlas</button></div>
+        {% else %}<div class="faint" style="font-size:12.5px">No lab strategies are active. Atlas critiques each new lab birth automatically.</div>{% endif %}
+        {% for n in research %}{% set p = n.payload or {} %}
+          <details class="ag-more" {{ 'open' if loop.first }}><summary><b>{{ n.subject|replace('lab:', 'Lab ') }}</b> · {{ p.headline }}</summary>
+            {% for k in ('findings', 'concerns') %}{% if p[k] %}<ul class="ag-reasons">{% for x in p[k] %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}{% endfor %}
+            {% for e in p.experiments or [] %}<div class="ag-exp"><div><b>Try:</b> {{ e.hypothesis }}<div class="faint" style="font-size:12px">{{ e.test }}</div></div>
+              <button class="obtn" data-exp-note="{{ n.note_id }}" data-exp-i="{{ loop.index0 }}">Open experiment</button></div>{% endfor %}
+          </details>
+        {% endfor %}
+      </div>
+
+      <div class="panel">
+        <div class="ph"><h3 class="h3 lg">Atlas settings</h3></div>
+        <div class="ag-set">
+          <label><input type="checkbox" id="as-enabled" {{ 'checked' if cfg.enabled }}> Atlas on</label>
+          <label><input type="checkbox" id="as-review" {{ 'checked' if cfg.review_setups }}> Review setups</label>
+          <label><input type="checkbox" id="as-daily" {{ 'checked' if cfg.daily_review }}> Daily review</label>
+          <label><input type="checkbox" id="as-weekly" {{ 'checked' if cfg.weekly_council }}> Weekly council</label>
+          <label><input type="checkbox" id="as-research" {{ 'checked' if cfg.research_critique }}> Research critiques</label>
+          <label>Monthly cap $ <input class="field" id="as-month" type="number" min="0" max="50" step="0.5" value="{{ cfg.monthly_usd }}"></label>
+          <label>Daily cap $ <input class="field" id="as-day" type="number" min="0" max="50" step="0.05" value="{{ cfg.daily_usd }}"></label>
+          <label>Sample plans a day <input class="field" id="as-sample" type="number" min="0" max="20" value="{{ cfg.sample_per_day }}"></label>
+          <label>Model <input class="field" id="as-model" placeholder="{{ model }}" value="{{ cfg.model or '' }}"></label>
+        </div>
+        <div class="ag-mode"><button class="obtn b" id="as-save">Save</button><button class="obtn" id="as-test">Test Atlas</button><span class="faint" id="as-msg" style="font-size:12px"></span></div>
+        <div class="faint" style="font-size:12px;margin-top:6px">A setup review costs about $0.001 on {{ model }}. Calls stop at either cap. Atlas sees prices, Kora's plan and the evidence, never your account number, balance or journal notes.</div>
+      </div>
+
+      <div class="panel">
+        <div class="ph"><h3 class="h3 lg">Recent calls</h3></div>
+        {% if runs %}<div style="overflow-x:auto"><table class="tbl">
+          <thead><tr><th>When</th><th>Job</th><th>Result</th><th>Cost</th></tr></thead>
+          <tbody>{% for r in runs %}<tr><td class="faint"><span data-localtime="{{ r.at }}" data-fmt="datetime"></span></td><td>{{ r.job|replace('_', ' ') }}</td>
+            <td>{% if r.status == 'ok' %}<span class="c-g">ok</span>{% else %}<span class="c-a" title="{{ r.error or '' }}">{{ r.status }}{% if r.error_kind %} · {{ r.error_kind }}{% endif %}</span>{% endif %}</td>
+            <td class="faint">{{ '$%.4f'|format(r.cost_usd) if r.cost_usd is not none else '—' }}</td></tr>{% endfor %}</tbody></table></div>
+        {% else %}<div class="faint" style="font-size:12.5px">No calls yet.</div>{% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const K = window.KORA;
+  const mb = K.$('#ag-mode');
+  if (mb) mb.onclick = async () => {
+    const why = K.$('#ag-why').value.trim();
+    if (why.length < 10) { K.toast('Say why (10+ characters): it stays on record.'); return; }
+    const r = await K.post('/api/atlas/mode', { mode: mb.dataset.to, reason: why });
+    K.toast(r.ok ? (r.mode === 'veto' && !r.enough_evidence ? 'Veto on. Note: the scorecard doesn\'t have enough data yet.' : 'Mode: ' + r.mode) : r.message);
+    if (r.ok) setTimeout(() => location.reload(), 900);
+  };
+  K.$$('[data-exp-note]').forEach((b) => b.onclick = async () => {
+    const r = await K.post('/api/atlas/experiment', { note_id: b.dataset.expNote, index: +b.dataset.expI });
+    K.toast(r.ok ? 'Experiment ' + r.experiment_id + ' opened (Research page)' : r.message);
+    if (r.ok) { b.disabled = true; b.textContent = r.experiment_id; }
+  });
+  const cb = K.$('#ag-crit');
+  if (cb) cb.onclick = async () => {
+    cb.disabled = true; cb.textContent = 'Asking…';
+    const r = await K.post('/api/atlas/critique', { lab_id: K.$('#ag-lab').value });
+    K.toast(r.ok ? 'Critique saved' : (r.message || 'Atlas couldn\'t run')); setTimeout(() => location.reload(), 700);
+  };
+  K.$('#as-save').onclick = async () => {
+    const v = (id) => K.$(id).value;
+    const r = await K.post('/api/settings', { atlas: { enabled: K.$('#as-enabled').checked, review_setups: K.$('#as-review').checked,
+      daily_review: K.$('#as-daily').checked, weekly_council: K.$('#as-weekly').checked, research_critique: K.$('#as-research').checked,
+      monthly_usd: +v('#as-month'), daily_usd: +v('#as-day'), sample_per_day: +v('#as-sample'), model: v('#as-model').trim() } });
+    K.toast(r.ok === false ? (r.message || 'Couldn\'t save') : 'Saved'); setTimeout(() => location.reload(), 600);
+  };
+  K.$('#as-test').onclick = async () => {
+    const b = K.$('#as-test'); b.disabled = true; K.$('#as-msg').textContent = 'Calling OpenAI…';
+    const r = await K.post('/api/atlas/test', {});
+    K.$('#as-msg').textContent = (r.ok ? '✓ ' : '✗ ') + (r.message || '') + ' (' + r.model + ')'; b.disabled = false;
+  };
+})();
+</script>
+{% endblock %}

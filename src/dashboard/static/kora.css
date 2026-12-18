@@ -566,3 +566,22 @@ fieldset:disabled .bx,fieldset:disabled [data-add]{display:none}
 .rp-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:rgba(191,156,250,.06);border:1px solid rgba(191,156,250,.3);border-radius:12px;padding:8px 12px;margin:6px 0}
 .rp-bar .field{width:auto}
 .replaying .rp-hide{visibility:hidden}
+/* agents page */
+.ag-grid{grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr);align-items:start}
+.ag-side{display:flex;flex-direction:column;gap:16px;min-width:0}
+.ag-list{display:flex;flex-direction:column;gap:12px}
+.ag-item{border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:12px 14px;background:rgba(255,255,255,.015);min-width:0}
+.ag-top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+.ag-tbl td,.ag-tbl th{padding:5px 8px}
+.ag-reasons{margin:6px 0 0 18px;padding:0;font-size:12.5px;line-height:1.55;color:#c9cfcc}
+.ag-more{margin-top:8px;font-size:12.5px}.ag-more summary{cursor:pointer;color:#9aa3a0}
+.ag-mode{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}.ag-mode .field{flex:1 1 180px;min-width:0}
+.ag-exp{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;margin-top:8px;font-size:12.5px;border-top:1px solid rgba(255,255,255,.06);padding-top:8px}
+.ag-set{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;font-size:12.5px}
+.ag-set label{display:flex;gap:6px;align-items:center}.ag-set .field{width:90px}
+@media (max-width:900px){.ag-grid{grid-template-columns:minmax(0,1fr)}}
+.ag-tbl{width:100%;table-layout:fixed}.ag-tbl td:first-child,.ag-tbl th:first-child{width:36%}.ag-tbl td:last-child,.ag-tbl th:last-child{width:58px}
+.ag-tbl .tint{white-space:nowrap}.ag-diff td{background:rgba(255,107,97,.07)}
+@media (max-width:520px){.ag-tbl td:last-child,.ag-tbl th:last-child{display:none}.ag-tbl td,.ag-tbl th{padding:5px 4px;font-size:12px}.ag-tbl .tint{font-size:10.5px;padding:2px 6px}.ag-item{padding:10px}}
+.dc-second{margin-top:8px;font-size:12.5px;border-top:1px solid rgba(255,255,255,.06);padding-top:8px}.dc-second summary{cursor:pointer}
+.dc-so{display:grid;gap:2px;margin:6px 0;font-size:12px}

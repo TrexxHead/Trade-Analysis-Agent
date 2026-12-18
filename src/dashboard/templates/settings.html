@@ -29,6 +29,7 @@
       {% set lu = llm_st.usage %}
       {% if lu %}<div class="note" style="margin-top:2px">Claude use today: <b>{{ '{:,}'.format(lu.today.tokens) }}</b> of {{ '{:,}'.format(lu.budget.daily_tokens) }} tokens · {{ lu.today.calls }} of {{ lu.budget.daily_calls }} calls{% if lu.today.refused %} · <span class="c-a">{{ lu.today.refused }} refused over the cap</span>{% endif %}. This month: {{ '{:,}'.format(lu.month.tokens) }} of {{ '{:,}'.format(lu.budget.monthly_tokens) }}. Over a cap, chat pauses and briefs use Kora's rule-based text; analysis, decisions and alerts never depend on Claude.
         <span style="display:inline-flex;gap:6px;align-items:center;margin-left:4px">Daily cap <input id="llm-cap" type="number" min="10000" step="10000" value="{{ lu.budget.daily_tokens }}" style="width:110px"> tokens <button class="obtn" id="llm-cap-save" type="button">Save</button></span></div>{% endif %}
+      <div class="note" style="margin-top:2px"><b>Atlas</b>, the independent reviewer on the OpenAI API, has its own caps, mode and test on the <a href="/agents">Agents page</a>.</div>
       {% if hb.errors %}<div class="warn"><i data-lucide="alert-triangle"></i><span>Instrument errors: {% for k, v in hb.errors.items() %}<b class="mono">{{ k }}</b> {{ v }}{{ '; ' if not loop.last }}{% endfor %} — check the symbol names in config/instruments.yaml match your MT5 Market Watch.</span></div>{% endif %}
     </div>
   </div>

@@ -70,6 +70,7 @@ PAGES = {
     "dashboard": ("Dashboard", "Portfolio overview — live", "/", "layout-dashboard"),
     "charts": ("Charts", "Multi-timeframe workspace", "/charts", "candlestick-chart"),
     "kora": ("Kora", "Market analyst · setups & reasoning · never trades", "/kora", "bot"),
+    "agents": ("Agents", "Kora and Atlas: two independent reads of every setup, scored on outcomes", "/agents", "users"),
     "scanner": ("Scanner", "Cross-market opportunities", "/scanner", "radar"),
     "calendar": ("Economic Calendar", "This week's releases", "/calendar", "calendar-clock"),
     "playbook": ("Playbook", "What's live, what's in training, and what's close to earning live status", "/playbook", "clipboard-check"),
@@ -101,7 +102,7 @@ NAV_GROUPS = [
 # Tab strips across related pages. A page listed here but not in the sidebar lives under its section's
 # first page (e.g. Scanner, Setups replay, Growth and Ask Kora are all part of the Kora Agent).
 TAB_SETS = {
-    "Kora": ["kora", "scanner", "backtests", "growth", "insights"],
+    "Kora": ["kora", "agents", "scanner", "backtests", "growth", "insights"],
     "Strategy Lab": ["playbook", "strategies", "research", "lab", "governance"],
     "Portfolio": ["positions", "analytics", "journal"],
     "System": ["settings", "data", "knowledge"],
@@ -635,6 +636,106 @@ def _uptime(conn):
         return UP.baseline(conn)
     except Exception as e:
         return {"days": 0, "enough": False, "verdict": f"Couldn't compute uptime ({e})."}
+
+
+# ------------------------------------------------------------------ agents: Kora + Atlas
+@app.route("/agents")
+def agents_page():
+    """Atlas, the independent reviewer: status, spend, scorecard, side-by-side reviews, notes. Read-mostly."""
+    from src.agents import atlas as AT
+    from src.agents import budget as BU
+    from src.agents import ledger as AL
+    from src.agents import orchestrator as OR
+    from src.agents import scorecard as SC
+    from src.agents.providers import atlas_model, key_present
+    from src.agents.schema import DIMENSIONS
+    conn = _conn()
+    s = get_settings(conn)
+    c = OR.cfg(s)
+    st = AT.state(conn)
+    paused = AT.paused(conn)
+    status = ("off" if not c["enabled"] else "no_key" if not key_present() else "paused" if paused else
+              "ready" if st.get("last_ok_at") else "waiting")
+    try:
+        from src.analyst import autopilot as AP
+        labs = AP.active(conn)
+    except Exception:
+        labs = []
+    return render_template("agents.html", active="agents", cfg=c, status=status, paused=paused, st=st, model=atlas_model(s),
+                           use={**BU.usage(conn), **BU.caps(s)}, sc=SC.scorecard(conn), reviews=AL.reviews(conn, 25),
+                           daily=AL.notes(conn, "daily", 7), weekly=AL.notes(conn, "weekly", 4),
+                           research=AL.notes(conn, "research", 10), modes=AL.notes(conn, "mode", 10), runs=AL.runs(conn, 20),
+                           labs=labs, DIMS=DIMENSIONS)
+
+
+@app.route("/api/atlas/mode", methods=["POST"])
+def api_atlas_mode():
+    """Shadow <-> veto. Your decision only, with a reason, kept in the agent ledger. Veto can only downgrade."""
+    from src.agents import ledger as AL
+    from src.agents import scorecard as SC
+    if not request.is_json:
+        return jsonify({"ok": False, "message": "JSON required"}), 415
+    b = request.get_json() or {}
+    mode, why = b.get("mode"), str(b.get("reason") or "").strip()
+    if mode not in ("shadow", "veto"):
+        return jsonify({"ok": False, "message": "mode must be shadow or veto"}), 400
+    if len(why) < 10:
+        return jsonify({"ok": False, "message": "Give a reason (at least 10 characters): it's kept with the change."}), 400
+    conn = _conn()
+    cur = kv_get(conn, "settings", {}) or {}
+    at = {**DEFAULT_SETTINGS["atlas"], **(cur.get("atlas") or {})}
+    old = at.get("mode", "shadow")
+    at["mode"] = mode
+    cur["atlas"] = at
+    kv_set(conn, "settings", cur)
+    sc = SC.scorecard(conn)
+    AL.record_note(conn, "mode", {"from": old, "to": mode, "reason": why[:500], "scorecard": sc["verdict"]}, subject="atlas_mode")
+    return jsonify({"ok": True, "mode": mode, "enough_evidence": sc["enough"], "scorecard": sc["verdict"]})
+
+
+@app.route("/api/atlas/test", methods=["POST"])
+def api_atlas_test():
+    from src.agents import atlas as AT
+    conn = _conn()
+    return jsonify(AT.test(conn, get_settings(conn)))
+
+
+@app.route("/api/atlas/critique", methods=["POST"])
+def api_atlas_critique():
+    """On demand: Atlas critiques one of Kora's lab strategies."""
+    from src.agents import orchestrator as OR
+    from src.analyst import autopilot as AP
+    if not request.is_json:
+        return jsonify({"ok": False, "message": "JSON required"}), 415
+    conn = _conn()
+    lab = next((x for x in AP.active(conn) if x.get("id") == (request.get_json() or {}).get("lab_id")), None)
+    if not lab:
+        return jsonify({"ok": False, "message": "That lab strategy isn't active."}), 404
+    out = OR.critique(conn, get_settings(conn), f"lab:{lab['id']}", OR.lab_facts(lab))
+    return jsonify({**out, "ok": out["ok"], "message": out.get("error") or out.get("headline")})
+
+
+@app.route("/api/atlas/experiment", methods=["POST"])
+def api_atlas_experiment():
+    """Turn one of Atlas's proposed experiments into an entry in the experiment registry (Research page)."""
+    from src.agents import ledger as AL
+    from src.governance import experiments as EX
+    if not request.is_json:
+        return jsonify({"ok": False, "message": "JSON required"}), 415
+    b = request.get_json() or {}
+    conn = _conn()
+    AL.ensure(conn)
+    r = conn.execute("SELECT payload_json FROM agent_notes WHERE note_id = ?", (str(b.get("note_id")),)).fetchone()
+    try:
+        ex = (json.loads(r[0]).get("experiments") or [])[int(b.get("index", -1))] if r else None
+    except (ValueError, IndexError, TypeError):
+        ex = None
+    if not ex:
+        return jsonify({"ok": False, "message": "No such proposal"}), 404
+    code = (ex.get("market") or "").upper()
+    rid = EX.open_manual(conn, "atlas", f"{b['note_id']}#{b['index']}", f"{ex['hypothesis']} | test: {ex.get('test') or '-'}",
+                         code if code in by_code() else None)
+    return jsonify({"ok": True, "experiment_id": rid})
 
 
 # ------------------------------------------------------------------ feedback (K05)

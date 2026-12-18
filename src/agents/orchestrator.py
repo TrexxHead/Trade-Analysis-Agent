@@ -56,6 +56,9 @@ def pick(conn, settings: dict, rep: dict, watchlist: list[str], now: datetime) -
         if not sid or d.get("status") in SKIP_STATUSES or {r["code"] for r in d.get("reasons") or []} & SKIP_REASONS:
             continue
         if AL.review_for(conn, sid):
+            # already reviewed (maybe while it was Watch): in veto mode an objection still applies once it turns eligible
+            if c["mode"] == "veto" and d.get("status") == P.ELIGIBLE_FOR_REVIEW:
+                out.append(cand)
             continue
         if d.get("status") == P.ELIGIBLE_FOR_REVIEW:
             out.append(cand)

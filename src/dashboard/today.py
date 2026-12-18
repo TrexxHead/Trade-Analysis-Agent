@@ -129,6 +129,7 @@ def build(conn, now: datetime | None = None) -> dict:
         r = {**r, "name": meta.get("name", code)}
         for cand in r.get("candidates") or []:
             cd = card(conn, r, cand, cache, s, last_loss, now)
+            cd["second"] = _second_opinion(conn, s, cand)
             counts[cd["bucket"]] += 1
             cards.append(cd)
         if not r.get("candidates"):
@@ -188,3 +189,20 @@ def build(conn, now: datetime | None = None) -> dict:
                         "seen_at": (kv_get(conn, "account_seen") or {}).get("at")},
             "next_refresh": nxt, "interval": interval, "sync": D.sync_state(conn), "feedback_sync": h.get("feedback_sync"),
             "readiness_on": bool(s.get("readiness_checklist"))}
+
+
+def _second_opinion(conn, settings: dict, cand: dict) -> dict | None:
+    """Atlas's review of this setup, shown on the card only in veto mode (in shadow it lives on the Agents page)."""
+    from src.agents import ledger as AL
+    from src.agents import orchestrator as OR
+    if OR.cfg(settings).get("mode") != "veto":
+        return None
+    try:
+        rv = AL.review_for(conn, (cand.get("decision") or {}).get("signal_id"))
+    except Exception:
+        return None
+    if not rv:
+        return {"none": True}
+    return {"available": bool(rv.get("atlas_available")), "rows": (rv.get("agreement") or {}).get("rows") or [],
+            "verdict": (rv.get("atlas") or {}).get("verdict"), "reasons": (rv.get("consolidated") or {}).get("reasons") or [],
+            "vetoed": bool(rv.get("would_veto"))}

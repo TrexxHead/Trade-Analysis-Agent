@@ -911,6 +911,7 @@ def build_weekly(conn, now: datetime | None = None, save: bool = False) -> str:
     if adh:
         lines += ["", "🧭 YOUR PROCESS THIS WEEK"] + adh
     lines += ["", "✅ WHAT WORKED · ❌ WHAT DIDN'T"] + (worked or ["• Not enough closed trades or resolved plans this week to compare."])
+    lines += _atlas_weekly(conn, start)
 
     # ---- changes only
     changes = []
@@ -1073,3 +1074,22 @@ def evening_due(conn, now: datetime | None = None) -> str | None:
     if rest_day(conn, now) or not evening.due(conn, now):
         return None
     return "weekly" if now.weekday() == 5 else "night"
+
+
+def _atlas_weekly(conn, start: str) -> list[str]:
+    """Atlas's weekly council, if it ran this week: the headline, three findings and one question. Its view, not Kora's."""
+    try:
+        from src.agents import ledger as AL
+        n = AL.last_note(conn, "weekly")
+    except Exception:
+        return []
+    if not n or (n.get("at") or "") < start:
+        return []
+    p = n.get("payload") or {}
+    if not p.get("findings") and not p.get("concerns"):
+        return []
+    out = ["", "🧠 ATLAS'S WEEKLY REVIEW (independent reviewer)", f"• {p.get('headline') or ''}"]
+    out += [f"• {x}" for x in (p.get("findings") or [])[:3]]
+    out += [f"⚠ {x}" for x in (p.get("concerns") or [])[:1]]
+    out += [f"❓ {x}" for x in (p.get("questions_for_jowayne") or [])[:1]]
+    return out

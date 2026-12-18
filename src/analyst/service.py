@@ -147,6 +147,23 @@ class KoraService:
         except Exception as e:
             print(f"paper rule management failed: {e}", file=sys.stderr)
 
+    def _feedback_bg(self):
+        """Send queued feedback to Notion / Sheets - only if you switched a destination on and configured it.
+        Runs in a worker thread with its own connection, never on the scan loop."""
+        conn = None
+        try:
+            from src.feedback import adapters, outbox
+            conn = kora_connection()
+            ad = adapters.from_settings(conn)
+            if ad:
+                outbox.run_once(conn, ad)
+        except Exception:
+            traceback.print_exc()
+        finally:
+            if conn is not None:
+                conn.close()
+            self._syncing_fb = False
+
     def _backup_bg(self):
         """Consistent snapshots off the scan loop: trades.db hourly, candles.db daily, a restore check
         of the newest snapshot once a day, then retention. Never blocks prices, alerts or scans."""
@@ -673,6 +690,13 @@ class KoraService:
             photo = lambda: snapshot.photos_for(rep, best, candles, settings)   # noqa: E731
         if notify.notify_once(self.conn, key, notify.setup_message(rep, best), within_hours=cool, html=html, photo=photo):
             self._mark_alerted(best)
+            try:   # K05: one-tap feedback on the alert itself
+                from src.analyst import telegram_bot as TB
+                sid = (best.get("decision") or {}).get("signal_id")
+                if sid:
+                    notify.send_buttons(f"How was this {rep['code']} alert?", TB.feedback_markup(sid))
+            except Exception:
+                traceback.print_exc()
 
     def _mark_alerted(self, cand: dict):
         d = cand.get("decision") or {}
@@ -1112,6 +1136,9 @@ class KoraService:
                         self.sync_history(days=7)
                     if tick % 900 == 0:  # ~every 30 min
                         await self.snapshot_trades()
+                    if tick % 150 == 90 and not getattr(self, "_syncing_fb", False):   # ~every 5 min: feedback mirrors (off by default)
+                        self._syncing_fb = True
+                        asyncio.get_running_loop().run_in_executor(None, self._feedback_bg)
                     if tick % 300 == 60 and not getattr(self, "_backing_up", False):   # ~every 10 min: is a backup due?
                         self._backing_up = True
                         asyncio.get_running_loop().run_in_executor(None, self._backup_bg)

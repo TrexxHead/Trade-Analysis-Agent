@@ -103,6 +103,7 @@
         <button class="obtn b jask" type="button"><i data-lucide="sparkles"></i>Ask Kora</button>
         <a class="obtn" href="/charts?code={{ j.code }}&tf=M15&focus={{ j.open_time|urlencode }}&focus_end={{ j.close_time|urlencode }}" title="See this trade on the live chart"><i data-lucide="candlestick-chart"></i>Chart</a>
         <a href="/trades/{{ j.id }}" class="note" style="color:var(--b)">Details</a>
+        <span data-fb="journal" data-fb-id="{{ j.id }}" data-fb-code="{{ j.code }}"></span>
         {% if j.suggest and j.suggest != j.setup %}<button class="obtn g jsuggest" type="button" data-setup="{{ j.suggest }}" style="margin-left:auto" title="Kora had this plan live when you entered">Tag “{{ j.suggest }}”</button>{% endif %}
       </div>
       <form class="jform">

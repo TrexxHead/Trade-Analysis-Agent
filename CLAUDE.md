@@ -452,6 +452,7 @@ jumbled old comments; they are harmless.
 - **Backups and health:** KORA_BACKUP_KEY, KORA_BACKUP_OFFSITE_DIR, KORA_HEARTBEAT_URL
 - **Alerts:** TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, KORA_TELEGRAM_CHAT, KORA_WEBHOOK_URL, NTFY_SERVER, NTFY_TOPIC
 - **Email:** BRIEF_EMAIL_TO, SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD
+- **Feedback mirrors (optional, off by default):** NOTION_TOKEN, KORA_NOTION_DB, KORA_SHEET_ID, GOOGLE_SHEETS_TOKEN
 
 The user's `.env` once had duplicate `MT5_PATH` lines, and the later, wrong one won. If MT5 won't connect, suspect that first.
 
@@ -490,6 +491,11 @@ The user's `.env` once had duplicate `MT5_PATH` lines, and the later, wrong one 
     Deriv fallback makes decisions watch-only. Approvals is now in the Strategy Lab tab strip.
   - K05 (Notion / Sheets) needs the user's approval of the accounts and data scope first.
 - **Backlog and audit:** `docs/governance/`.
+
+- **K05 feedback (Dec 18):** `src/feedback/` (store, outbox, adapters, inbound, provision). Buttons next to decisions,
+  positions, the journal and the chart; `/feedback` and alert buttons on Telegram; the Feedback page `/knowledge`.
+  Notion/Sheets mirrors are built and mock-tested only. They stay OFF (`feedback_sync.enabled`) until the user approves
+  the workspace or sheet and the data scope. See `docs/feedback_sync.md`; the dry run is `scripts/feedback_sync.py --plan`.
 
 ## 10. Open ideas / roadmap
 - The user has announced a **"HUGE update to Kora"**. That is the next chat's first task. Ask him for it.

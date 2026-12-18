@@ -47,6 +47,8 @@ DEFAULT_SETTINGS = {
                    "news_guard_min": 60, "calendar_max_age_h": 36, "account_max_age_s": 900, "max_open_positions": 3,
                    "notify_exceptions": True},
     "backup": {"enabled": True, "every_hours": 1, "candles_every_hours": 24, "offsite_dir": None},
+    # Feedback mirrors (K05): OFF until you choose a workspace/sheet and approve what is shared. See docs/feedback_sync.md.
+    "feedback_sync": {"enabled": False, "destinations": [], "share": {"signal_ids": True}},
     "pnl_mode": "usd",
 }
 

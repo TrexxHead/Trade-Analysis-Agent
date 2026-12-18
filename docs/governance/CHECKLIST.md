@@ -96,21 +96,21 @@ backlog (K00–K14).
 - [ ] 🔒 Heartbeat: you create the free check and set `KORA_HEARTBEAT_URL`.
 
 ## K05: Feedback and Notion / Sheets sync (P1)
-- [ ] **Feedback ledger:** capture ID, category, severity, rating, original note, status, and append-only revisions. *(K05-a)*
-- [ ] **Feedback buttons** (Helpful / Unclear / Incorrect / Missed setup / Disagree) on decisions, charts, positions
+- [x] **Feedback ledger:** capture ID, category, severity, rating, original note, status, and append-only revisions. *(K05-a)*
+- [x] **Feedback buttons** (Helpful / Unclear / Incorrect / Missed setup / Disagree) on decisions, charts, positions
   and the journal: two clicks at most. *(K05-b)*
-- [ ] **Knowledge page:** feedback inbox with filters, triage statuses and links to signals and experiments. *(K05-c)*
-- [ ] **Telegram `/feedback`** and buttons on alerts. *(K05-d)*
-- [ ] **Outbox:** one row per event per destination, a background worker that never runs on the scan loop, backoff,
+- [x] **Knowledge page:** feedback inbox with filters, triage statuses and links to signals and experiments. *(K05-c)*
+- [x] **Telegram `/feedback`** and buttons on alerts. *(K05-d)*
+- [x] **Outbox:** one row per event per destination, a background worker that never runs on the scan loop, backoff,
   dead letters and replay. *(K05-e)*
-- [ ] **Notion adapter:** pinned API version, upsert by stable ID, Retry-After, reconcile on an uncertain timeout.
+- [x] **Notion adapter:** pinned API version, upsert by stable ID, Retry-After, reconcile on an uncertain timeout.
   Mock-tested only. *(K05-f)*
-- [ ] **Sheets adapter:** batch, RAW writes, formula-injection guard, protected ranges. Mock-tested only. *(K05-g)*
-- [ ] **Inbound offline inbox:** capture-ID dedupe, validation, conflict queue, echo protection, acknowledgements. *(K05-h)*
-- [ ] **Provisioning CLI dry run:** prints the exact Notion databases and Sheets tabs and columns it would create. *(K05-i)*
-- [ ] **Sync health:** pending count, oldest queued item, last success and failures, on Knowledge and `/healthz`. *(K05-j)*
-- [ ] **Privacy:** pseudonymised account, no balances or IDs exported unless you opt in. *(K05-k)*
-- [ ] **Onboarding doc:** setup, permissions checklist, disable, retry and restore (`feedback_sync.md`). *(K05-l)*
+- [x] **Sheets adapter:** batch, RAW writes, formula-injection guard, protected ranges. Mock-tested only. *(K05-g)*
+- [x] **Inbound offline inbox:** capture-ID dedupe, validation, conflict queue, echo protection, acknowledgements. *(K05-h)*
+- [x] **Provisioning CLI dry run:** prints the exact Notion databases and Sheets tabs and columns it would create. *(K05-i)*
+- [x] **Sync health:** pending count, oldest queued item, last success and failures, on Knowledge and `/healthz`. *(K05-j)*
+- [x] **Privacy:** pseudonymised account, no balances or IDs exported unless you opt in. *(K05-k)*
+- [x] **Onboarding doc:** setup, permissions checklist, disable, retry and restore (`feedback_sync.md`). *(K05-l)*
 - [ ] 🔒 Connect your real Notion workspace and Google Sheet. Needs your approval of the account, workspace and data scope.
 
 ## K06: Data reliability (P1)

@@ -85,6 +85,7 @@
           <span class="tint {{ GP.TONE.get(d.status, 'm') }}">{{ GP.LABEL.get(d.status, d.status) }}</span>
           <b>{{ d.code }}</b>{% if d.scope %}<span class="faint mono" style="font-size:11.5px">{{ d.scope.split('|')[0] }}</span>{% endif %}
           <span class="faint" style="margin-left:auto;font-size:11.5px" data-localtime="{{ d.evaluated_at }}" data-fmt="datetime"></span>
+          <span data-fb="decision" data-fb-id="{{ d.decision_id }}" data-fb-code="{{ d.code }}" data-fb-signal="{{ d.signal_id or '' }}"></span>
           {% if d.reasons %}<div class="gov-why">{{ d.reasons[0].message }}{% if d.reasons|length > 1 %} <span class="faint">+{{ d.reasons|length - 1 }} more</span>{% endif %}</div>{% endif %}
         </div>
       {% endfor %}

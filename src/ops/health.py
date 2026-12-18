@@ -64,6 +64,11 @@ def health(conn, now: datetime | None = None) -> dict:
         open_inc = RG.incidents(conn, open_only=True, limit=20)
     except Exception:
         open_inc = []
+    try:    # K05-j: only reported when you've switched a mirror on; a stuck mirror never blocks decisions
+        from src.feedback import outbox as FO
+        fb = FO.health(conn, t)       # reported, but never degrades health or trips the heartbeat
+    except Exception:
+        fb = None
     state = "down" if scan_age is None or (scan_age or 0) > 6 * interval else ("degraded" if problems else "ok")
     return {"state": state, "problems": problems, "at": t.isoformat(), **versions(),
             "scan": {"last_at": lc.get("at"), "age_s": scan_age, "seconds": lc.get("seconds"), "errors": len(lc.get("errors") or [])},
@@ -72,6 +77,7 @@ def health(conn, now: datetime | None = None) -> dict:
             "source": feed.get("source"), "feed": {"source": fs.get("source") or feed.get("source"),
                                                    "fallback": bool(fs.get("fallback")), "since": fs.get("since")},
             "incidents_open": [{k: i.get(k) for k in ("kind", "key", "started_at", "detail")} for i in open_inc],
+            "feedback_sync": fb,
             "account_age_s": acct_age,
             "backup": {**bk, "error": bstate.get("error"), "key_problem": bool(key_prob)}}
 

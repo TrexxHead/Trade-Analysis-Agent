@@ -85,6 +85,7 @@ PAGES = {
     "insights": ("AI Insights", "Ask Kora anything", "/insights", "sparkles"),
     "settings": ("Settings", "Data, alerts & Kora", "/settings", "settings"),
     "data": ("Data health", "Feeds, candle coverage, incidents and records", "/data", "database"),
+    "knowledge": ("Feedback", "What you've told Kora, and what's being done about it", "/knowledge", "message-square-more"),
 }
 # Sidebar sections. Sections listed in TABBED also get a tab strip on each of
 # their pages, because those pages feed each other.
@@ -102,7 +103,7 @@ TAB_SETS = {
     "Kora": ["kora", "scanner", "backtests", "growth", "insights"],
     "Strategy Lab": ["playbook", "strategies", "research", "lab", "governance"],
     "Portfolio": ["positions", "analytics", "journal"],
-    "System": ["settings", "data"],
+    "System": ["settings", "data", "knowledge"],
 }
 TAB_LABELS = {"settings": "Settings", "data": "Data health", "kora": "Overview", "backtests": "Setups replay", "growth": "Growth & lessons", "insights": "Ask Kora", "risk": "Risk"}
 TABBED = set(TAB_SETS)
@@ -565,6 +566,90 @@ def data_page():
     return render_template("data.html", active="data", health=HL.health(conn), cov=cov, incidents=RG.incidents(conn, limit=60),
                            spreads={c: s for c, s in spreads.items() if s.get("n")}, versions=RG.versions(conn, limit=60),
                            links=RG.plan_vs_actual(conn, 40), insts=RG.instruments(conn))
+
+
+# ------------------------------------------------------------------ feedback (K05)
+@app.route("/api/feedback", methods=["POST"])
+def api_feedback():
+    """Capture one piece of feedback. JSON only; idempotent on capture_id, so a double tap is one record."""
+    from src.feedback import store as FB
+    if not request.is_json:
+        return jsonify({"ok": False, "message": "JSON required"}), 415
+    b = request.get_json() or {}
+    cid = b.get("capture_id")
+    if cid and not re.fullmatch(r"fb_[0-9a-f]{12}", str(cid)):
+        return jsonify({"ok": False, "message": "bad capture id"}), 400
+    try:
+        item = FB.capture(_conn(), b.get("category") or "", b.get("note") or "", origin="hub",
+                          target_kind=b.get("target_kind") or "general", target_id=(str(b["target_id"])[:120] if b.get("target_id") else None),
+                          code=(str(b["code"])[:20] if b.get("code") else None),
+                          signal_id=(str(b["signal_id"])[:64] if b.get("signal_id") else None),
+                          page=(str(b["page"])[:120] if b.get("page") else None), capture_id=cid,
+                          rating=b.get("rating"), severity=b.get("severity"))
+    except FB.FeedbackError as e:
+        return jsonify({"ok": False, "message": str(e)}), 400
+    return jsonify({"ok": True, "capture_id": item["capture_id"]})
+
+
+@app.route("/api/feedback/<cid>", methods=["POST"])
+def api_feedback_revise(cid):
+    """Triage: change status / severity / category / linked experiment. Each change is a revision with your reason."""
+    from src.feedback import store as FB
+    if not request.is_json:
+        return jsonify({"ok": False, "message": "JSON required"}), 415
+    b = request.get_json() or {}
+    changes = {k: (b[k] or None) for k in FB.MUTABLE if k in b}
+    try:
+        item = FB.revise(_conn(), cid, changes, why=(b.get("why") or "").strip(), actor="you", origin="hub")
+    except FB.FeedbackError as e:
+        return jsonify({"ok": False, "message": str(e)}), 400
+    return jsonify({"ok": True, "item": item})
+
+
+@app.route("/api/feedback/conflict/<int:inbox_id>", methods=["POST"])
+def api_feedback_conflict(inbox_id):
+    """Settle a hub-vs-mirror conflict: keep the hub's version (re-sent to the mirror) or take the mirror's."""
+    from src.feedback import outbox
+    from src.feedback import store as FB
+    if not request.is_json:
+        return jsonify({"ok": False, "message": "JSON required"}), 415
+    keep = (request.get_json() or {}).get("keep")
+    conn = _conn()
+    row = conn.execute("SELECT * FROM fb_inbox WHERE id = ? AND result = 'conflict'", (inbox_id,)).fetchone()
+    if not row or keep not in ("hub", "mirror"):
+        return jsonify({"ok": False, "message": "no such open conflict"}), 400
+    payload = json.loads(row["payload_json"] or "{}")
+    if keep == "mirror":
+        from src.feedback.inbound import EDITABLE, _norm
+        ch = {f: _norm(f, payload[f]) for f in EDITABLE if f in payload and _norm(f, payload[f]) != "__bad__"}
+        FB.revise(conn, row["capture_id"], ch, why=f"conflict settled: kept the {row['source']} version", actor="you", origin="hub")
+    else:
+        outbox.enqueue_item(conn, FB.get(conn, row["capture_id"]), "conflict-keep-hub")
+    conn.execute("UPDATE fb_inbox SET result = ? WHERE id = ?", (f"resolved_{keep}", inbox_id))
+    conn.commit()
+    return jsonify({"ok": True})
+
+
+@app.route("/knowledge")
+def knowledge_page():
+    from src.feedback import inbound, outbox
+    from src.feedback import store as FB
+    conn = _conn()
+    st, cat, code = request.args.get("status") or None, request.args.get("category") or None, request.args.get("code") or None
+    rows = FB.items(conn, st, cat, code, limit=200)
+    for r in rows:
+        r["revisions"] = FB.revisions(conn, r["capture_id"])
+        if r.get("signal_id"):
+            from src.governance import ledger as GL
+            from src.governance import policy as GP
+            d = GL.latest_decision(conn, r["signal_id"], r.get("code") or "")
+            if d:
+                d["reasons"] = json.loads(d.pop("reasons_json") or "[]")
+                d["tone"] = GP.TONE.get(d["status"], "m")
+            r["decision"] = d
+    return render_template("knowledge.html", active="knowledge", rows=rows, counts=FB.counts(conn), FB=FB,
+                           f={"status": st, "category": cat, "code": code}, sync=outbox.health(conn),
+                           conflicts=inbound.conflicts(conn))
 
 
 @app.route("/api/governance", methods=["POST"])

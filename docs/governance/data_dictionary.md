@@ -49,6 +49,15 @@ The schema comes from a fresh database; regenerate it with the snippet at the en
 | `fb_outbox` | Messages waiting to mirror to Notion or Sheets, with attempts and errors | Mirrors are **off** until you approve a workspace and the data scope. |
 | `fb_inbox` | Replies pulled back from a mirror | Append-only. |
 
+## `data/trades.db`: the agent council (Kora + Atlas)
+
+| Table | What it holds | Notes |
+|---|---|---|
+| `agent_runs` | Every model call Atlas made or was refused: job, model, status (ok / refused / skipped / error), tokens, cost in USD | Append-only. The spend log behind the monthly cap. |
+| `agent_assessments` | Each assessment: Kora's (from her engine, no model call), Atlas's blind first read, and Atlas's review of the plan | Append-only. Fixed labels only, never probabilities. |
+| `agent_reviews` | One row per reviewed signal: the decision at the time, shadow or veto mode, the field-by-field agreement, the consolidated reasons, and whether Atlas would have vetoed | Append-only, one per signal. Scored later against `kora_plans` outcomes. |
+| `agent_notes` | Atlas's daily review, weekly council, research critiques, and every change of Atlas's mode (with your reason) | Append-only. |
+
 ## `data/trades.db`: Kora's analysis and forward record
 
 | Table | What it holds | Notes |
@@ -85,7 +94,8 @@ The schema comes from a fresh database; regenerate it with the snippet at the en
 | Strategies and research | `playbook`, `playbook_backup_pre_p1`, `kora_strategies`, `strategy_backups`, `strategy_bt`, `research`, `best_policy`, `auto_disabled`, `correlations`, `sparklines`, `research_now`, `autopilot_now`, `retrain_now` |
 | Models | `context_model`, `regime_report`, `trained_at`, `trained_engine`, `trained_source` |
 | Kora's memory and growth | `kora_memory`, `kora_interactions`, `kaizen`, `kaizen_kora`, `tg_history` |
-| Ops | `backup_state`, `llm_status`, `llm_usage` (token use per day, kept 62 days), `usage` (page visits) |
+| Ops | `backup_state`, `llm_status`, `llm_usage` (token use per day, kept 62 days), `usage` (page visits), `trading_hours` (each market's learned hours) |
+| Atlas | `agent_usage` (USD and tokens per day, kept 400 days), `atlas_state` (last success, last error, pause) |
 | Practice | `replay_practice` (replay-mode practice trades, labelled practice, capped at 500; never in your journal, stats or evidence) |
 | One-time migrations | `fix_*` flags (each guards a migration that ran once, with a backup) |
 | Login | `flask_secret` (the dashboard's session-signing key; never leaves the PC) |
@@ -102,5 +112,5 @@ The schema comes from a fresh database; regenerate it with the snippet at the en
 ## Regenerating the table list
 
 ```bash
-py -3.13 -c "from pathlib import Path; import tempfile; from src.store.db import get_connection; import src.governance.ledger as L, src.governance.experiments as E, src.feedback.store as F, src.analyst.paper as P; c=get_connection(Path(tempfile.mkdtemp())/'t.db'); [m.ensure(c) for m in (L,E,F)]; P._schema(c); print([r[0] for r in c.execute(\"select name from sqlite_master where type='table' order by name\")])"
+py -3.13 -c "from pathlib import Path; import tempfile; from src.store.db import get_connection; import src.governance.ledger as L, src.governance.experiments as E, src.feedback.store as F, src.analyst.paper as P; c=get_connection(Path(tempfile.mkdtemp())/'t.db'); import src.agents.ledger as A; [m.ensure(c) for m in (L,E,F,A)]; P._schema(c); print([r[0] for r in c.execute(\"select name from sqlite_master where type='table' order by name\")])"
 ```

@@ -77,6 +77,8 @@ R = {
     "MODEL_STALE": (NOT_ELIGIBLE, "Kora's calibration is out of date, so its confidence figures may be too."),
     "CALENDAR_STALE": (NOT_ELIGIBLE, "The economic calendar is out of date: news risk can't be checked."),
     "NEWS_IMMINENT": (NOT_ELIGIBLE, "High-impact news for this market is due soon."),
+    # Atlas (veto mode only, which you switch on): a downgrade to Watch, never an upgrade
+    "AGENT_OBJECTION": (WATCH, "Atlas, the independent reviewer, objects: watch only."),
 }
 
 HARD_FLOORS = {          # settings can tighten these, never loosen past them

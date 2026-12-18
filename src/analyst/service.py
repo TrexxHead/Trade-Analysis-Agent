@@ -346,6 +346,53 @@ class KoraService:
                 print(f"candle store write failed: {e}", file=sys.stderr)
         return out
 
+    async def agent_reviews(self, rep: dict, meta: dict, bars: dict, settings: dict) -> None:
+        """Atlas's independent review of this market's setup, if it qualifies (src/agents/orchestrator.py). Runs in a
+        worker thread with its own connection. Shadow mode changes nothing; veto mode can only downgrade to Watch."""
+        from src.agents import orchestrator as OR
+        try:
+            if not OR.ready(settings):
+                return
+            picks = OR.pick(self.conn, settings, rep, list(self.wl_codes(settings)), now())
+            if not picks:
+                return
+            env = self.gov_env
+
+            def work():
+                c = kora_connection()
+                try:
+                    for cand in picks:
+                        OR.review_candidate(c, settings, env, rep, meta, cand, bars)
+                finally:
+                    c.close()
+            await asyncio.to_thread(work)
+            from src.governance import gate as GATE
+            GATE.refresh_head(rep)        # a veto (veto mode only) can change the market's headline decision
+        except Exception:
+            traceback.print_exc()
+
+    def wl_codes(self, settings: dict):
+        from src.analyst.config import watchlist_codes
+        return watchlist_codes(settings)
+
+    def _agents_bg(self):
+        """Atlas's scheduled jobs (daily review, weekly council, critiques of new lab births), off the scan loop."""
+        conn = None
+        try:
+            from src.agents import orchestrator as OR
+            conn = kora_connection()
+            settings = get_settings(conn)
+            ran = OR.run_scheduled(conn, settings)
+            n = OR.critique_new_births(conn, settings)
+            if ran or n:
+                print(f"Atlas: {', '.join(ran + ([f'{n} lab critique(s)'] if n else []))}")
+        except Exception:
+            traceback.print_exc()
+        finally:
+            if conn is not None:
+                conn.close()
+            self._agents_running = False
+
     def refresh_trading_hours(self, active: list[dict], every_h: float = 24) -> None:
         """Re-learn each market's trading hours from the candle store once a day, so a closed market reads
         "Market closed" rather than "Data unavailable" (src/ingest/sessions.py)."""
@@ -444,6 +491,7 @@ class KoraService:
                         GATE.evaluate_report(self.gov_env, rep, m, candles.get(code, {}))
                     except Exception:
                         traceback.print_exc()
+                    await self.agent_reviews(rep, m, candles.get(code, {}), settings)
                 if rep.get("day_open"):
                     self.day_open[code] = rep["day_open"]
                 best = rep["candidates"][0] if rep["candidates"] else None
@@ -1177,6 +1225,9 @@ class KoraService:
                     if tick % 150 == 90 and not getattr(self, "_syncing_fb", False):   # ~every 5 min: feedback mirrors (off by default)
                         self._syncing_fb = True
                         asyncio.get_running_loop().run_in_executor(None, self._feedback_bg)
+                    if tick % 300 == 120 and not getattr(self, "_agents_running", False):   # ~every 10 min: Atlas's jobs due?
+                        self._agents_running = True
+                        asyncio.get_running_loop().run_in_executor(None, self._agents_bg)
                     if tick % 300 == 60 and not getattr(self, "_backing_up", False):   # ~every 10 min: is a backup due?
                         self._backing_up = True
                         asyncio.get_running_loop().run_in_executor(None, self._backup_bg)

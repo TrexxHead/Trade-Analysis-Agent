@@ -277,6 +277,16 @@ def evaluate_report(env: Env, rep: dict, meta: dict, candles_by_tf: dict | None 
     return head
 
 
+def refresh_head(rep: dict) -> None:
+    """Re-derive the market's headline after a candidate's decision changed (an Atlas veto, in veto mode)."""
+    ds = [c["decision"] for c in rep.get("candidates") or [] if c.get("decision")]
+    if not ds:
+        return
+    rep["decision"] = max(ds, key=lambda d: P.SEVERITY[d["status"]])
+    _rewrite_verdict(rep)
+    rep["decisions_count"] = _count(ds)
+
+
 def _rewrite_verdict(rep: dict) -> None:
     """Make the market's one-line verdict say what the gates decided, never just what the engine found."""
     cands = [c for c in rep.get("candidates") or [] if c.get("decision")]

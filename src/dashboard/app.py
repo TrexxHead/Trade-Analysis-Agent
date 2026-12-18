@@ -2144,6 +2144,25 @@ def api_settings():
             for kk, lo, hi in (("daily_tokens", 10_000, 5_000_000), ("monthly_tokens", 100_000, 100_000_000), ("daily_calls", 10, 5000)):
                 if kk in v:
                     lb[kk] = max(lo, min(hi, int(v[kk])))
+        elif k == "atlas" and isinstance(v, dict):
+            import re as _re
+            at = {**DEFAULT_SETTINGS["atlas"], **(cur.get("atlas") or {})}
+            for kk in ("enabled", "review_setups", "daily_review", "weekly_council", "research_critique"):
+                if kk in v:
+                    at[kk] = bool(v[kk])
+            if "monthly_usd" in v:
+                at["monthly_usd"] = round(max(0.0, min(50.0, float(v["monthly_usd"]))), 2)
+            if "daily_usd" in v:
+                at["daily_usd"] = round(max(0.0, min(at["monthly_usd"], float(v["daily_usd"]))), 3)
+            if "sample_per_day" in v:
+                at["sample_per_day"] = max(0, min(20, int(v["sample_per_day"])))
+            for kk in ("daily_time", "weekly_time"):
+                if kk in v and _re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(v[kk])):
+                    at[kk] = str(v[kk])
+            if "model" in v:
+                m = str(v["model"] or "").strip().lower()
+                at["model"] = m if _re.fullmatch(r"[a-z0-9][a-z0-9.\-]{1,40}", m) else None
+            cur["atlas"] = at          # "mode" is never set here: /api/atlas/mode needs a reason and is audited
         elif k == "autopilot" and isinstance(v, dict):
             ap = {**DEFAULT_SETTINGS["autopilot"], **(cur.get("autopilot") or {})}
             for kk in ("enabled", "auto_promote"):

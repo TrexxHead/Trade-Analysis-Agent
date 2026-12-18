@@ -22,6 +22,7 @@ flowchart LR
   TG["Telegram bot<br/>(briefs, alerts, /status)"]
   PHONE["Your phone<br/>(Tailscale serve, private)"]
   NS["Notion / Sheets mirrors<br/>(built, OFF until you approve)"]
+  OAI["OpenAI API: Atlas<br/>(independent reviews,<br/>USD-capped, no account data)"]
 
   MT5L -->|quotes, candles, positions, history| SVC
   DERIV -->|fallback feed after 2 min without MT5| SVC
@@ -32,6 +33,7 @@ flowchart LR
   SVC -->|actionable decisions only| TG
   TG -->|follow-through buttons, /feedback| SVC
   SVC <-->|grounded questions| CLAUDE
+  SVC <-->|blind read + plan review,<br/>daily/weekly notes| OAI
   DASH <--> TDB
   DASH --> CDB
   PHONE -->|tailnet only| DASH
@@ -70,6 +72,8 @@ approval expires after 90 days at most.
 | Policy and decisions | `src/governance/` | Today, Approvals |
 | Research and the lab | `src/analyst/research.py`, `autopilot.py`, `src/governance/robust.py`, `experiments.py` | Research, Lab |
 | Feedback | `src/feedback/` | Feedback, Telegram `/feedback` |
+| Agent council (Atlas) | `src/agents/` (see `docs/agents.md`) | Agents |
+| Trading hours | `src/ingest/sessions.py` | Data health |
 | Ops | `src/ops/backup.py`, `health.py`, `uptime.py` | Data health, Settings |
 | Storage | `src/store/db.py`, `candles.py`, `accounts.py` | see `data_dictionary.md` |
 
@@ -83,6 +87,8 @@ What happens when the PC sleeps, Kora restarts or a feed drops. Every case is tr
 | **Signals from before the gap** | A signal past its `valid_until` gets `SIGNAL_EXPIRED` and is never revived. A signal key already in the ledger keeps its identity, so it can't be re-sent as new. | `governance/decision.py`, `gov_signals` |
 | **Missed brief** | A brief goes out only within 30 minutes of its slot. If the PC was asleep through the slot, that brief is skipped rather than sent late with old prices. | `briefing.due` |
 | **Plans open during the gap** | When Kora is back, `resolve_plans` checks each open plan against the candles that formed during the gap (as far back as the loaded history reaches, about 400 H1 bars), with the stop checked first. Outcomes are still scored on what really happened. | `service.resolve_plans` |
+| **Market closed** (weekend, nightly index close, metals' daily pause) | Each market's hours are learned from its own candles. While closed it reads "Market closed (reopens …)", never "Data unavailable", and old prices aren't treated as a fault. | `src/ingest/sessions.py`, `decision.data_reasons` |
+| **OpenAI down, over the cap, or no key** | Atlas skips the review and records why; Kora's decision stands. After a key or credit error Atlas pauses 6 hours. | `src/agents/atlas.py` |
 | **MT5 closed or disconnected** | After 2 minutes Kora switches to the Deriv public feed and opens a `feed_fallback` incident. Decisions become watch-only (`DATA_FALLBACK_FEED`), because Deriv has no account data. When MT5 answers again she switches back and closes the incident. | `service.maybe_switch_source`, `gov_incidents` |
 | **Deriv feed fails too** | The heartbeat keeps updating with the error. Every page shows the red "prices aren't live" banner with the reason, and decisions fail closed on stale data. | `service` heartbeat, `base.html` banner |
 | **Crash inside a scan** | The error is printed and the loop carries on at the next tick. SQLite WAL keeps the database consistent. | `service.run` |

@@ -87,7 +87,9 @@ class Env:
         except Exception:
             last_loss = None
         feed = kv_get(conn, "feed_state") or {}
+        hb = kv_get(conn, "heartbeat") or {}
         return cls(conn=conn, settings=s, gov=gov, now=t, source=source,
+                   hours=kv_get(conn, "trading_hours", {}) or {}, feed_errors=dict(hb.get("errors") or {}),
                    feed_fallback=bool(feed.get("fallback")) and (source or feed.get("source")) == feed.get("source"),
                    alerted=alerted, reviews_today=reviews_today, last_live_loss_at=last_loss, day0=day0,
                    calibrated_at=kv_get(conn, "trained_at"),
@@ -146,14 +148,19 @@ def signal_key(code: str, setup: str, cand: dict, tf: str, atr: float | None) ->
 
 def build_input(env: Env, rep: dict, meta: dict, cand: dict | None, tf: str, bar_time: str | None,
                 signal: dict | None = None) -> dict:
-    from src.analyst.briefing import market_open
+    from src.ingest import sessions as SS
     code = rep["code"]
+    hours = getattr(env, "hours", None) or {}
+    kind = meta.get("kind") or rep.get("kind") or ""
+    is_open = SS.market_open(code, kind, env.now, hours)
     q = env.quotes.get(code)
     mins, title = env.next_news(meta)
     inp = {"now": env.now, "code": code, "kind": meta.get("kind") or rep.get("kind"), "gov": env.gov, "source": env.source,
            "feed_fallback": bool(getattr(env, "feed_fallback", False)),
            "service_age_s": env.service_age_s, "interval_s": env.interval_s, "quote": q, "bar_time": bar_time,
-           "tf_minutes": TF_MIN.get(tf, 60), "market_open": market_open(meta.get("kind") or rep.get("kind") or "", env.now),
+           "tf_minutes": TF_MIN.get(tf, 60), "market_open": is_open,
+           "reopens": None if is_open else SS.reopens(code, env.now, hours),
+           "feed_error": (getattr(env, "feed_errors", None) or {}).get(code),
            "account": env.account, "positions": env.positions,
            "calendar": {"age_h": env.calendar_age_h, "next_high_min": mins, "next_high_title": title}}
     if cand is not None:
@@ -268,6 +275,16 @@ def evaluate_report(env: Env, rep: dict, meta: dict, candles_by_tf: dict | None 
     _rewrite_verdict(rep)
     rep["decisions_count"] = _count(ds) if ds else {head["status"]: 1}
     return head
+
+
+def refresh_head(rep: dict) -> None:
+    """Re-derive the market's headline after a candidate's decision changed (an Atlas veto, in veto mode)."""
+    ds = [c["decision"] for c in rep.get("candidates") or [] if c.get("decision")]
+    if not ds:
+        return
+    rep["decision"] = max(ds, key=lambda d: P.SEVERITY[d["status"]])
+    _rewrite_verdict(rep)
+    rep["decisions_count"] = _count(ds)
 
 
 def _rewrite_verdict(rep: dict) -> None:

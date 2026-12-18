@@ -30,6 +30,14 @@
     {% for p in d.parts %}<div class="dc-part" title="{{ p.text }}"><div class="l">{{ p.title }}</div><span class="tint {{ p.tone }}">{{ p.value if p.value is not none else 'none' }}</span> <span class="dc-ptext">{{ p.text }}</span></div>{% endfor %}
   </div>
   {% endif %}
+  {% if d.second %}{% set so = d.second %}
+  <details class="dc-second" {{ 'open' if so.vetoed }}><summary><b>Second opinion</b> ·
+    {% if so.none %}Atlas hasn't reviewed this setup{% elif not so.available %}Atlas couldn't run; Kora's decision stands{% else %}Atlas: <span class="tint {{ {'support': 'g', 'caution': 'a', 'oppose': 'r'}.get(so.verdict, 'm') }}">{{ (so.verdict or 'unclear')|capitalize }}</span>{% if so.vetoed %} · <span class="c-r">vetoed to Watch</span>{% endif %}{% endif %}</summary>
+    {% if so.rows %}<div class="dc-so">{% for row in so.rows %}<div class="{{ 'c-r' if row.agree == false }}"><span class="faint">{{ row.label }}:</span> Kora {{ row.kora }} · Atlas {{ row.atlas }}</div>{% endfor %}</div>{% endif %}
+    {% if so.reasons %}<ul class="dc-reasons">{% for x in so.reasons[:4] %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+    <a class="dc-link" href="/agents">All reviews</a>
+  </details>
+  {% endif %}
   {% if d.readiness %}
   <div class="dc-ready"><div class="l">Before you act</div>
     {% for q in d.readiness %}<div class="rq {{ 'ok' if q.ok else 'no' }}"><i data-lucide="{{ 'check' if q.ok else 'x' }}"></i> {{ q.label }} <span class="faint">({{ q.why }})</span></div>{% endfor %}

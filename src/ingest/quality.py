@@ -44,8 +44,21 @@ def _expected_break(a: datetime, b: datetime, synthetic: bool) -> bool:
     return (b - a) <= timedelta(hours=2, minutes=5) and a.hour in (19, 20, 21, 22, 23)
 
 
-def check(candles: list[dict], tf: str, kind: str = "", now: datetime | None = None) -> dict:
-    """Quality report for one series. Never modifies the candles."""
+def _closed_throughout(a: datetime, b: datetime, step: timedelta, hmap: dict | None) -> bool:
+    """True when every missing bar between a and b falls in an hour this market is learned to be closed."""
+    if not hmap or not hmap.get("slots"):
+        return False
+    slots, t, n = set(hmap["slots"]), a + step, 0
+    while t < b and n < 5000:
+        if t.weekday() * 24 + t.hour in slots:
+            return False
+        t, n = t + step, n + 1
+    return True
+
+
+def check(candles: list[dict], tf: str, kind: str = "", now: datetime | None = None, hours: dict | None = None) -> dict:
+    """Quality report for one series. Never modifies the candles. `hours` is the market's learned trading-hours map
+    (src/ingest/sessions.py): a gap that falls entirely in closed hours is a market closure, not a data fault."""
     step = timedelta(minutes=TF_MIN.get(tf, 60))
     synthetic = (kind or "").lower() in ALWAYS_OPEN_KINDS
     out = {"tf": tf, "bars": len(candles), "duplicates": 0, "out_of_order": 0, "gaps": 0, "expected_breaks": 0,
@@ -80,7 +93,8 @@ def check(candles: list[dict], tf: str, kind: str = "", now: datetime | None = N
             if t < prev:
                 out["out_of_order"] += 1
             elif t - prev > step * 1.5:
-                if _expected_break(prev, t, synthetic) or (tf in ("D1", "W1") and not synthetic):
+                if (_closed_throughout(prev, t, step, hours) or (not (hours or {}).get("slots") and _expected_break(prev, t, synthetic))
+                        or (tf in ("D1", "W1") and not synthetic)):
                     out["expected_breaks"] += 1
                 else:
                     out["gaps"] += 1
@@ -106,7 +120,7 @@ def check(candles: list[dict], tf: str, kind: str = "", now: datetime | None = N
 _COVERAGE_CACHE: dict = {}
 
 
-def coverage(metas: dict | None = None, max_age_s: float = 600, path=None) -> list[dict]:
+def coverage(metas: dict | None = None, max_age_s: float = 600, path=None, hours: dict | None = None) -> list[dict]:
     """Quality report for every stored series (data/candles.db): source, depth, gaps and issues.
     Cached for 10 minutes - it reads every candle."""
     import time
@@ -119,7 +133,7 @@ def coverage(metas: dict | None = None, max_age_s: float = 600, path=None) -> li
     out = []
     for st in CS.stats(path):
         c = CS.load(st["src"], st["code"], st["tf"], path=path)
-        rep = check(c, st["tf"], (metas.get(st["code"]) or {}).get("kind", ""))
+        rep = check(c, st["tf"], (metas.get(st["code"]) or {}).get("kind", ""), hours=(hours or {}).get(st["code"]))
         try:
             days = round((_t(st["to"]) - _t(st["from"])).total_seconds() / 86400, 1)
         except (TypeError, ValueError):

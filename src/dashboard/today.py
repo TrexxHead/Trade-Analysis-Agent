@@ -102,7 +102,10 @@ def card(conn, rep: dict, cand: dict, cache: dict, settings: dict, last_loss, no
 
 
 def build(conn, now: datetime | None = None) -> dict:
-    from src.analyst.briefing import _hm, if_then, market_open
+    from src.analyst.briefing import _hm, if_then
+    from src.ingest import sessions as SS
+    from src.store.db import kv_get as _kvg
+    hours = _kvg(conn, SS.KEY, {}) or {}
     from src.analyst.config import by_code, get_settings, watchlist_codes
     from src.dashboard import data as D
     from src.ops.health import health
@@ -126,6 +129,7 @@ def build(conn, now: datetime | None = None) -> dict:
         r = {**r, "name": meta.get("name", code)}
         for cand in r.get("candidates") or []:
             cd = card(conn, r, cand, cache, s, last_loss, now)
+            cd["second"] = _second_opinion(conn, s, cand)
             counts[cd["bucket"]] += 1
             cards.append(cd)
         if not r.get("candidates"):
@@ -135,7 +139,7 @@ def build(conn, now: datetime | None = None) -> dict:
         markets.append({"code": code, "name": meta.get("name", code), "bias": r.get("bias"), "conviction": r.get("confidence"),
                         "verdict": r.get("verdict"), "verdict_tone": r.get("verdict_tone") or "m",
                         "status": head.get("label"), "tone": head.get("tone") or "m", "asof": r.get("_created_at"),
-                        "open": market_open(meta.get("kind", ""), now), "wait_for": (if_then(r, by) or "").lstrip("• ").removeprefix(f"{code}: ") or None,
+                        "open": SS.market_open(code, meta.get("kind", ""), now, hours), "wait_for": (if_then(r, by) or "").lstrip("• ").removeprefix(f"{code}: ") or None,
                         "chart": f"/charts?code={code}&tf={r.get('exec_tf') or 'H1'}"})
     order = {"eligible": 0, "watch": 1, "blocked": 2, "none": 3}
     cards.sort(key=lambda c: (order[c["bucket"]], -(c["cand"].get("confidence") or 0)))
@@ -185,3 +189,20 @@ def build(conn, now: datetime | None = None) -> dict:
                         "seen_at": (kv_get(conn, "account_seen") or {}).get("at")},
             "next_refresh": nxt, "interval": interval, "sync": D.sync_state(conn), "feedback_sync": h.get("feedback_sync"),
             "readiness_on": bool(s.get("readiness_checklist"))}
+
+
+def _second_opinion(conn, settings: dict, cand: dict) -> dict | None:
+    """Atlas's review of this setup, shown on the card only in veto mode (in shadow it lives on the Agents page)."""
+    from src.agents import ledger as AL
+    from src.agents import orchestrator as OR
+    if OR.cfg(settings).get("mode") != "veto":
+        return None
+    try:
+        rv = AL.review_for(conn, (cand.get("decision") or {}).get("signal_id"))
+    except Exception:
+        return None
+    if not rv:
+        return {"none": True}
+    return {"available": bool(rv.get("atlas_available")), "rows": (rv.get("agreement") or {}).get("rows") or [],
+            "verdict": (rv.get("atlas") or {}).get("verdict"), "reasons": (rv.get("consolidated") or {}).get("reasons") or [],
+            "vetoed": bool(rv.get("would_veto"))}

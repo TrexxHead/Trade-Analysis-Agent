@@ -44,9 +44,15 @@ def data_reasons(inp: dict) -> list[dict]:
     svc = inp.get("service_age_s")
     if svc is not None and svc > P.setting(gov, "service_max_age_mult") * (inp.get("interval_s") or 900):
         out.append(P.reason("DATA_SERVICE_STALE", f"last scan {svc / 60:.0f} min ago"))
+    if inp.get("market_open") is False:
+        # Closed (weekend, nightly session break, daily maintenance): old quotes and bars are expected, so they are
+        # not reported as a data fault. Still never actionable.
+        out.append(P.reason("MARKET_CLOSED", f"reopens {inp['reopens']}" if inp.get("reopens") else None))
+        return out
     q = inp.get("quote") or {}
+    ferr = inp.get("feed_error")
     if not q.get("updated_at") or not (q.get("price") or q.get("bid")):
-        out.append(P.reason("DATA_NO_QUOTE"))
+        out.append(P.reason("DATA_NO_QUOTE", f"feed says: {ferr}"[:160] if ferr else None))
     else:
         age = _age_s(now, q["updated_at"])
         if age is None or age > P.setting(gov, "max_quote_age_s") or age < -120:     # future = clock skew: distrust
@@ -54,9 +60,8 @@ def data_reasons(inp: dict) -> list[dict]:
     tfm = inp.get("tf_minutes") or 60
     bage = _age_s(now, inp.get("bar_time"))
     if bage is None or bage > (tfm * 60) * (1 + P.setting(gov, "max_bar_age_mult")):
-        out.append(P.reason("DATA_STALE_BARS", "no candles" if bage is None else f"newest candle opened {bage / 3600:.1f} h ago"))
-    if inp.get("market_open") is False:
-        out.append(P.reason("MARKET_CLOSED"))
+        why = "no candles" if bage is None else f"newest candle opened {bage / 3600:.1f} h ago"
+        out.append(P.reason("DATA_STALE_BARS", (why + (f"; feed says: {ferr}" if ferr else ""))[:200]))
     return out
 
 

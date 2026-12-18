@@ -19,6 +19,28 @@
   </div>
 
   <div class="panel flush">
+    <div class="ph" style="padding:18px 22px 6px"><h3 class="h3 lg">Markets right now</h3><span class="r">Trading hours are learned from each market's own candles (last 6 weeks)</span></div>
+    <div style="overflow-x:auto">
+    <table class="tbl data-tbl">
+      <thead><tr><th>Market</th><th>Trading hours</th><th>Now</th><th>Last price</th><th>Kora's last data check</th></tr></thead>
+      <tbody>
+      {% for r in markets %}
+      <tr>
+        <td style="font-weight:600;color:#fff">{{ r.code }}</td>
+        <td class="{{ '' if r.learned else 'faint' }}">{{ r.hours }}{% if not r.learned %} <span class="faint">· using the {{ r.kind or 'default' }} rule</span>{% endif %}</td>
+        <td>{% if r.open %}<span class="tint g">Open</span>{% else %}<span class="tint b">Closed</span>{% if r.reopens %} <span class="faint">· reopens {{ r.reopens }}</span>{% endif %}{% endif %}</td>
+        <td class="faint">{% if r.quote_age_s is none %}<span class="c-a">no quote yet</span>{% elif r.quote_age_s < 120 %}live{% elif r.quote_age_s < 3600 %}{{ (r.quote_age_s / 60)|round|int }} min ago{% else %}{{ (r.quote_age_s / 3600)|round(1) }} h ago{% endif %}</td>
+        <td>{% if r.status %}<span class="tint {{ r.tone or 'm' }}">{{ r.status }}</span>{% else %}<span class="faint">not scanned yet</span>{% endif %}
+          {% if r.why %}<div class="faint" style="font-size:11.5px;margin-top:3px">{{ r.why }}</div>{% endif %}
+          {% if r.error %}<div class="c-a" style="font-size:11.5px;margin-top:3px">Feed: {{ r.error }}</div>{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+
+  <div class="panel flush">
     <div class="ph" style="padding:18px 22px 6px"><h3 class="h3 lg">Candle coverage and quality</h3><span class="r">Refreshed every 10 minutes from the local candle store</span></div>
     {% if cov %}
     <div style="overflow-x:auto">

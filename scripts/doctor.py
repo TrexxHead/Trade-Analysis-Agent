@@ -96,6 +96,19 @@ def main():
         good, msg = llm.ping()
         ok(msg) if good else bad(f"Claude call failed: {msg}")
 
+    print("\n4) Atlas (the independent reviewer, on the OpenAI API)")
+    from src.agents.providers import atlas_model, key_present
+    if not key_present():
+        bad("OPENAI_API_KEY not found - add it to .env in this folder (Kora works without it; Atlas stays off)")
+    else:
+        ok("OPENAI_API_KEY found in .env (never printed)")
+        from src.agents import atlas as AT
+        from src.analyst.config import get_settings
+        from src.store.db import kora_connection
+        conn = kora_connection()
+        r = AT.test(conn, get_settings(conn))
+        ok(f"Atlas answered on {r['model']}: {r['message']}") if r["ok"] else bad(f"Atlas call failed on {r['model']}: {r['message']}")
+
 
 if __name__ == "__main__":
     main()

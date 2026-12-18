@@ -171,6 +171,28 @@ backlog (K00–K14).
 - [x] **Uptime and incident baseline** from the incident table, to decide on PC vs VPS with data. *(K14-a)*
 - [ ] 🔒 VPS: only if you decide after two weeks of uptime data. Needs your approval and budget.
 
+## D1: "Data unavailable" for markets that were simply closed (Dec 2026)
+- [x] **Learned trading hours** per market from its own H1 candles (`src/ingest/sessions.py`), refreshed daily.
+- [x] **A closed market reads "Market closed (reopens …)"**, not "Data unavailable". Indices close nightly on Deriv,
+  metals pause 22:00–23:00 UTC, FX and the USD basket shut at weekends.
+- [x] **A real feed fault says what the feed said** (for example a symbol your broker doesn't list).
+- [x] **Candle quality** no longer counts a learned closure as a gap. Data health shows "Markets right now".
+
+## A: Atlas, the independent reviewer (OpenAI API), Dec 2026 (`docs/agents.md`)
+- [x] **A1 Foundations:** OpenAI Responses adapter (standard library), USD caps checked before every call, append-only
+  agent ledger, label-only assessment format, timestamped context packets with no account details.
+- [x] **A2 Independent review:** Kora's view from her engine (free), Atlas's blind first read, then its review of the
+  plan; field-by-field comparison and consolidated reasons. Agreement never upgrades anything.
+- [x] **A3 Orchestrator:** every eligible setup, plus up to 6 watchlist A/B plans a day; daily review (21:30), weekly
+  council (Saturday 19:30, feeds the recap), critiques of new lab births; pause after key or credit errors.
+- [x] **A4 UI:** Agents page (status, spend, scorecard, side by side, notes, experiments, settings, Test), veto-mode
+  second opinion on Today's cards, weekly recap section, `doctor.py` check.
+- [x] **A5 Measurement:** scorecard against resolved outcomes (by verdict, veto counterfactual, blind-direction
+  agreement) with a "not enough data yet" floor (20 resolved, 8 opposed).
+- [ ] 🔒 Put `OPENAI_API_KEY` in your `.env`, restart Kora, run `doctor.py` (section 4).
+- [ ] ⏳ Leave Atlas in shadow until the scorecard has enough resolved reviews; then decide on veto (your switch, with a reason).
+- [ ] 🔒 Shared memory in Notion / Sheets for both agents: waits on your approval of the workspace and data scope (K05).
+
 ---
 
 ## Policy decisions waiting for you

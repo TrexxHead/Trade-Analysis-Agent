@@ -123,7 +123,7 @@ He pastes errors back verbatim, so read them carefully.
 
 ```bash
 pip install -r requirements.txt           # requirements-optional.txt has extras
-python3 -m pytest -q                      # 307 tests after B7 (134 at d804147), about 50 s
+python3 -m pytest -q                      # 338 tests after Atlas (134 at d804147), about 50 s
 python3 scripts/run_dashboard.py --port 5000
 KORA_DATA_SOURCE=sim python3 scripts/run_kora.py   # sandbox: no MT5 here, use sim or the Deriv feed
 ```
@@ -189,7 +189,7 @@ KORA_DATA_SOURCE=sim python3 scripts/run_kora.py   # sandbox: no MT5 here, use s
 - **Overview:** `/`
 - **Trading:** `/charts` (plus `/charts/mtf`, the 4H/1H/15M workspace), `/positions` (Risk was merged in here at the user's request), `/journal`, `/trades`, `/mistakes`, `/pnl-calendar`
 - **Analysis:** `/scanner`, `/calendar`, `/insights`, `/analytics`
-- **Kora:** `/kora` (Agent page), `/lab` (Kora's lab), `/playbook`, `/growth`
+- **Kora:** `/kora` (Agent page), `/agents` (Kora + Atlas reviews), `/lab` (Kora's lab), `/playbook`, `/growth`
 - **Strategies:** `/strategies` (Strategy Lab: build and test), `/research`, `/backtests`
 - **Other:** `/settings`, `/proposals` (legacy), `/logout`
 - **Behaviour:**
@@ -446,6 +446,7 @@ jumbled old comments; they are harmless.
 
 ## 8. Environment variable names (values live only in the user's `.env`)
 - **Claude:** ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, ANTHROPIC_PROFILE, KORA_MODEL_DEEP, KORA_MODEL_FAST
+- **Atlas (OpenAI):** OPENAI_API_KEY, KORA_ATLAS_MODEL
 - **Kora and dashboard:** KORA_DATA_SOURCE, KORA_KEEP_AWAKE, KORA_PUBLIC, KORA_CLOUD_URL, KORA_SYNC_TOKEN,
   DASHBOARD_PASSWORD, DASHBOARD_PUBLIC_URL, FLASK_SECRET
 - **MT5:** MT5_PATH, MT5_DEMO_PATH, MT5_LOGIN, MT5_PASSWORD, MT5_SERVER, KORA_MT5_PATH_LOCKED
@@ -537,6 +538,31 @@ The user's `.env` once had duplicate `MT5_PATH` lines, and the later, wrong one 
   - **Docs:** `docs/governance/architecture.md` (diagrams and § Outages) and `data_dictionary.md` (a test fails if a
     table is undocumented). `tests/conftest.py` blocks any outside network connection during tests.
   - Working list: `docs/governance/CHECKLIST.md` (100 done; what's left needs the user's approval, his PC or time).
+
+## 9c. Atlas and the "Data unavailable" fix (Dec 18, 2026)
+- **The user asked for** a second, OpenAI-powered agent ("Atlas", Chief Research & Risk Officer) next to Kora, and said
+  the platform showed "data unavailable" for many markets. His choices: **shadow first, then veto** (veto only
+  downgrades), **spend as little as possible** ("do as much as you can for free"), jobs = **review setups, daily +
+  weekly review, research critique** (NOT chat with Atlas). He has an OpenAI API key; it goes in `.env` as `OPENAI_API_KEY`.
+- **Data unavailable, root cause (verified on Deriv's live feed):** Deriv's OTC indices close about 22:00–07:00 UTC,
+  metals pause 22:00–23:00 UTC, FX and the USD basket shut at weekends. The gate assumed indices traded 24/5, and
+  stale-data reasons outranked MARKET_CLOSED. Fix: `src/ingest/sessions.py` learns hour-of-week trading hours per
+  market from its H1 candles (kv `trading_hours`, refreshed daily by the service). A closed market gets
+  MARKET_CLOSED with "reopens …" and skips the stale checks; a real fault includes the feed's error. Data health has
+  "Markets right now". `quality.check(..., hours=)` treats learned closures as expected breaks.
+- **Atlas** (`src/agents/`, `docs/agents.md`, page `/agents`):
+  - OpenAI Responses API over urllib; default model `gpt-6-luna` ($0.10 / $0.50 per 1M tokens, Dec 2026 pricing page);
+    `KORA_ATLAS_MODEL` overrides. Caps in settings `atlas` (default $0.10/day, $1/month), checked before every call.
+  - Kora's side of a review is deterministic (`schema.kora_view`), free. Atlas does a blind read (no Kora plan),
+    then reviews the plan. Label-only JSON; invented probabilities are scrubbed.
+  - Append-only tables `agent_runs`, `agent_assessments`, `agent_reviews` (one per signal), `agent_notes`.
+  - Orchestrator: every eligible setup + up to 6 watchlist A/B plans a day (for a track record); daily review 21:30;
+    weekly council Saturday 19:30 (feeds the weekly recap); critiques of new lab births; 6 h pause after key/credit errors.
+  - Veto mode (switch via `/api/atlas/mode` with a reason; the settings API can't set it) adds `AGENT_OBJECTION`
+    (WATCH) to an eligible decision. Never upgrades. Atlas unavailable means Kora's decision stands.
+  - Scorecard (`scorecard.py`): Atlas's verdicts vs resolved `kora_plans` outcomes; "not enough data" under 20 resolved / 8 opposed.
+  - Never sent to OpenAI: account number, server, balance/equity in money, position values, journal notes (tested).
+- **Env names added:** OPENAI_API_KEY, KORA_ATLAS_MODEL.
 
 ## 10. Open ideas / roadmap
 - The user has announced a **"HUGE update to Kora"**. That is the next chat's first task. Ask him for it.

@@ -379,7 +379,10 @@ def _classify(conn, reps: dict, wl: list, now_utc: datetime):
     from src.governance import policy as GP
     cat = by_code()
     ranked = focus_ranking(reps, wl, cat, now_utc)
-    closed = {r["code"] for _, r, _ in ranked if not market_open((cat.get(r["code"]) or {}).get("kind", ""), now_utc)}
+    from src.ingest import sessions as SS
+    hours = kv_get(conn, SS.KEY, {}) or {}
+    closed = {r["code"] for _, r, _ in ranked
+              if not SS.market_open(r["code"], (cat.get(r["code"]) or {}).get("kind", ""), now_utc, hours)}
     allc = [(r, c) for _, r, _ in ranked for c in (r.get("candidates") or [])[:3]
             if c["confidence"] >= 45 and r["code"] not in closed]
     env = None
@@ -496,13 +499,14 @@ def if_then(r: dict, by: str) -> str | None:
 
 
 def _watch_lines(ranked, live_codes: set, demo_codes: set, now_utc: datetime | None = None,
-                 by: str = "the next brief") -> tuple[list[str], list[str]]:
+                 by: str = "the next brief", hours: dict | None = None) -> tuple[list[str], list[str]]:
+    from src.ingest import sessions as SS
     near, quiet = [], []
     cat = by_code()
     for _, r, why in ranked:
         if r["code"] in live_codes or r["code"] in demo_codes:
             continue
-        if now_utc and not market_open((cat.get(r["code"]) or {}).get("kind", ""), now_utc):
+        if now_utc and not SS.market_open(r["code"], (cat.get(r["code"]) or {}).get("kind", ""), now_utc, hours):
             quiet.append(f"{r['code']} (closed)")
             continue
         line = if_then(r, by)
@@ -646,7 +650,9 @@ def compose(conn, now: datetime | None = None, kind: str | None = None, save: bo
             lines += _demo_line(conn, r, c, why, now)
 
     by = _by_label(next_brief_at(conn, now), now)
-    near, quiet = _watch_lines(ranked, {r["code"] for r, _ in live}, {r["code"] for r, _, _ in demo}, now_utc, by)
+    from src.ingest import sessions as SS
+    near, quiet = _watch_lines(ranked, {r["code"] for r, _ in live}, {r["code"] for r, _, _ in demo}, now_utc, by,
+                               kv_get(conn, SS.KEY, {}) or {})
     if near or quiet:
         lines += ["", f"⏳ WATCH · if price does this by {by}"] + near
         if quiet:
@@ -905,6 +911,7 @@ def build_weekly(conn, now: datetime | None = None, save: bool = False) -> str:
     if adh:
         lines += ["", "🧭 YOUR PROCESS THIS WEEK"] + adh
     lines += ["", "✅ WHAT WORKED · ❌ WHAT DIDN'T"] + (worked or ["• Not enough closed trades or resolved plans this week to compare."])
+    lines += _atlas_weekly(conn, start)
 
     # ---- changes only
     changes = []
@@ -1067,3 +1074,22 @@ def evening_due(conn, now: datetime | None = None) -> str | None:
     if rest_day(conn, now) or not evening.due(conn, now):
         return None
     return "weekly" if now.weekday() == 5 else "night"
+
+
+def _atlas_weekly(conn, start: str) -> list[str]:
+    """Atlas's weekly council, if it ran this week: the headline, three findings and one question. Its view, not Kora's."""
+    try:
+        from src.agents import ledger as AL
+        n = AL.last_note(conn, "weekly")
+    except Exception:
+        return []
+    if not n or (n.get("at") or "") < start:
+        return []
+    p = n.get("payload") or {}
+    if not p.get("findings") and not p.get("concerns"):
+        return []
+    out = ["", "🧠 ATLAS'S WEEKLY REVIEW (independent reviewer)", f"• {p.get('headline') or ''}"]
+    out += [f"• {x}" for x in (p.get("findings") or [])[:3]]
+    out += [f"⚠ {x}" for x in (p.get("concerns") or [])[:1]]
+    out += [f"❓ {x}" for x in (p.get("questions_for_jowayne") or [])[:1]]
+    return out

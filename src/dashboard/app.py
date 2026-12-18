@@ -70,6 +70,7 @@ PAGES = {
     "dashboard": ("Dashboard", "Portfolio overview — live", "/", "layout-dashboard"),
     "charts": ("Charts", "Multi-timeframe workspace", "/charts", "candlestick-chart"),
     "kora": ("Kora", "Market analyst · setups & reasoning · never trades", "/kora", "bot"),
+    "agents": ("Agents", "Kora and Atlas: two independent reads of every setup, scored on outcomes", "/agents", "users"),
     "scanner": ("Scanner", "Cross-market opportunities", "/scanner", "radar"),
     "calendar": ("Economic Calendar", "This week's releases", "/calendar", "calendar-clock"),
     "playbook": ("Playbook", "What's live, what's in training, and what's close to earning live status", "/playbook", "clipboard-check"),
@@ -101,7 +102,7 @@ NAV_GROUPS = [
 # Tab strips across related pages. A page listed here but not in the sidebar lives under its section's
 # first page (e.g. Scanner, Setups replay, Growth and Ask Kora are all part of the Kora Agent).
 TAB_SETS = {
-    "Kora": ["kora", "scanner", "backtests", "growth", "insights"],
+    "Kora": ["kora", "agents", "scanner", "backtests", "growth", "insights"],
     "Strategy Lab": ["playbook", "strategies", "research", "lab", "governance"],
     "Portfolio": ["positions", "analytics", "journal"],
     "System": ["settings", "data", "knowledge"],
@@ -591,12 +592,42 @@ def data_page():
     from src.ingest import quality as Q
     from src.ops import health as HL
     conn = _conn()
-    cov = Q.coverage({m["code"]: m for m in instruments()})
+    from src.ingest import sessions as SS
+    hours = kv_get(conn, SS.KEY, {}) or {}
+    cov = Q.coverage({m["code"]: m for m in instruments()}, hours=hours)
     codes = sorted({r["code"] for r in cov} | set(watchlist_codes(get_settings(conn))))
     spreads = {c: RG.spread_summary(conn, c) for c in codes}
     return render_template("data.html", active="data", health=HL.health(conn), cov=cov, incidents=RG.incidents(conn, limit=60),
                            spreads={c: s for c, s in spreads.items() if s.get("n")}, versions=RG.versions(conn, limit=60),
-                           links=RG.plan_vs_actual(conn, 40), insts=RG.instruments(conn), up=_uptime(conn))
+                           links=RG.plan_vs_actual(conn, 40), insts=RG.instruments(conn), up=_uptime(conn),
+                           markets=_markets_now(conn, hours))
+
+
+def _markets_now(conn, hours: dict) -> list[dict]:
+    """One row per market: learned hours, open or closed right now, quote age and Kora's latest data verdict."""
+    from src.ingest import sessions as SS
+    now = datetime.now(timezone.utc)
+    quotes = get_quotes(conn)
+    errs = (kv_get(conn, "heartbeat") or {}).get("errors") or {}
+    reps = latest_analyses(conn)
+    out = []
+    for m in instruments():
+        code, h = m["code"], hours.get(m["code"])
+        q = quotes.get(code) or {}
+        try:
+            age = (now - datetime.fromisoformat(q["updated_at"])).total_seconds() if q.get("updated_at") else None
+        except ValueError:
+            age = None
+        d = (reps.get(code) or {}).get("decision") or {}
+        data_r = [r for r in d.get("reasons") or [] if r["code"].startswith("DATA_") or r["code"] == "MARKET_CLOSED"]
+        is_open = SS.market_open(code, m.get("kind", ""), now, hours)
+        out.append({"code": code, "kind": m.get("kind"), "hours": SS.summary(h), "learned": bool(h),
+                    "open": is_open, "reopens": None if is_open else SS.reopens(code, now, hours),
+                    "quote_age_s": age, "error": errs.get(code), "status": d.get("label"), "tone": d.get("tone"),
+                    "why": "; ".join(r["message"] for r in data_r)})
+    wl = watchlist_codes(get_settings(conn))
+    out.sort(key=lambda r: (r["code"] not in wl, wl.index(r["code"]) if r["code"] in wl else 0))
+    return out
 
 
 def _uptime(conn):
@@ -605,6 +636,106 @@ def _uptime(conn):
         return UP.baseline(conn)
     except Exception as e:
         return {"days": 0, "enough": False, "verdict": f"Couldn't compute uptime ({e})."}
+
+
+# ------------------------------------------------------------------ agents: Kora + Atlas
+@app.route("/agents")
+def agents_page():
+    """Atlas, the independent reviewer: status, spend, scorecard, side-by-side reviews, notes. Read-mostly."""
+    from src.agents import atlas as AT
+    from src.agents import budget as BU
+    from src.agents import ledger as AL
+    from src.agents import orchestrator as OR
+    from src.agents import scorecard as SC
+    from src.agents.providers import atlas_model, key_present
+    from src.agents.schema import DIMENSIONS
+    conn = _conn()
+    s = get_settings(conn)
+    c = OR.cfg(s)
+    st = AT.state(conn)
+    paused = AT.paused(conn)
+    status = ("off" if not c["enabled"] else "no_key" if not key_present() else "paused" if paused else
+              "ready" if st.get("last_ok_at") else "waiting")
+    try:
+        from src.analyst import autopilot as AP
+        labs = AP.active(conn)
+    except Exception:
+        labs = []
+    return render_template("agents.html", active="agents", cfg=c, status=status, paused=paused, st=st, model=atlas_model(s),
+                           use={**BU.usage(conn), **BU.caps(s)}, sc=SC.scorecard(conn), reviews=AL.reviews(conn, 25),
+                           daily=AL.notes(conn, "daily", 7), weekly=AL.notes(conn, "weekly", 4),
+                           research=AL.notes(conn, "research", 10), modes=AL.notes(conn, "mode", 10), runs=AL.runs(conn, 20),
+                           labs=labs, DIMS=DIMENSIONS)
+
+
+@app.route("/api/atlas/mode", methods=["POST"])
+def api_atlas_mode():
+    """Shadow <-> veto. Your decision only, with a reason, kept in the agent ledger. Veto can only downgrade."""
+    from src.agents import ledger as AL
+    from src.agents import scorecard as SC
+    if not request.is_json:
+        return jsonify({"ok": False, "message": "JSON required"}), 415
+    b = request.get_json() or {}
+    mode, why = b.get("mode"), str(b.get("reason") or "").strip()
+    if mode not in ("shadow", "veto"):
+        return jsonify({"ok": False, "message": "mode must be shadow or veto"}), 400
+    if len(why) < 10:
+        return jsonify({"ok": False, "message": "Give a reason (at least 10 characters): it's kept with the change."}), 400
+    conn = _conn()
+    cur = kv_get(conn, "settings", {}) or {}
+    at = {**DEFAULT_SETTINGS["atlas"], **(cur.get("atlas") or {})}
+    old = at.get("mode", "shadow")
+    at["mode"] = mode
+    cur["atlas"] = at
+    kv_set(conn, "settings", cur)
+    sc = SC.scorecard(conn)
+    AL.record_note(conn, "mode", {"from": old, "to": mode, "reason": why[:500], "scorecard": sc["verdict"]}, subject="atlas_mode")
+    return jsonify({"ok": True, "mode": mode, "enough_evidence": sc["enough"], "scorecard": sc["verdict"]})
+
+
+@app.route("/api/atlas/test", methods=["POST"])
+def api_atlas_test():
+    from src.agents import atlas as AT
+    conn = _conn()
+    return jsonify(AT.test(conn, get_settings(conn)))
+
+
+@app.route("/api/atlas/critique", methods=["POST"])
+def api_atlas_critique():
+    """On demand: Atlas critiques one of Kora's lab strategies."""
+    from src.agents import orchestrator as OR
+    from src.analyst import autopilot as AP
+    if not request.is_json:
+        return jsonify({"ok": False, "message": "JSON required"}), 415
+    conn = _conn()
+    lab = next((x for x in AP.active(conn) if x.get("id") == (request.get_json() or {}).get("lab_id")), None)
+    if not lab:
+        return jsonify({"ok": False, "message": "That lab strategy isn't active."}), 404
+    out = OR.critique(conn, get_settings(conn), f"lab:{lab['id']}", OR.lab_facts(lab))
+    return jsonify({**out, "ok": out["ok"], "message": out.get("error") or out.get("headline")})
+
+
+@app.route("/api/atlas/experiment", methods=["POST"])
+def api_atlas_experiment():
+    """Turn one of Atlas's proposed experiments into an entry in the experiment registry (Research page)."""
+    from src.agents import ledger as AL
+    from src.governance import experiments as EX
+    if not request.is_json:
+        return jsonify({"ok": False, "message": "JSON required"}), 415
+    b = request.get_json() or {}
+    conn = _conn()
+    AL.ensure(conn)
+    r = conn.execute("SELECT payload_json FROM agent_notes WHERE note_id = ?", (str(b.get("note_id")),)).fetchone()
+    try:
+        ex = (json.loads(r[0]).get("experiments") or [])[int(b.get("index", -1))] if r else None
+    except (ValueError, IndexError, TypeError):
+        ex = None
+    if not ex:
+        return jsonify({"ok": False, "message": "No such proposal"}), 404
+    code = (ex.get("market") or "").upper()
+    rid = EX.open_manual(conn, "atlas", f"{b['note_id']}#{b['index']}", f"{ex['hypothesis']} | test: {ex.get('test') or '-'}",
+                         code if code in by_code() else None)
+    return jsonify({"ok": True, "experiment_id": rid})
 
 
 # ------------------------------------------------------------------ feedback (K05)
@@ -2114,6 +2245,25 @@ def api_settings():
             for kk, lo, hi in (("daily_tokens", 10_000, 5_000_000), ("monthly_tokens", 100_000, 100_000_000), ("daily_calls", 10, 5000)):
                 if kk in v:
                     lb[kk] = max(lo, min(hi, int(v[kk])))
+        elif k == "atlas" and isinstance(v, dict):
+            import re as _re
+            at = {**DEFAULT_SETTINGS["atlas"], **(cur.get("atlas") or {})}
+            for kk in ("enabled", "review_setups", "daily_review", "weekly_council", "research_critique"):
+                if kk in v:
+                    at[kk] = bool(v[kk])
+            if "monthly_usd" in v:
+                at["monthly_usd"] = round(max(0.0, min(50.0, float(v["monthly_usd"]))), 2)
+            if "daily_usd" in v:
+                at["daily_usd"] = round(max(0.0, min(at["monthly_usd"], float(v["daily_usd"]))), 3)
+            if "sample_per_day" in v:
+                at["sample_per_day"] = max(0, min(20, int(v["sample_per_day"])))
+            for kk in ("daily_time", "weekly_time"):
+                if kk in v and _re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(v[kk])):
+                    at[kk] = str(v[kk])
+            if "model" in v:
+                m = str(v["model"] or "").strip().lower()
+                at["model"] = m if _re.fullmatch(r"[a-z0-9][a-z0-9.\-]{1,40}", m) else None
+            cur["atlas"] = at          # "mode" is never set here: /api/atlas/mode needs a reason and is audited
         elif k == "autopilot" and isinstance(v, dict):
             ap = {**DEFAULT_SETTINGS["autopilot"], **(cur.get("autopilot") or {})}
             for kk in ("enabled", "auto_promote"):

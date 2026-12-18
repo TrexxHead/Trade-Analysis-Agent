@@ -120,7 +120,7 @@ def candidate_reasons(inp: dict) -> list[dict]:
     # size / margin (display-only sizing; Kora never adjusts size to fit)
     sz = c.get("sizing") or {}
     if sz.get("tradable") is None:
-        out.append(P.reason("SIZE_UNKNOWN"))
+        out.append(P.reason("CONTRACT_UNKNOWN") if sz.get("missing") == "contract" else P.reason("SIZE_UNKNOWN"))
     elif sz.get("tradable") is False:
         out.append(P.reason("MARGIN_INSUFFICIENT") if "margin" in str(sz.get("reason", "")).lower()
                    else P.reason("SIZE_MIN_LOT_EXCEEDS_CAP"))
@@ -146,6 +146,24 @@ def candidate_reasons(inp: dict) -> list[dict]:
             out.append(P.reason("RISK_CORRELATED"))
     if len(pos) >= P.setting(gov, "max_open_positions"):
         out.append(P.reason("RISK_TOO_MANY_OPEN", f"{len(pos)} open"))
+
+    # your own limits: daily cap, per-market cooldown, optional cooldown after a loss
+    lim = inp.get("limits") or {}
+    cap = int(P.setting(gov, "max_reviews_day"))
+    if (lim.get("reviews_today") or 0) >= cap:
+        out.append(P.reason("RISK_DAILY_LIMIT", f"{lim['reviews_today']}/{cap} today"))
+    last = _age_s(now, lim.get("last_review_same_dir_at"))
+    if last is not None and 0 <= last < P.setting(gov, "cooldown_h") * 3600:
+        out.append(P.reason("RISK_COOLDOWN", f"last one {last / 3600:.1f} h ago"))
+    lc = P.setting(gov, "loss_cooldown_h")
+    loss = _age_s(now, lim.get("last_live_loss_at"))
+    if lc > 0 and loss is not None and 0 <= loss < lc * 3600:
+        out.append(P.reason("RISK_LOSS_COOLDOWN", f"{(lc * 3600 - loss) / 3600:.1f} h left"))
+
+    # model staleness: confidence figures come from calibration that must be recent
+    mage = _age_s(now, inp.get("calibrated_at"))
+    if mage is None or mage > P.setting(gov, "model_max_age_days") * 86400:
+        out.append(P.reason("MODEL_STALE", "never calibrated" if mage is None else f"last calibrated {mage / 86400:.0f} days ago"))
 
     # calendar (real markets only: synthetic prices don't react to news)
     if inp.get("kind") not in NO_CALENDAR_KINDS:

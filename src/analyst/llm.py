@@ -160,6 +160,18 @@ def _create_raw(**kwargs):
     return "".join(b.text for b in resp.content if b.type == "text").strip()
 
 
+# Policy P1: the chat explains the deterministic decision; it can never make, change or contradict one.
+GOVERNANCE_RULES = (
+    "DECISION RULES (these override your persona): every setup in CONTEXT carries a 'decision' from Kora's "
+    "deterministic policy. Only call a setup eligible for the live account when decision.eligible_for_live_review "
+    "is true, and even then call it 'eligible for your review', never an instruction to enter. For any other status, "
+    "say the status in plain words and give its reasons from the decision; watch / shadow ideas are demo or paper only. "
+    "You cannot approve setups, change limits, lift the kill switch or place, modify or close trades: approvals happen "
+    "only in the hub (Strategy Lab -> Approvals). 'confidence' and 'grade' are rule-match scores, not win "
+    "probabilities: never state a chance of winning or any percentage that is not in CONTEXT. Never suggest "
+    "raising size, leverage or depositing money to fit a minimum lot. If the data is stale or missing, say so.")
+
+
 def chat(context: dict, history: list[dict]) -> str:
     msgs = [{"role": "user" if m["role"] == "user" else "assistant", "content": m["text"]} for m in history[-8:]]
     while msgs and msgs[0]["role"] != "user":
@@ -168,7 +180,7 @@ def chat(context: dict, history: list[dict]) -> str:
         return "Ask me something about the markets, your setups, or your trading."
     system = (PERSONA + " Reply in plain conversational text: no markdown headings; short paragraphs; use a "
               "compact list only when listing levels. Under 180 words unless the user asks for a full breakdown "
-              "or report.\n\nCONTEXT: " + json.dumps(context, default=str))
+              "or report.\n\n" + GOVERNANCE_RULES + "\n\nCONTEXT: " + json.dumps(context, default=str))
     try:
         text = _create(model=FAST_MODEL, max_tokens=1200, system=system, messages=msgs,
                        output_config={"effort": "low"})
@@ -184,7 +196,8 @@ def narrative(report: dict) -> str | None:
     prompt = ("Write 'Kora's take' on this instrument for a discretionary trader: 120-200 words, plain prose, "
               "no headings. Cover: what the higher timeframes say, where price sits relative to key levels, the "
               "best plan if any (exact entry/stop/targets and why), what would invalidate it, and any event "
-              "risk. If there is no setup, say what you'd wait for.\n\nANALYSIS: " + json.dumps(slim, default=str))
+              "risk. If there is no setup, say what you'd wait for.\n\n" + GOVERNANCE_RULES +
+              "\n\nANALYSIS: " + json.dumps({**slim, "decision": report.get("decision")}, default=str))
     try:
         return _create(model=FAST_MODEL, max_tokens=1000, system=PERSONA,
                        messages=[{"role": "user", "content": prompt}], output_config={"effort": "low"})

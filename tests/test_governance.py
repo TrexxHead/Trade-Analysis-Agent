@@ -50,7 +50,8 @@ def _good_input(**over):
            "account": {"mode": "live", "age_s": 30, "reading_demo_only": False}, "positions": [],
            "calendar": {"age_h": 2, "next_high_min": None}, "cand": cand,
            "scope": {"scope": SCOPE, "state": P.APPROVED, "problems": [], "exception": None, "playbook_off": False},
-           "signal": {"signal_id": "s1", "valid_until": (NOW + timedelta(hours=1)).isoformat()}}
+           "signal": {"signal_id": "s1", "valid_until": (NOW + timedelta(hours=1)).isoformat()},
+           "calibrated_at": (NOW - timedelta(days=2)).isoformat(), "limits": {}}
     for k, v in over.items():
         if k in cand and k not in inp:
             cand[k] = v
@@ -265,6 +266,7 @@ def _env_db(tmp_path, t=NOW):
     conn.execute("UPDATE quotes SET updated_at = ?", ((t - timedelta(seconds=20)).isoformat(),))
     kv_set(conn, "account", {"login": 1, "type": "REAL", "equity": 1000})
     kv_set(conn, "account_seen", {"at": (t - timedelta(seconds=30)).isoformat()})
+    kv_set(conn, "trained_at", (t - timedelta(days=2)).isoformat())
     kv_set(conn, "calendar", [])
     conn.execute("UPDATE kv SET updated_at = ? WHERE key = 'calendar'", ((t - timedelta(hours=1)).isoformat(),))
     conn.commit()
@@ -343,3 +345,57 @@ def test_restart_does_not_revive_an_expired_signal(tmp_path):
 
 def test_missing_decision_is_never_eligible():
     assert G.eligible({"setup": "x"}) is False
+
+
+
+# ------------------------------------------------------------------ your limits, contract and model staleness (K01 a-c)
+@pytest.mark.parametrize("over,code", [
+    ({"limits": {"reviews_today": 4}}, "RISK_DAILY_LIMIT"),
+    ({"limits": {"last_review_same_dir_at": (NOW - timedelta(hours=2)).isoformat()}}, "RISK_COOLDOWN"),
+    ({"limits": {"last_live_loss_at": (NOW - timedelta(hours=1)).isoformat()}, "gov": {"loss_cooldown_h": 4}}, "RISK_LOSS_COOLDOWN"),
+    ({"sizing": {"tradable": None, "missing": "contract"}}, "CONTRACT_UNKNOWN"),
+    ({"calibrated_at": (NOW - timedelta(days=20)).isoformat()}, "MODEL_STALE"),
+    ({"calibrated_at": None}, "MODEL_STALE"),
+])
+def test_your_limits_contract_and_model_age_block(over, code):
+    d = decide(_good_input(**over))
+    assert not d["actionable"] and code in d["blockers"]
+
+
+def test_limits_that_are_off_or_expired_dont_block():
+    ok = decide(_good_input(limits={"reviews_today": 3, "last_review_same_dir_at": (NOW - timedelta(hours=7)).isoformat(),
+                                    "last_live_loss_at": (NOW - timedelta(hours=1)).isoformat()}))
+    assert ok["actionable"]                      # loss cooldown is opt-in (0 by default); 3 < 4; 7h > 6h
+    # settings can only tighten: a cap of 100 is clamped to 12, a 0h cooldown to 1h
+    d = decide(_good_input(gov={"max_reviews_day": 100, "cooldown_h": 0},
+                           limits={"reviews_today": 12, "last_review_same_dir_at": (NOW - timedelta(minutes=30)).isoformat()}))
+    assert {"RISK_DAILY_LIMIT", "RISK_COOLDOWN"} <= set(d["blockers"])
+
+
+def test_env_counts_todays_reviews_from_the_ledger(tmp_path):
+    conn = _env_db(tmp_path)
+    L.ensure(conn)
+    sig = L.upsert_signal(conn, "k1", {"scope": SCOPE, "code": "XAUUSD", "direction": "long", "timeframe": "H1"}, 3600, NOW)
+    dec = L.record_decision(conn, {**decide(_good_input()), "signal_id": sig["signal_id"],
+                                   "evaluated_at": (NOW - timedelta(hours=1)).isoformat()})
+    L.mark_alerted(conn, dec["decision_id"])
+    env = G.Env.load(conn, now=NOW, source="mt5", last_cycle_at=NOW.isoformat())
+    assert env.reviews_today == 1
+    inp = G.build_input(env, {"code": "XAUUSD", "kind": "Metals"}, {"code": "XAUUSD", "kind": "Metals"},
+                        {"setup": "trend_pullback", "direction": "long", "entry": 1.0, "stop": 0.9, "tp1": 1.2}, "H1", None)
+    assert inp["limits"]["last_review_same_dir_at"] and inp["calibrated_at"]
+
+
+def test_an_alerted_signal_is_not_blocked_by_its_own_review(tmp_path):
+    conn = _env_db(tmp_path)
+    L.ensure(conn)
+    sig = L.upsert_signal(conn, "k1", {"scope": SCOPE, "code": "XAUUSD", "direction": "long", "timeframe": "H1"}, 3600, NOW)
+    dec = L.record_decision(conn, {**decide(_good_input()), "signal_id": sig["signal_id"],
+                                   "evaluated_at": (NOW - timedelta(minutes=15)).isoformat()})
+    L.mark_alerted(conn, dec["decision_id"])
+    env = G.Env.load(conn, now=NOW, source="mt5", last_cycle_at=NOW.isoformat())
+    cand = {"setup": "trend_pullback", "direction": "long", "entry": 1.0, "stop": 0.9, "tp1": 1.2}
+    same = G.build_input(env, {"code": "XAUUSD"}, {"code": "XAUUSD", "kind": "Metals"}, cand, "H1", None, sig)
+    assert same["limits"]["last_review_same_dir_at"] is None and same["limits"]["reviews_today"] == 0
+    other = G.build_input(env, {"code": "XAUUSD"}, {"code": "XAUUSD", "kind": "Metals"}, cand, "H1", None, {"signal_id": "new"})
+    assert other["limits"]["last_review_same_dir_at"] and other["limits"]["reviews_today"] == 1

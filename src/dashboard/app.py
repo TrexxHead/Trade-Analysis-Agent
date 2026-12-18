@@ -258,6 +258,17 @@ def _shell():
                (("/trades", SUBPAGES["trades"]), ("/mistakes", SUBPAGES["mistakes"]),
                 ("/backtests", SUBPAGES["backtests"]), ("/pnl-calendar", SUBPAGES["pnl"]))]
     last_dec = list_decisions(conn, limit=1)
+    gov_banner = []          # fail-closed states that aren't about prices (those have their own banner)
+    if (settings.get("governance") or {}).get("kill_switch"):
+        gov_banner.append("Kill switch is ON: nothing is presented as eligible for your live account. Turn it off in Strategy Lab → Approvals.")
+    try:
+        from src.ops import backup as _BK
+        if _BK.key_problem():
+            gov_banner.append("Backups are stopped: the backup key in .env isn't valid. Run  py -3.13 scripts/backup_kora.py --check-key")
+        elif (kv_get(conn, "backup_state") or {}).get("error"):
+            gov_banner.append("The last backup failed: " + kv_get(conn, "backup_state")["error"][:160])
+    except Exception:
+        pass
     from src.store import accounts as AC
     areg = AC.registry(conn)
     return {
@@ -267,7 +278,7 @@ def _shell():
         "settings": settings, "search_index": search, "my_strategies": _my_strategy_names(settings), "n_positions": len(acct["positions"]),
         "mood": "content" if (acct["day_pl"] or 0) >= 0 else "concerned",
         "last_decision_id": last_dec[0]["id"] if last_dec else 0,
-        "signed_in": bool(DASHBOARD_PASSWORD and session.get("auth")),
+        "signed_in": bool(DASHBOARD_PASSWORD and session.get("auth")), "gov_banner": gov_banner,
     }
 
 
@@ -500,7 +511,7 @@ def _gov_scopes(conn) -> list[str]:
     from src.analyst import playbook as PB
     from src.governance import ledger as GL
     GL.ensure(conn)
-    seen = [r[0] for r in conn.execute("SELECT DISTINCT scope FROM gov_lifecycle_events")]
+    seen = [r[0] for r in conn.execute("SELECT DISTINCT scope FROM gov_lifecycle_events WHERE scope NOT LIKE 'policy|%'")]
     for e in PB.entries(conn):
         if e.get("decided") or (e.get("forward") or {}).get("n"):
             seen.append(f"{e['setup']}|{e['code']}")
@@ -527,7 +538,14 @@ def governance_page():
     counts: dict = {}
     for d in decs:
         counts[d["status"]] = counts.get(d["status"], 0) + 1
+    _st = get_settings(conn)
+    gov_settings = _st.get("governance") or {}
+    _nt = _st.get("notify") or {}
+    limits = {"day": int(GP.setting({"max_reviews_day": gov_settings.get("max_reviews_day", _nt.get("max_setups_day", 4))}, "max_reviews_day")),
+              "cool": int(GP.setting({"cooldown_h": gov_settings.get("cooldown_h", _nt.get("cooldown_hours", 6))}, "cooldown_h"))}
+    rows = [r for r in rows if not r["scope"].startswith("policy|")]
     return render_template("governance.html", active="governance", rows=rows, decs=decs, counts=counts, GP=GP,
+                           gov_settings=gov_settings, limits=limits,
                            health=HL.health(conn), events=GL.events(conn, limit=40))
 
 
@@ -541,10 +559,28 @@ def api_governance():
     conn = _conn()
     b = request.get_json() or {}
     scope, action, why = (b.get("scope") or "").strip(), b.get("action"), (b.get("reason") or "").strip()
-    if "|" not in scope or not action:
-        return jsonify({"ok": False, "message": "bad request"}), 400
     if len(why) < 4:
         return jsonify({"ok": False, "message": "Write a short reason - it's kept in the audit trail."}), 400
+    if action == "policy":
+        # your own limits: kill switch and the optional cooldown after a losing live trade. Logged, append-only.
+        from src.governance import ledger as GL
+        cur = kv_get(conn, "settings", {}) or {}
+        gov = cur.setdefault("governance", {})
+        changes = {}
+        if "kill_switch" in b:
+            gov["kill_switch"] = changes["kill_switch"] = bool(b["kill_switch"])
+        if "loss_cooldown_h" in b:
+            try:
+                gov["loss_cooldown_h"] = changes["loss_cooldown_h"] = max(0.0, min(72.0, float(b["loss_cooldown_h"])))
+            except (TypeError, ValueError):
+                return jsonify({"ok": False, "message": "cooldown must be a number of hours"}), 400
+        if not changes:
+            return jsonify({"ok": False, "message": "nothing to change"}), 400
+        kv_set(conn, "settings", cur)
+        GL.add_event(conn, "policy|*", "policy", "user", why, evidence=changes)
+        return jsonify({"ok": True, **changes})
+    if "|" not in scope or not action:
+        return jsonify({"ok": False, "message": "bad request"}), 400
     try:
         if action == "approve":
             LC.approve(conn, scope, why, days=int(b.get("days") or 90), actor="user")
@@ -1501,6 +1537,15 @@ def _growth_ctx(conn) -> dict:
         return {}
 
 
+def _decision_packet(d: dict | None) -> dict:
+    """What the chat may say about eligibility: the deterministic decision, never its own judgement."""
+    if not d:
+        return {"status": "NOT_CHECKED", "meaning": "not checked against the live gates: treat as watch only"}
+    return {"status": d.get("status"), "label": d.get("label"), "eligible_for_live_review": bool(d.get("actionable")),
+            "reasons": [r.get("message") for r in (d.get("reasons") or [])][:6], "evaluated_at": d.get("evaluated_at"),
+            "expires_at": d.get("expires_at"), "policy_version": d.get("policy_version")}
+
+
 def _chat_context(conn, question: str | None = None) -> dict:
     trades = get_trades(conn)
     acct = D.account_state(conn, trades)
@@ -1529,8 +1574,10 @@ def _chat_context(conn, question: str | None = None) -> dict:
                           for t in trades[-10:]],
         "kora_analysis": {code: {"price": r["price"], "bias": r["bias"], "confidence": r["confidence"],
                                  "regime": r["regime"]["primary"], "verdict": r["verdict"],
+                                 "decision": _decision_packet(r.get("decision")),
                                  "setups": [{k: c[k] for k in ("title", "confidence", "grade", "levels_text", "confluence", "against", "invalidation")}
-                                            | {"track_record": c["calibration"]["note"]} for c in r["candidates"][:2]],
+                                            | {"track_record": c["calibration"]["note"], "decision": _decision_packet(c.get("decision"))}
+                                            for c in r["candidates"][:2]],
                                  "event_risk": (r["fundamentals"].get("event_risk") or {}).get("text"),
                                  "fundamental_notes": r["fundamentals"].get("notes", [])[:3],
                                  "analysed_at": r["_created_at"]}

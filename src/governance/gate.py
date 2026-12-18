@@ -65,7 +65,30 @@ class Env:
                 svc_age = (t - datetime.fromisoformat(last_cycle_at)).total_seconds()
             except ValueError:
                 svc_age = None
-        return cls(conn=conn, settings=s, gov=s.get("governance") or {}, now=t, source=source,
+        gov = dict(s.get("governance") or {})
+        nt = s.get("notify") or {}
+        gov.setdefault("max_reviews_day", nt.get("max_setups_day", P.DEFAULTS["max_reviews_day"]))
+        gov.setdefault("cooldown_h", nt.get("cooldown_hours", P.DEFAULTS["cooldown_h"]))
+        # your limits, from the ledger: reviews already sent today (local day) and the last one per market+direction
+        day0 = t.astimezone().replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc).isoformat()
+        alerted = [dict(r) for r in conn.execute(
+            "SELECT d.code, d.signal_id, s.direction, d.evaluated_at FROM gov_decisions d "
+            "LEFT JOIN gov_signals s ON s.signal_id = d.signal_id "
+            "WHERE d.alerted = 1 AND d.status = ? AND d.evaluated_at >= ? ORDER BY d.evaluated_at",
+            (P.ELIGIBLE_FOR_REVIEW, (t - timedelta(hours=48)).isoformat()))]
+        reviews_today = sum(1 for a in alerted if a["evaluated_at"] >= day0)
+        last_loss = None
+        try:
+            reg = AC.registry(conn)
+            for r in conn.execute("SELECT account_id, close_time FROM trades WHERE pnl < 0 ORDER BY close_time DESC LIMIT 50"):
+                if AC.kind(reg, r["account_id"]) == "live":
+                    last_loss = r["close_time"]
+                    break
+        except Exception:
+            last_loss = None
+        return cls(conn=conn, settings=s, gov=gov, now=t, source=source,
+                   alerted=alerted, reviews_today=reviews_today, last_live_loss_at=last_loss, day0=day0,
+                   calibrated_at=kv_get(conn, "trained_at"),
                    quotes=get_quotes(conn), account={"mode": mode, "age_s": fr.get("age_s"),
                                                      "reading_demo_only": fr.get("reading_demo_only")},
                    positions=positions, calendar=cal or [], calendar_age_h=cal_age,
@@ -134,6 +157,16 @@ def build_input(env: Env, rep: dict, meta: dict, cand: dict | None, tf: str, bar
         inp["cand"] = cand
         inp["scope"] = env.scope_info(setup_key(cand), code)
         inp["signal"] = signal or {}
+        # a signal never blocks itself: its own earlier review doesn't count toward its cooldown or the daily cap
+        sid = (signal or {}).get("signal_id")
+        others = [a for a in getattr(env, "alerted", []) if not sid or a.get("signal_id") != sid]
+        same = [a["evaluated_at"] for a in others if a["code"] == code and a.get("direction") == cand["direction"]]
+        own_today = sum(1 for a in getattr(env, "alerted", []) if sid and a.get("signal_id") == sid
+                        and a["evaluated_at"] >= getattr(env, "day0", ""))
+        inp["limits"] = {"reviews_today": max(0, getattr(env, "reviews_today", 0) - own_today),
+                         "last_review_same_dir_at": same[-1] if same else None,
+                         "last_live_loss_at": getattr(env, "last_live_loss_at", None)}
+        inp["calibrated_at"] = getattr(env, "calibrated_at", None)
     return inp
 
 

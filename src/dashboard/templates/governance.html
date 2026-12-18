@@ -16,6 +16,22 @@
     <div class="stat"><div class="lbl-up">Service health</div><div class="v c-{{ 'g' if health.state == 'ok' else ('a' if health.state == 'degraded' else 'r') }}" style="text-transform:capitalize">{{ health.state }}</div><div class="s">{{ health.problems|join(' · ') if health.problems else 'scan, quotes and backups fresh' }}</div></div>
   </div>
 
+  {% set ks = gov_settings.kill_switch %}
+  <div class="panel gov-limits">
+    <div class="ph"><h3 class="h3 lg">Your limits</h3><span class="r">Changes are logged in the audit trail with your reason</span></div>
+    <div class="gov-lim-row">
+      <div><div style="font-weight:600;font-size:13.5px">Kill switch</div>
+        <div class="note">On: nothing is presented as eligible for your live account, whatever the evidence. Analysis, watch ideas and briefs keep running.</div></div>
+      <button class="switch {{ 'on' if ks }}" id="gov-kill" aria-pressed="{{ 'true' if ks else 'false' }}" aria-label="Kill switch"><span></span></button>
+    </div>
+    <div class="gov-lim-row">
+      <div><div style="font-weight:600;font-size:13.5px">Cooldown after a losing live trade</div>
+        <div class="note">Optional. For this many hours after a live trade closes at a loss, nothing is eligible. 0 = off.</div></div>
+      <div style="display:flex;gap:8px;align-items:center"><input class="field" id="gov-lc" type="number" min="0" max="72" step="1" style="width:84px" value="{{ (gov_settings.loss_cooldown_h or 0)|int }}"><span class="faint">h</span><button class="obtn" id="gov-lc-save">Save</button></div>
+    </div>
+    <div class="note">Daily limit and per-market cooldown follow Settings → Alerts: at most {{ limits.day }} live-account reviews a day, {{ limits.cool }} h apart per market and direction (policy keeps them between 1–12 a day and 1–48 h).</div>
+  </div>
+
   <div class="panel">
     <div class="ph"><h3 class="h3 lg">Setups by market</h3><span class="r">Needs {{ GP.REVIEW_MIN_N }}+ resolved forward outcomes, a 95% lower bound above 0R, a profit under severe costs and both halves positive</span></div>
     {% if rows %}
@@ -82,7 +98,7 @@
       {% for e in events %}
         <div class="gov-row">
           <span class="tint {{ 'b' if e.actor == 'user' else 'm' }}">{{ 'You' if e.actor == 'user' else 'Kora' }}</span>
-          <b>{{ e.scope.split('|')[1] if '|' in e.scope else e.scope }}</b><span class="faint mono" style="font-size:11.5px">{{ e.scope.split('|')[0] }}</span>
+          {% if e.scope.startswith('policy|') %}<b>Your limits</b>{% else %}<b>{{ e.scope.split('|')[1] if '|' in e.scope else e.scope }}</b><span class="faint mono" style="font-size:11.5px">{{ e.scope.split('|')[0] }}</span>{% endif %}
           {% if e.to_state %}<span class="faint" style="font-size:12px">→ {{ ST_LABEL.get(e.to_state, e.to_state) }}</span>{% else %}<span class="faint" style="font-size:12px">{{ e.kind|replace('_', ' ') }}</span>{% endif %}
           <span class="faint" style="margin-left:auto;font-size:11.5px" data-localtime="{{ e.created_at }}" data-fmt="datetime"></span>
           <div class="gov-why">{{ e.reason }}</div>
@@ -104,6 +120,8 @@
 .gov-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--line)}
 .gov-row:last-child{border-bottom:0}
 .gov-why{flex-basis:100%;font-size:12.5px;color:var(--muted)}
+.gov-lim-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--line)}
+.gov-lim-row:last-of-type{border-bottom:0}
 @media (max-width:760px){
   .gov-tbl thead{display:none}
   .gov-tbl,.gov-tbl tbody,.gov-tbl tr,.gov-tbl td{display:block;width:100%;max-width:none!important;min-width:0!important}
@@ -123,6 +141,24 @@
     retire: 'Retire this setup? Reason:', reinstate: 'Send it back to shadow? It will have to qualify again. Reason:',
     exception: 'Watch this unapproved setup for 14 days (demo / paper only, never eligible for live)? Reason:',
     end_exception: 'End the watch exception? Reason:',
+  };
+  const policy = async (body, ask) => {
+    const why = prompt(ask);
+    if (why === null) return false;
+    if (why.trim().length < 4) { K.toast('Write a short reason first.'); return false; }
+    const r = await K.post('/api/governance', { action: 'policy', reason: why.trim(), ...body });
+    if (!r.ok) K.toast(r.message || 'Not saved');
+    return r.ok;
+  };
+  const kill = document.getElementById('gov-kill');
+  if (kill) kill.onclick = async () => {
+    const on = !kill.classList.contains('on');
+    if (await policy({ kill_switch: on }, on ? 'Turn the kill switch ON? Reason:' : 'Turn the kill switch OFF? Reason:')) location.reload();
+  };
+  const lcs = document.getElementById('gov-lc-save');
+  if (lcs) lcs.onclick = async () => {
+    const h = Number(document.getElementById('gov-lc').value || 0);
+    if (await policy({ loss_cooldown_h: h }, `Set the cooldown after a losing live trade to ${h} h? Reason:`)) location.reload();
   };
   for (const b of document.querySelectorAll('.gov-act')) {
     b.onclick = async () => {

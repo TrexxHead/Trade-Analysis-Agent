@@ -15,13 +15,14 @@ def size_plan(cand: dict, spec: dict | None, equity: float | None, risk_pct: flo
               max_risk_pct: float = 3.0) -> dict:
     out = {"risk_pct_target": risk_pct}
     if not spec or not equity or equity <= 0:
-        out.update(tradable=None, reason="Needs account equity and broker contract details (connect MT5).")
+        out.update(tradable=None, missing="contract" if not spec else "equity",
+                   reason="Needs account equity and broker contract details (connect MT5).")
         return out
     tick_size, tick_value = spec.get("tick_size") or spec.get("point"), spec.get("tick_value")
     vmin, vstep = spec.get("volume_min") or 0.01, spec.get("volume_step") or spec.get("volume_min") or 0.01
     stop_dist = abs(cand["entry"] - cand["stop"])
     if not tick_size or not tick_value or stop_dist <= 0:
-        out.update(tradable=None, reason="Broker contract details incomplete for this symbol.")
+        out.update(tradable=None, missing="contract", reason="Broker contract details incomplete for this symbol.")
         return out
     risk_per_lot = stop_dist / tick_size * tick_value          # $ lost at the stop per 1.0 lot
     target_usd = equity * risk_pct / 100

@@ -68,6 +68,11 @@ R = {
     "RISK_EXISTING_POSITION": (NOT_ELIGIBLE, "You already have a position in this market."),
     "RISK_CORRELATED": (NOT_ELIGIBLE, "You already hold correlated exposure in the same direction."),
     "RISK_TOO_MANY_OPEN": (NOT_ELIGIBLE, "You're at the policy limit for open positions."),
+    "RISK_DAILY_LIMIT": (NOT_ELIGIBLE, "You've reached your daily limit of live-account reviews."),
+    "RISK_COOLDOWN": (NOT_ELIGIBLE, "Cooldown: this market and direction was flagged for review recently."),
+    "RISK_LOSS_COOLDOWN": (NOT_ELIGIBLE, "Your cooldown after a losing trade is running (you switched this on)."),
+    "CONTRACT_UNKNOWN": (NOT_ELIGIBLE, "Broker contract details (tick value, lot step, minimum lot) are missing."),
+    "MODEL_STALE": (NOT_ELIGIBLE, "Kora's calibration is out of date, so its confidence figures may be too."),
     "CALENDAR_STALE": (NOT_ELIGIBLE, "The economic calendar is out of date: news risk can't be checked."),
     "NEWS_IMMINENT": (NOT_ELIGIBLE, "High-impact news for this market is due soon."),
 }
@@ -83,11 +88,16 @@ HARD_FLOORS = {          # settings can tighten these, never loosen past them
     "account_max_age_s": (60, 1800),
     "max_open_positions": (1, 10),
     "service_max_age_mult": (1.5, 6.0),
+    "max_reviews_day": (1, 12),            # live-account reviews per day (from notify.max_setups_day)
+    "cooldown_h": (1, 48),                 # per market + direction (from notify.cooldown_hours)
+    "loss_cooldown_h": (0, 72),            # opt-in: pause after a losing live trade (0 = off)
+    "model_max_age_days": (3, 30),         # calibration older than this blocks actionability
 }
 DEFAULTS = {
     "kill_switch": False, "max_quote_age_s": 300, "max_bar_age_mult": 2.5, "max_spread_frac": 0.15, "min_net_rr": 1.0,
     "late_entry_frac": 1 / 3, "news_guard_min": 60, "calendar_max_age_h": 36, "account_max_age_s": 900,
     "max_open_positions": 3, "service_max_age_mult": 3.0, "notify_exceptions": True,
+    "max_reviews_day": 4, "cooldown_h": 6, "loss_cooldown_h": 0, "model_max_age_days": 14,
 }
 
 # Markets whose prices tend to move together; same-direction positions count as one exposure.

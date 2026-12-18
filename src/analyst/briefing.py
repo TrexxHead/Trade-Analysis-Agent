@@ -379,7 +379,10 @@ def _classify(conn, reps: dict, wl: list, now_utc: datetime):
     from src.governance import policy as GP
     cat = by_code()
     ranked = focus_ranking(reps, wl, cat, now_utc)
-    closed = {r["code"] for _, r, _ in ranked if not market_open((cat.get(r["code"]) or {}).get("kind", ""), now_utc)}
+    from src.ingest import sessions as SS
+    hours = kv_get(conn, SS.KEY, {}) or {}
+    closed = {r["code"] for _, r, _ in ranked
+              if not SS.market_open(r["code"], (cat.get(r["code"]) or {}).get("kind", ""), now_utc, hours)}
     allc = [(r, c) for _, r, _ in ranked for c in (r.get("candidates") or [])[:3]
             if c["confidence"] >= 45 and r["code"] not in closed]
     env = None
@@ -496,13 +499,14 @@ def if_then(r: dict, by: str) -> str | None:
 
 
 def _watch_lines(ranked, live_codes: set, demo_codes: set, now_utc: datetime | None = None,
-                 by: str = "the next brief") -> tuple[list[str], list[str]]:
+                 by: str = "the next brief", hours: dict | None = None) -> tuple[list[str], list[str]]:
+    from src.ingest import sessions as SS
     near, quiet = [], []
     cat = by_code()
     for _, r, why in ranked:
         if r["code"] in live_codes or r["code"] in demo_codes:
             continue
-        if now_utc and not market_open((cat.get(r["code"]) or {}).get("kind", ""), now_utc):
+        if now_utc and not SS.market_open(r["code"], (cat.get(r["code"]) or {}).get("kind", ""), now_utc, hours):
             quiet.append(f"{r['code']} (closed)")
             continue
         line = if_then(r, by)
@@ -646,7 +650,9 @@ def compose(conn, now: datetime | None = None, kind: str | None = None, save: bo
             lines += _demo_line(conn, r, c, why, now)
 
     by = _by_label(next_brief_at(conn, now), now)
-    near, quiet = _watch_lines(ranked, {r["code"] for r, _ in live}, {r["code"] for r, _, _ in demo}, now_utc, by)
+    from src.ingest import sessions as SS
+    near, quiet = _watch_lines(ranked, {r["code"] for r, _ in live}, {r["code"] for r, _, _ in demo}, now_utc, by,
+                               kv_get(conn, SS.KEY, {}) or {})
     if near or quiet:
         lines += ["", f"⏳ WATCH · if price does this by {by}"] + near
         if quiet:

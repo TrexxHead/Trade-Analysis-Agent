@@ -591,12 +591,42 @@ def data_page():
     from src.ingest import quality as Q
     from src.ops import health as HL
     conn = _conn()
-    cov = Q.coverage({m["code"]: m for m in instruments()})
+    from src.ingest import sessions as SS
+    hours = kv_get(conn, SS.KEY, {}) or {}
+    cov = Q.coverage({m["code"]: m for m in instruments()}, hours=hours)
     codes = sorted({r["code"] for r in cov} | set(watchlist_codes(get_settings(conn))))
     spreads = {c: RG.spread_summary(conn, c) for c in codes}
     return render_template("data.html", active="data", health=HL.health(conn), cov=cov, incidents=RG.incidents(conn, limit=60),
                            spreads={c: s for c, s in spreads.items() if s.get("n")}, versions=RG.versions(conn, limit=60),
-                           links=RG.plan_vs_actual(conn, 40), insts=RG.instruments(conn), up=_uptime(conn))
+                           links=RG.plan_vs_actual(conn, 40), insts=RG.instruments(conn), up=_uptime(conn),
+                           markets=_markets_now(conn, hours))
+
+
+def _markets_now(conn, hours: dict) -> list[dict]:
+    """One row per market: learned hours, open or closed right now, quote age and Kora's latest data verdict."""
+    from src.ingest import sessions as SS
+    now = datetime.now(timezone.utc)
+    quotes = get_quotes(conn)
+    errs = (kv_get(conn, "heartbeat") or {}).get("errors") or {}
+    reps = latest_analyses(conn)
+    out = []
+    for m in instruments():
+        code, h = m["code"], hours.get(m["code"])
+        q = quotes.get(code) or {}
+        try:
+            age = (now - datetime.fromisoformat(q["updated_at"])).total_seconds() if q.get("updated_at") else None
+        except ValueError:
+            age = None
+        d = (reps.get(code) or {}).get("decision") or {}
+        data_r = [r for r in d.get("reasons") or [] if r["code"].startswith("DATA_") or r["code"] == "MARKET_CLOSED"]
+        is_open = SS.market_open(code, m.get("kind", ""), now, hours)
+        out.append({"code": code, "kind": m.get("kind"), "hours": SS.summary(h), "learned": bool(h),
+                    "open": is_open, "reopens": None if is_open else SS.reopens(code, now, hours),
+                    "quote_age_s": age, "error": errs.get(code), "status": d.get("label"), "tone": d.get("tone"),
+                    "why": "; ".join(r["message"] for r in data_r)})
+    wl = watchlist_codes(get_settings(conn))
+    out.sort(key=lambda r: (r["code"] not in wl, wl.index(r["code"]) if r["code"] in wl else 0))
+    return out
 
 
 def _uptime(conn):

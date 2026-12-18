@@ -346,6 +346,22 @@ class KoraService:
                 print(f"candle store write failed: {e}", file=sys.stderr)
         return out
 
+    def refresh_trading_hours(self, active: list[dict], every_h: float = 24) -> None:
+        """Re-learn each market's trading hours from the candle store once a day, so a closed market reads
+        "Market closed" rather than "Data unavailable" (src/ingest/sessions.py)."""
+        from src.ingest import sessions as SS
+        try:
+            have = kv_get(self.conn, SS.KEY, {}) or {}
+            stamps = [h.get("learned_at") for h in have.values() if h.get("learned_at")]
+            fresh = stamps and (now() - datetime.fromisoformat(min(stamps))).total_seconds() < every_h * 3600
+            if fresh and all(m["code"] in have for m in active):
+                return
+            name = getattr(self.source, "name", "")
+            srcs = [name] + [x for x in ("mt5", "deriv") if x != name]
+            SS.refresh(self.conn, [m["code"] for m in active], [x for x in srcs if x in ("mt5", "deriv")])
+        except Exception:
+            traceback.print_exc()
+
     def reconcile_gap(self, settings: dict) -> bool:
         """K04-b: if scans stopped for a while (PC asleep, service stopped, crash), record the gap as an incident.
         Nothing queued before the gap is sent: every alert is rebuilt from this scan's fresh decisions."""
@@ -379,6 +395,7 @@ class KoraService:
             traceback.print_exc()
         candles = await self.fetch_all(active)
         self.last_candles = candles   # reused for the brief's chart snapshot
+        self.refresh_trading_hours(active)
         quotes = get_quotes(self.conn)
         stats = get_setup_stats(self.conn)
         exec_tf = self.wl.get("execution_timeframe", "H1")
@@ -418,7 +435,8 @@ class KoraService:
                 self.size_candidates(rep, m, settings, candles.get(code, {}))
                 try:      # K10-a observation quality: the execution series' own quality grade
                     from src.ingest.quality import check as _qcheck
-                    rep["data_quality"] = _qcheck((candles.get(code, {}) or {}).get(exec_tf) or [], exec_tf, m.get("kind") or "")
+                    rep["data_quality"] = _qcheck((candles.get(code, {}) or {}).get(exec_tf) or [], exec_tf, m.get("kind") or "",
+                                                 hours=(kv_get(self.conn, "trading_hours", {}) or {}).get(code))
                 except Exception:
                     pass
                 if self.gov_env is not None:

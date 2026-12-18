@@ -102,7 +102,10 @@ def card(conn, rep: dict, cand: dict, cache: dict, settings: dict, last_loss, no
 
 
 def build(conn, now: datetime | None = None) -> dict:
-    from src.analyst.briefing import _hm, if_then, market_open
+    from src.analyst.briefing import _hm, if_then
+    from src.ingest import sessions as SS
+    from src.store.db import kv_get as _kvg
+    hours = _kvg(conn, SS.KEY, {}) or {}
     from src.analyst.config import by_code, get_settings, watchlist_codes
     from src.dashboard import data as D
     from src.ops.health import health
@@ -135,7 +138,7 @@ def build(conn, now: datetime | None = None) -> dict:
         markets.append({"code": code, "name": meta.get("name", code), "bias": r.get("bias"), "conviction": r.get("confidence"),
                         "verdict": r.get("verdict"), "verdict_tone": r.get("verdict_tone") or "m",
                         "status": head.get("label"), "tone": head.get("tone") or "m", "asof": r.get("_created_at"),
-                        "open": market_open(meta.get("kind", ""), now), "wait_for": (if_then(r, by) or "").lstrip("• ").removeprefix(f"{code}: ") or None,
+                        "open": SS.market_open(code, meta.get("kind", ""), now, hours), "wait_for": (if_then(r, by) or "").lstrip("• ").removeprefix(f"{code}: ") or None,
                         "chart": f"/charts?code={code}&tf={r.get('exec_tf') or 'H1'}"})
     order = {"eligible": 0, "watch": 1, "blocked": 2, "none": 3}
     cards.sort(key=lambda c: (order[c["bucket"]], -(c["cand"].get("confidence") or 0)))

@@ -581,7 +581,7 @@ def healthz():
     from src.ops import health as HL
     h = HL.health(_conn())
     bk = h.get("backup") or {}
-    h["backup"] = {k: bk.get(k) for k in ("age_h", "verified_at", "count", "encrypted", "error") if k in bk}
+    h["backup"] = {k: bk.get(k) for k in ("age_h", "verified_at", "count", "encrypted", "total_mb", "error", "key_problem") if k in bk}
     return jsonify(h), (200 if h["state"] == "ok" else 503)
 
 

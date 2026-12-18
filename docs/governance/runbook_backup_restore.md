@@ -16,6 +16,12 @@ When the Kora service (`scripts/run_kora.py`) is running:
 Snapshots go to `backups/` in the repo folder. It is gitignored and never committed. Each snapshot has a
 `manifest.json` with the sha256, integrity check, row counts and newest timestamps.
 
+- **Compressed:** every snapshot is gzip-compressed, which matters because `trades.db` is over 200 MB. Older
+  uncompressed snapshots still verify and restore.
+- **Disk check:** a snapshot is refused if it would leave less than 2 GB free.
+- **Failures are visible:** a failing backup (bad key, full disk) shows on Approvals → Service health, in Telegram
+  `/status` and once in Kora's decision feed. Kora retries every 10 minutes.
+
 ## Commands
 
 Snapshot now:
@@ -45,9 +51,14 @@ py -3.13 scripts/backup_kora.py --restore latest --to ~/kora_restore_test
    ```bash
    py -3.13 scripts/backup_kora.py --new-key
    ```
-3. Put the printed key in `.env` as `KORA_BACKUP_KEY=...` **and** in your password manager. If you lose it, the
-   encrypted backups can't be restored.
-4. To copy the encrypted snapshots offsite, set `KORA_BACKUP_OFFSITE_DIR` in `.env` to a synced folder, for example
+3. It prints a whole line, `KORA_BACKUP_KEY=...`. In `.env`, replace the existing `KORA_BACKUP_KEY` line with that
+   whole line, with nothing else on it. Save the key in your password manager too: if you lose it, the encrypted
+   backups can't be restored.
+4. Check it (this never prints the key), then restart Kora:
+   ```bash
+   py -3.13 scripts/backup_kora.py --check-key
+   ```
+5. To copy the encrypted snapshots offsite, set `KORA_BACKUP_OFFSITE_DIR` in `.env` to a synced folder, for example
    your OneDrive folder. Kora copies offsite **only** when encryption is on.
 
 ## Real recovery (trades.db is lost or corrupt)

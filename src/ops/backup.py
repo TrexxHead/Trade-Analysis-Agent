@@ -10,10 +10,15 @@
 * restore() only ever writes into a NEW, empty directory. Swapping a restored copy in for the live database
   is a manual step with Kora stopped (docs/governance/runbook_backup_restore.md).
 
+* Snapshots are gzip-compressed (then encrypted, when a key is set). Kora's trades.db is mostly JSON, so this
+  usually shrinks a copy several times over. Snapshots made before compression are still read normally.
+* A snapshot is refused when the disk is too full to hold it safely (never fills your drive).
+
 Retention: 24 hourly, 7 daily, 4 weekly, 6 monthly snapshots.
 """
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import os
@@ -28,6 +33,7 @@ DEFAULT_DIR = ROOT / "backups"
 DATA = ROOT / "data"
 MANIFEST = "manifest.json"
 KEEP = {"hourly": 24, "daily": 7, "weekly": 4, "monthly": 6}
+MIN_FREE_BYTES = 2 * 1024 ** 3          # always leave at least 2 GB free on the backup drive
 
 
 def _now() -> datetime:
@@ -50,16 +56,38 @@ def _commit() -> str | None:
         return None
 
 
+class BackupKeyError(RuntimeError):
+    """KORA_BACKUP_KEY is set but unusable. The message never contains the key."""
+
+
 def _fernet():
-    key = os.environ.get("KORA_BACKUP_KEY")
+    key = (os.environ.get("KORA_BACKUP_KEY") or "").strip().strip('"').strip("'").strip()
+    if key.startswith("KORA_BACKUP_KEY="):          # the whole .env line pasted as the value
+        key = key.split("=", 1)[1].strip().strip('"').strip("'")
     if not key:
         return None
     try:
         from cryptography.fernet import Fernet
     except ImportError as e:
-        raise RuntimeError("KORA_BACKUP_KEY is set but the 'cryptography' package isn't installed "
-                           "(py -3.13 -m pip install cryptography)") from e
-    return Fernet(key.encode() if isinstance(key, str) else key)
+        raise BackupKeyError("KORA_BACKUP_KEY is set but the 'cryptography' package isn't installed "
+                             "(py -3.13 -m pip install --user cryptography)") from e
+    try:
+        return Fernet(key.encode())
+    except (ValueError, TypeError):
+        raise BackupKeyError(
+            f"KORA_BACKUP_KEY in .env isn't a valid backup key (it has {len(key)} characters; a real one is the "
+            "44-character line that `py -3.13 scripts/backup_kora.py --new-key` prints, ending in '='). "
+            "Make a new one, replace the whole KORA_BACKUP_KEY line with it, then restart Kora. "
+            "Nothing was backed up with the bad key.") from None
+
+
+def key_problem() -> str | None:
+    """Why the configured backup key can't be used, or None if it's fine / not set."""
+    try:
+        _fernet()
+        return None
+    except BackupKeyError as e:
+        return str(e)
 
 
 def new_key() -> str:
@@ -95,8 +123,14 @@ def snapshot(dbs: dict[str, Path] | None = None, out_root: Path | None = None, l
     stamp = _now().strftime("%Y%m%dT%H%M%SZ")
     dest = out_root / f"{stamp}_{label}"
     tmp = out_root / f".{stamp}_{label}.partial"
+    fer = _fernet()                       # a bad key stops here, before anything is written
+    need = sum(Path(p).stat().st_size for p in dbs.values() if Path(p).exists())
+    out_root.mkdir(parents=True, exist_ok=True)
+    free = shutil.disk_usage(out_root).free
+    if free < 2 * need + MIN_FREE_BYTES:
+        raise RuntimeError(f"not enough free disk for a backup: {free / 1e9:.1f} GB free, need about "
+                           f"{(2 * need + MIN_FREE_BYTES) / 1e9:.1f} GB. Free some space or prune old snapshots.")
     tmp.mkdir(parents=True, exist_ok=False)
-    fer = _fernet()
     files = {}
     try:
         for name, src in dbs.items():
@@ -114,11 +148,17 @@ def snapshot(dbs: dict[str, Path] | None = None, out_root: Path | None = None, l
             if facts["integrity"] != "ok":
                 raise RuntimeError(f"{name}: integrity_check failed on the snapshot: {facts['integrity']}")
             entry = {"file": plain.name, "sha256": _sha(plain), "bytes": plain.stat().st_size, **facts}
+            gz = tmp / f"{name}.db.gz"
+            with open(plain, "rb") as fi, gzip.open(gz, "wb", compresslevel=6) as fo:
+                shutil.copyfileobj(fi, fo, 1 << 20)
+            plain.unlink()
+            stored = gz
             if fer:
-                enc = tmp / f"{name}.db.enc"
-                enc.write_bytes(fer.encrypt(plain.read_bytes()))
-                plain.unlink()
-                entry.update(file=enc.name, encrypted=True, sha256_encrypted=_sha(enc))
+                stored = tmp / f"{name}.db.gz.enc"
+                stored.write_bytes(fer.encrypt(gz.read_bytes()))
+                gz.unlink()
+            entry.update(file=stored.name, compressed=True, encrypted=bool(fer), sha256_stored=_sha(stored),
+                         stored_bytes=stored.stat().st_size)
             files[name] = entry
         man = {"created_at": _now().isoformat(), "label": label, "app_commit": _commit(), **versions(),
                "encrypted": bool(fer), "files": files,
@@ -147,28 +187,54 @@ def list_snapshots(out_root: Path | None = None) -> list[Path]:
     return sorted((p for p in root.iterdir() if p.is_dir() and (p / MANIFEST).exists()), key=lambda p: p.name)
 
 
+def _materialize(snap: Path, e: dict, fer, dst: Path) -> str | None:
+    """Write one snapshot file back out as a plain .db at dst. Returns an error string, or None if fine.
+    Handles every format Kora has written: plain, encrypted (old), gzip, gzip + encrypted."""
+    src = snap / e["file"]
+    want = e.get("sha256_stored") or e.get("sha256_encrypted")
+    if want and _sha(src) != want:
+        return "stored file hash mismatch (the backup file was changed or damaged)"
+    data_path = src
+    if e.get("encrypted"):
+        if not fer:
+            return "snapshot is encrypted but KORA_BACKUP_KEY isn't set"
+        dec = dst.with_suffix(".dec")
+        try:
+            dec.write_bytes(fer.decrypt(src.read_bytes()))
+        except Exception:
+            return "can't decrypt: the key in .env isn't the key this backup was made with"
+        data_path = dec
+    if e.get("compressed"):
+        with gzip.open(data_path, "rb") as fi, open(dst, "wb") as fo:
+            shutil.copyfileobj(fi, fo, 1 << 20)
+    else:
+        shutil.copyfile(data_path, dst)
+    if data_path != src:
+        data_path.unlink()
+    return None
+
+
 def verify(snap: Path, workdir: Path | None = None) -> dict:
     """Decrypt (if needed) into a scratch dir, re-hash, integrity-check, compare counts, and check that a
     sample signal -> decision -> forward-outcome chain still joins. Writes the result into the manifest."""
     import tempfile
     snap = Path(snap)
     man = json.loads((snap / MANIFEST).read_text())
-    fer = _fernet() if man.get("encrypted") else None
+    try:
+        fer = _fernet() if man.get("encrypted") else None
+    except BackupKeyError as e:
+        return {"ok": False, "error": str(e)}
     if man.get("encrypted") and not fer:
         return {"ok": False, "error": "snapshot is encrypted but KORA_BACKUP_KEY isn't set"}
     res = {"ok": True, "checked_at": _now().isoformat(), "files": {}}
     with tempfile.TemporaryDirectory(dir=workdir) as td:
         for name, e in man["files"].items():
-            src = snap / e["file"]
             plain = Path(td) / f"{name}.db"
-            if e.get("encrypted"):
-                if _sha(src) != e["sha256_encrypted"]:
-                    res["files"][name] = {"ok": False, "error": "encrypted file hash mismatch"}
-                    res["ok"] = False
-                    continue
-                plain.write_bytes(fer.decrypt(src.read_bytes()))
-            else:
-                shutil.copy2(src, plain)
+            err = _materialize(snap, e, fer, plain)
+            if err:
+                res["files"][name] = {"ok": False, "error": err}
+                res["ok"] = False
+                continue
             r = {"sha256": _sha(plain) == e["sha256"]}
             facts = db_facts(plain)
             r["integrity"] = facts["integrity"] == "ok"
@@ -223,8 +289,10 @@ def restore(snap: Path, to_dir: Path) -> dict:
     out = {}
     for name, e in man["files"].items():
         dst = to_dir / f"{name}.db"
-        src = snap / e["file"]
-        dst.write_bytes(fer.decrypt(src.read_bytes()) if e.get("encrypted") else src.read_bytes())
+        err = _materialize(snap, e, fer, dst)
+        if err:
+            out[name] = {"path": str(dst), "ok": False, "error": err}
+            continue
         ok = _sha(dst) == e["sha256"] and db_facts(dst)["integrity"] == "ok"
         out[name] = {"path": str(dst), "ok": ok}
     return out
@@ -269,5 +337,6 @@ def status(out_root: Path | None = None) -> dict:
             ver = m["verified"]["checked_at"]
             break
     age = (_now() - datetime.fromisoformat(man["created_at"])).total_seconds() / 3600
+    size = sum(f.stat().st_size for p in snaps for f in p.iterdir() if f.is_file())
     return {"last": snaps[-1].name, "age_h": round(age, 2), "verified_at": ver, "count": len(snaps),
-            "encrypted": man.get("encrypted"), "offsite": man.get("offsite")}
+            "encrypted": man.get("encrypted"), "offsite": man.get("offsite"), "total_mb": round(size / 1e6, 1)}

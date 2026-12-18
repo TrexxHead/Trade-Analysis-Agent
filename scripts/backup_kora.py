@@ -6,9 +6,11 @@
     py -3.13 scripts/backup_kora.py --restore latest --to ~/kora_restore_test
     py -3.13 scripts/backup_kora.py --list
     py -3.13 scripts/backup_kora.py --new-key          # prints a key for KORA_BACKUP_KEY (put it in .env + your password manager)
+    py -3.13 scripts/backup_kora.py --check-key        # is the key in .env usable? (never prints it)
 """
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -40,20 +42,32 @@ def main():
     g.add_argument("--list", action="store_true")
     g.add_argument("--prune", action="store_true")
     g.add_argument("--new-key", action="store_true")
+    g.add_argument("--check-key", action="store_true", help="check KORA_BACKUP_KEY in .env without backing up")
     ap.add_argument("--to", help="empty folder to restore into")
     ap.add_argument("--trades-only", action="store_true")
     a = ap.parse_args()
     if a.new_key:
-        print(BK.new_key())
-        print("Add to .env as KORA_BACKUP_KEY=... and save it in your password manager - without it, encrypted backups can't be restored.",
+        try:
+            key = BK.new_key()
+        except ImportError:
+            sys.exit("Install the encryption package first: py -3.13 -m pip install --user cryptography")
+        print(f"KORA_BACKUP_KEY={key}")
+        print("\nReplace the KORA_BACKUP_KEY line in .env with the whole line above (nothing else on that line), "
+              "save the key in your password manager, then restart Kora. Without it, encrypted backups can't be restored.",
               file=sys.stderr)
     elif a.now:
         dbs = {"trades": BK.DATA / "trades.db"} if a.trades_only else None
-        snap = BK.snapshot(dbs, label="manual")
+        try:
+            snap = BK.snapshot(dbs, label="manual")
+        except RuntimeError as e:          # bad key, missing package, disk too full: say why, no traceback
+            sys.exit(f"Backup not made: {e}")
         man = json.loads((snap / BK.MANIFEST).read_text())
         print(f"snapshot: {snap}")
         for n, e in man["files"].items():
-            print(f"  {n}: {e['bytes'] / 1e6:.1f} MB, integrity {e['integrity']}, {sum(e['counts'].values())} rows, "
+            stored = e.get("stored_bytes")
+            print(f"  {n}: {e['bytes'] / 1e6:.1f} MB"
+                  + (f" -> {stored / 1e6:.1f} MB compressed" if stored else "")
+                  + f", integrity {e['integrity']}, {sum(e['counts'].values())} rows, "
                   f"{'encrypted' if e.get('encrypted') else 'NOT encrypted'}")
         if man.get("offsite"):
             print(f"  offsite: {man['offsite']}")
@@ -61,6 +75,11 @@ def main():
         res = BK.verify(_pick(a.verify))
         print(json.dumps(res, indent=2))
         sys.exit(0 if res.get("ok") else 1)
+    elif a.check_key:
+        prob = BK.key_problem()
+        print(prob or ("Backup key OK - new backups will be encrypted." if os.environ.get("KORA_BACKUP_KEY")
+                       else "No KORA_BACKUP_KEY set - backups are compressed but NOT encrypted (fine if they stay on this PC)."))
+        sys.exit(1 if prob else 0)
     elif a.restore:
         if not a.to:
             sys.exit("--to <new empty folder> is required")

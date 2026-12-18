@@ -48,6 +48,12 @@ def health(conn, now: datetime | None = None) -> dict:
         problems.append("no fresh quotes")
     if os.environ.get("KORA_DATA_SOURCE") == "sim":
         problems.append("simulated data")
+    bstate = kv_get(conn, "backup_state") or {}
+    key_prob = backup.key_problem()
+    if key_prob:
+        problems.append("backup key invalid - backups are stopped (run scripts/backup_kora.py --check-key)")
+    elif bstate.get("error"):
+        problems.append("last backup failed: " + bstate["error"][:120])
     if bk.get("age_h") is None or bk["age_h"] > 26:
         problems.append("no recent backup")
     state = "down" if scan_age is None or (scan_age or 0) > 6 * interval else ("degraded" if problems else "ok")
@@ -55,7 +61,8 @@ def health(conn, now: datetime | None = None) -> dict:
             "scan": {"last_at": lc.get("at"), "age_s": scan_age, "seconds": lc.get("seconds"), "errors": len(lc.get("errors") or [])},
             "quotes": {"n": len(q_ages), "freshest_s": q_ages[0] if q_ages else None,
                        "median_s": q_ages[len(q_ages) // 2] if q_ages else None},
-            "source": feed.get("source"), "account_age_s": acct_age, "backup": bk}
+            "source": feed.get("source"), "account_age_s": acct_age,
+            "backup": {**bk, "error": bstate.get("error"), "key_problem": bool(key_prob)}}
 
 
 def ping(h: dict, url: str | None = None, timeout: float = 5.0) -> bool:

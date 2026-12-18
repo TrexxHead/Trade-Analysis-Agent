@@ -26,6 +26,7 @@ from src.analyst import ta
 from src.store.db import (
     add_decision, get_quotes, get_setup_stats, get_trade_charts, get_trades, kora_connection, kv_get, kv_set,
     latest_analyses, list_decisions, open_plans, prune_analyses, record_plan, resolve_plan_row, save_analysis,
+    similar_plan_exists,
     save_trade_chart, upsert_quotes,
 )
 from src.analyst.calibration import resolve_plan
@@ -177,11 +178,24 @@ class KoraService:
                     if not res.get("ok"):
                         add_decision(conn, "BACKUP — restore check FAILED", "r", f"{snap.name}: {res}")
                 BK.prune()
+                state.pop("error", None)
+                state.pop("error_at", None)
                 kv_set(conn, "backup_state", state)
             elif st.get("count") == 0:
                 kv_set(conn, "backup_state", {})
-        except Exception:
-            traceback.print_exc()
+        except Exception as e:
+            # Record it where health, the hub and /status can see it; log to the decision feed once per new error.
+            msg = str(e)[:400] or type(e).__name__
+            print(f"backup failed: {msg}", file=sys.stderr)
+            try:
+                if conn is not None:
+                    state = kv_get(conn, "backup_state", {}) or {}
+                    if state.get("error") != msg:
+                        add_decision(conn, "BACKUP — failed", "r", msg)
+                    state.update(error=msg, error_at=now().isoformat())
+                    kv_set(conn, "backup_state", state)
+            except Exception:
+                traceback.print_exc()
         finally:
             if conn is not None:
                 conn.close()
@@ -376,7 +390,9 @@ class KoraService:
                 if best and best["confidence"] >= 55:
                     n_setups += 1
                     key = f"{code}:{best['setup']}:{best['direction']}:{round(best['entry'] / (rep['atr'] or 1))}"
-                    if record_plan(self.conn, key, code, best, rep["digits"], aid):
+                    dup = similar_plan_exists(self.conn, code, best["setup"], best["direction"], best["entry"],
+                                              0.25 * (rep.get("atr") or 0))
+                    if not dup and record_plan(self.conn, key, code, best, rep["digits"], aid):
                         print(f"{code}: logged {best['grade']}-grade plan for forward tracking")
                         from src.analyst import paper
                         from src.store.db import list_plans

@@ -57,7 +57,7 @@ def test_tampering_is_detected(tmp_path, monkeypatch):
     monkeypatch.delenv("KORA_BACKUP_KEY", raising=False)
     p, _ = _db(tmp_path)
     snap = BK.snapshot({"trades": p}, out_root=tmp_path / "bk")
-    f = snap / "trades.db"
+    f = snap / "trades.db.gz"
     data = bytearray(f.read_bytes())
     data[-100] ^= 0xFF
     f.write_bytes(bytes(data))
@@ -100,8 +100,8 @@ def test_encrypted_backups_and_offsite_only_when_encrypted(tmp_path, monkeypatch
     monkeypatch.setenv("KORA_BACKUP_KEY", BK.new_key())
     time.sleep(1.1)
     enc = BK.snapshot({"trades": p}, out_root=tmp_path / "bk", offsite=str(off))
-    assert (enc / "trades.db.enc").exists() and not (enc / "trades.db").exists()
-    assert b"SQLite format" not in (enc / "trades.db.enc").read_bytes()[:64]
+    assert (enc / "trades.db.gz.enc").exists() and not (enc / "trades.db").exists() and not (enc / "trades.db.gz").exists()
+    assert b"SQLite format" not in (enc / "trades.db.gz.enc").read_bytes()[:64]
     assert BK.verify(enc)["ok"] and list(off.iterdir())
     monkeypatch.delenv("KORA_BACKUP_KEY")
     assert not BK.verify(enc)["ok"]
@@ -132,3 +132,101 @@ def test_env_load_never_crashes_on_empty_db(tmp_path):
     conn = get_connection(tmp_path / "e.db")
     env = G.Env.load(conn, source="deriv")
     assert env.account["mode"] is None
+
+
+def test_bad_key_is_a_clear_error_and_writes_nothing(tmp_path, monkeypatch):
+    pytest.importorskip("cryptography")
+    p, _ = _db(tmp_path)
+    monkeypatch.setenv("KORA_BACKUP_KEY", "my-secret-password")
+    with pytest.raises(BK.BackupKeyError) as e:
+        BK.snapshot({"trades": p}, out_root=tmp_path / "bk")
+    assert "18 characters" in str(e.value) and "my-secret-password" not in str(e.value)   # never echoes the key
+    assert not (tmp_path / "bk").exists() or not list((tmp_path / "bk").iterdir())
+    assert BK.key_problem() and "--new-key" in BK.key_problem()
+    good = BK.new_key()
+    for pasted in (f'"{good}"', f"  {good}  ", f"KORA_BACKUP_KEY={good}"):      # common .env paste slips still work
+        monkeypatch.setenv("KORA_BACKUP_KEY", pasted)
+        assert BK.key_problem() is None
+
+
+def test_wrong_key_says_so(tmp_path, monkeypatch):
+    pytest.importorskip("cryptography")
+    p, _ = _db(tmp_path)
+    monkeypatch.setenv("KORA_BACKUP_KEY", BK.new_key())
+    snap = BK.snapshot({"trades": p}, out_root=tmp_path / "bk")
+    monkeypatch.setenv("KORA_BACKUP_KEY", BK.new_key())
+    res = BK.verify(snap)
+    assert not res["ok"] and "isn't the key this backup was made with" in res["files"]["trades"]["error"]
+
+
+def test_compressed_and_old_uncompressed_snapshots_both_restore(tmp_path, monkeypatch):
+    import shutil
+    monkeypatch.delenv("KORA_BACKUP_KEY", raising=False)
+    p, conn = _db(tmp_path)
+    from src.store.db import kv_set
+    for i in range(400):
+        kv_set(conn, f"k{i}", {"text": "analysis " * 60, "i": i})
+    snap = BK.snapshot({"trades": p}, out_root=tmp_path / "bk")
+    e = json.loads((snap / BK.MANIFEST).read_text())["files"]["trades"]
+    assert e["compressed"] and e["stored_bytes"] < e["bytes"] / 3          # JSON-heavy DBs shrink a lot
+    assert BK.verify(snap)["ok"]
+    assert BK.restore(snap, tmp_path / "r1")["trades"]["ok"]
+    # an old-format snapshot (plain .db, no compression fields), as written before this change
+    old = tmp_path / "bk" / "20261201T000000Z_hourly"
+    old.mkdir()
+    shutil.copy(p, old / "trades.db")
+    man = {"created_at": "2026-12-01T00:00:00+00:00", "encrypted": False,
+           "files": {"trades": {"file": "trades.db", "sha256": BK._sha(old / "trades.db"), **BK.db_facts(old / "trades.db")}}}
+    (old / BK.MANIFEST).write_text(json.dumps(man))
+    assert BK.verify(old)["ok"] and BK.restore(old, tmp_path / "r2")["trades"]["ok"]
+
+
+def test_refuses_when_disk_is_too_full(tmp_path, monkeypatch):
+    import collections
+    monkeypatch.delenv("KORA_BACKUP_KEY", raising=False)
+    p, _ = _db(tmp_path)
+    Usage = collections.namedtuple("Usage", "total used free")
+    monkeypatch.setattr(BK.shutil, "disk_usage", lambda _p: Usage(10, 10, 100 * 1024 ** 2))
+    with pytest.raises(RuntimeError, match="not enough free disk"):
+        BK.snapshot({"trades": p}, out_root=tmp_path / "bk")
+    assert not list((tmp_path / "bk").iterdir())
+
+
+def test_service_records_a_backup_failure_once_and_health_shows_it(tmp_path, monkeypatch):
+    pytest.importorskip("cryptography")
+    import types
+    from src.analyst import service as SV
+    from src.ops import health as HL
+    from src.store.db import get_connection, kv_get
+    data = tmp_path / "data"
+    data.mkdir()
+    db = data / "trades.db"
+    get_connection(db).close()
+    monkeypatch.setattr(SV, "kora_connection", lambda: get_connection(db))
+    monkeypatch.setattr(BK, "DATA", data)
+    monkeypatch.setattr(BK, "DEFAULT_DIR", tmp_path / "bk")
+    monkeypatch.setenv("KORA_BACKUP_KEY", "not-a-real-key")
+    fake = types.SimpleNamespace()
+    SV.KoraService._backup_bg(fake)
+    SV.KoraService._backup_bg(fake)                       # the 10-minute retry must not spam the feed
+    conn = get_connection(db)
+    assert "isn't a valid backup key" in kv_get(conn, "backup_state")["error"]
+    n = conn.execute("SELECT COUNT(*) FROM decisions WHERE action = 'BACKUP — failed'").fetchone()[0]
+    assert n == 1
+    h = HL.health(conn)
+    assert any("backup key invalid" in p for p in h["problems"]) and h["backup"]["key_problem"]
+    monkeypatch.setenv("KORA_BACKUP_KEY", BK.new_key())   # fixed key: next run backs up and clears the error
+    SV.KoraService._backup_bg(fake)
+    assert "error" not in kv_get(conn, "backup_state") and BK.status()["encrypted"]
+
+
+def test_same_idea_is_not_logged_twice_when_atr_shifts(tmp_path):
+    from src.store.db import get_connection, record_plan, similar_plan_exists
+    conn = get_connection(tmp_path / "p.db")
+    cand = {"setup": "trend_pullback", "setup_name": "Trend pullback", "direction": "long", "grade": "A", "confidence": 72,
+            "entry_type": "limit", "entry": 2650.0, "stop": 2640.0, "tp1": 2670.0, "tp2": 2690.0, "rr1": 2.0}
+    assert not similar_plan_exists(conn, "XAUUSD", "trend_pullback", "long", 2650.0, 2.5)
+    assert record_plan(conn, "XAUUSD:trend_pullback:long:265", "XAUUSD", cand, 2, None)
+    assert similar_plan_exists(conn, "XAUUSD", "trend_pullback", "long", 2651.0, 2.5)        # same idea, new ATR bucket
+    assert not similar_plan_exists(conn, "XAUUSD", "trend_pullback", "long", 2660.0, 2.5)    # a genuinely new level
+    assert not similar_plan_exists(conn, "XAUUSD", "trend_pullback", "short", 2650.0, 2.5)

@@ -43,6 +43,8 @@ def main():
     g.add_argument("--prune", action="store_true")
     g.add_argument("--new-key", action="store_true")
     g.add_argument("--check-key", action="store_true", help="check KORA_BACKUP_KEY in .env without backing up")
+    g.add_argument("--drill", nargs="?", const="latest", metavar="SNAPSHOT",
+                   help="timed restore drill into a throwaway folder (never touches live data)")
     ap.add_argument("--to", help="empty folder to restore into")
     ap.add_argument("--trades-only", action="store_true")
     a = ap.parse_args()
@@ -75,6 +77,15 @@ def main():
         res = BK.verify(_pick(a.verify))
         print(json.dumps(res, indent=2))
         sys.exit(0 if res.get("ok") else 1)
+    elif a.drill:
+        res = BK.drill(None if a.drill == "latest" else _pick(a.drill))
+        if res.get("error"):
+            sys.exit(res["error"])
+        print(res["note"])
+        for n, f in res["files"].items():
+            print(f"  {n}: {'ok' if f.get('ok') else 'FAILED'}" + ("" if f.get("rows_match") in (None, True) else " (row counts differ)")
+                  + (f" - {f['error']}" if f.get("error") else ""))
+        sys.exit(0 if res["ok"] else 1)
     elif a.check_key:
         prob = BK.key_problem()
         print(prob or ("Backup key OK - new backups will be encrypted." if os.environ.get("KORA_BACKUP_KEY")

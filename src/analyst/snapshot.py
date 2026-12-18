@@ -82,7 +82,7 @@ def render(rep: dict, cand: dict | None, candles: list[dict], tf: str | None = N
     if cand:
         long_ = cand["direction"] in ("long", "buy")
         x += _pill(dr, x, 40 * S, ("BUY" if long_ else "SELL"), UP if long_ else DOWN, (10, 12, 11), 17, anchor="l") + 10 * S
-        x += _pill(dr, x, 40 * S, f"{cand['grade']}-grade · {cand['confidence']}%", (40, 46, 44), TXT, 15, anchor="l") + 10 * S
+        x += _pill(dr, x, 40 * S, f"{cand['grade']}-grade · score {cand['confidence']}", (40, 46, 44), TXT, 15, anchor="l") + 10 * S
         if cand.get("rating") is not None:
             _pill(dr, x, 40 * S, f"rated {cand['rating']}/10", (40, 46, 44), GOLD, 15, anchor="l")
         sub = f"{cand['setup_name']} · {tf or cand.get('timeframe', '')}"
@@ -225,7 +225,7 @@ def mt5_chart(rep: dict, cand: dict | None) -> bytes | None:
         title = ""
         if cand:
             side = "BUY" if cand["direction"] in ("long", "buy") else "SELL"
-            title = f"Kora: {side} {cand['setup_name']} - {cand['grade']}-grade {cand['confidence']}%"
+            title = f"Kora: {side} {cand['setup_name']} - {cand['grade']}-grade · score {cand['confidence']}"
         return mt5_snap.capture(meta.get("symbol") or rep["code"], tf, cand, rep.get("digits", 2), title)
     except Exception as e:
         import sys

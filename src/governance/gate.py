@@ -65,7 +65,32 @@ class Env:
                 svc_age = (t - datetime.fromisoformat(last_cycle_at)).total_seconds()
             except ValueError:
                 svc_age = None
-        return cls(conn=conn, settings=s, gov=s.get("governance") or {}, now=t, source=source,
+        gov = dict(s.get("governance") or {})
+        nt = s.get("notify") or {}
+        gov.setdefault("max_reviews_day", nt.get("max_setups_day", P.DEFAULTS["max_reviews_day"]))
+        gov.setdefault("cooldown_h", nt.get("cooldown_hours", P.DEFAULTS["cooldown_h"]))
+        # your limits, from the ledger: reviews already sent today (local day) and the last one per market+direction
+        day0 = t.astimezone().replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc).isoformat()
+        alerted = [dict(r) for r in conn.execute(
+            "SELECT d.code, d.signal_id, s.direction, d.evaluated_at FROM gov_decisions d "
+            "LEFT JOIN gov_signals s ON s.signal_id = d.signal_id "
+            "WHERE d.alerted = 1 AND d.status = ? AND d.evaluated_at >= ? ORDER BY d.evaluated_at",
+            (P.ELIGIBLE_FOR_REVIEW, (t - timedelta(hours=48)).isoformat()))]
+        reviews_today = sum(1 for a in alerted if a["evaluated_at"] >= day0)
+        last_loss = None
+        try:
+            reg = AC.registry(conn)
+            for r in conn.execute("SELECT account_id, close_time FROM trades WHERE pnl < 0 ORDER BY close_time DESC LIMIT 50"):
+                if AC.kind(reg, r["account_id"]) == "live":
+                    last_loss = r["close_time"]
+                    break
+        except Exception:
+            last_loss = None
+        feed = kv_get(conn, "feed_state") or {}
+        return cls(conn=conn, settings=s, gov=gov, now=t, source=source,
+                   feed_fallback=bool(feed.get("fallback")) and (source or feed.get("source")) == feed.get("source"),
+                   alerted=alerted, reviews_today=reviews_today, last_live_loss_at=last_loss, day0=day0,
+                   calibrated_at=kv_get(conn, "trained_at"),
                    quotes=get_quotes(conn), account={"mode": mode, "age_s": fr.get("age_s"),
                                                      "reading_demo_only": fr.get("reading_demo_only")},
                    positions=positions, calendar=cal or [], calendar_age_h=cal_age,
@@ -126,6 +151,7 @@ def build_input(env: Env, rep: dict, meta: dict, cand: dict | None, tf: str, bar
     q = env.quotes.get(code)
     mins, title = env.next_news(meta)
     inp = {"now": env.now, "code": code, "kind": meta.get("kind") or rep.get("kind"), "gov": env.gov, "source": env.source,
+           "feed_fallback": bool(getattr(env, "feed_fallback", False)),
            "service_age_s": env.service_age_s, "interval_s": env.interval_s, "quote": q, "bar_time": bar_time,
            "tf_minutes": TF_MIN.get(tf, 60), "market_open": market_open(meta.get("kind") or rep.get("kind") or "", env.now),
            "account": env.account, "positions": env.positions,
@@ -134,18 +160,40 @@ def build_input(env: Env, rep: dict, meta: dict, cand: dict | None, tf: str, bar
         inp["cand"] = cand
         inp["scope"] = env.scope_info(setup_key(cand), code)
         inp["signal"] = signal or {}
+        # a signal never blocks itself: its own earlier review doesn't count toward its cooldown or the daily cap
+        sid = (signal or {}).get("signal_id")
+        others = [a for a in getattr(env, "alerted", []) if not sid or a.get("signal_id") != sid]
+        same = [a["evaluated_at"] for a in others if a["code"] == code and a.get("direction") == cand["direction"]]
+        own_today = sum(1 for a in getattr(env, "alerted", []) if sid and a.get("signal_id") == sid
+                        and a["evaluated_at"] >= getattr(env, "day0", ""))
+        inp["limits"] = {"reviews_today": max(0, getattr(env, "reviews_today", 0) - own_today),
+                         "last_review_same_dir_at": same[-1] if same else None,
+                         "last_live_loss_at": getattr(env, "last_live_loss_at", None)}
+        inp["calibrated_at"] = getattr(env, "calibrated_at", None)
     return inp
 
 
-def _context(rep: dict, cand: dict) -> dict:
-    """Point-in-time context frozen with the signal (only what was known at the time)."""
+def _context(rep: dict, cand: dict, env=None) -> dict:
+    """Point-in-time context frozen with the signal (only what was known at the time, from finished bars).
+    Carries the feature schema version and names every value that was missing, so a later study can tell
+    'feature was 0' from 'feature wasn't available'."""
+    from src.analyst import context_model as CM
     reg = rep.get("regime") or {}
     h1 = (rep.get("reads") or {}).get(rep.get("exec_tf", "H1")) or {}
-    return {"bias": rep.get("bias"), "alignment": rep.get("alignment"), "regime": reg.get("primary"),
-            "adx": h1.get("adx"), "volatility": h1.get("volatility"), "atr_pct": h1.get("atr_pct"),
-            "rule_score": cand.get("score"), "confidence_score": cand.get("confidence"), "grade": cand.get("grade"),
-            "fit": cand.get("fit"), "ctx_x": cand.get("ctx_x"), "price": rep.get("price"),
-            "sizing": {k: (cand.get("sizing") or {}).get(k) for k in ("tradable", "reason", "lots", "risk_usd")}}
+    x = cand.get("ctx_x")
+    feats = dict(zip(CM.FEATURES, x)) if isinstance(x, (list, tuple)) and len(x) == len(CM.FEATURES) else {}
+    ctx = {"feature_schema_version": P.FEATURE_SCHEMA_VERSION, "features": feats,
+           "bias": rep.get("bias"), "alignment": rep.get("alignment"), "regime": reg.get("primary"),
+           "adx": h1.get("adx"), "volatility": h1.get("volatility"), "atr_pct": h1.get("atr_pct"),
+           "rule_score": cand.get("score"), "confidence_score": cand.get("confidence"), "grade": cand.get("grade"),
+           "fit": cand.get("fit"), "price": rep.get("price"), "bar_closed": rep.get("bar_closed"),
+           "forming_excluded": rep.get("forming_excluded"),
+           "feed": {"source": getattr(env, "source", None), "fallback": bool(getattr(env, "feed_fallback", False)),
+                    "account_mode": (getattr(env, "account", None) or {}).get("mode")},
+           "sizing": {k: (cand.get("sizing") or {}).get(k) for k in ("tradable", "reason", "lots", "risk_usd")}}
+    ctx["missing"] = sorted([k for k in CM.FEATURES if k not in feats] +
+                            [k for k in ("bias", "regime", "adx", "volatility", "atr_pct", "rule_score", "price") if ctx.get(k) is None])
+    return ctx
 
 
 def evaluate_candidate(env: Env, rep: dict, meta: dict, cand: dict, tf: str, bar_time: str | None,
@@ -161,8 +209,13 @@ def evaluate_candidate(env: Env, rep: dict, meta: dict, cand: dict, tf: str, bar
             "timeframe": tf, "direction": cand["direction"], "entry_type": cand.get("entry_type", "market"),
             "entry": cand["entry"], "stop": cand["stop"], "tp1": cand["tp1"], "tp2": cand.get("tp2"),
             "planned_r": cand.get("rr1"), "data_asof": bar_time, "quote_asof": q.get("updated_at"), "source": env.source,
-            "account_mode": env.account.get("mode"), "context_json": json.dumps(_context(rep, cand), default=str)},
+            "account_mode": env.account.get("mode"), "context_json": json.dumps(_context(rep, cand, env), default=str)},
             validity_s(cand, tf, env.interval_s), env.now)
+        try:   # K03-b: remember the exact rules this version stands for
+            from src.governance import registry as RG
+            RG.see_version(env.conn, sig.get("version_id"), setup, LC.rules_of(env.conn, setup, env.settings), env.now)
+        except Exception:
+            pass
     else:
         v = validity_s(cand, tf, env.interval_s)
         sig = {"valid_until": (env.now + timedelta(seconds=v)).isoformat()}
@@ -170,7 +223,25 @@ def evaluate_candidate(env: Env, rep: dict, meta: dict, cand: dict, tf: str, bar
     if record:
         d = L.record_decision(env.conn, d)
     cand["decision"] = d
+    try:
+        cand["confidence_parts"] = confidence_parts(env, rep, cand, setup)
+    except Exception as e:          # a label must never break a decision
+        cand["confidence_parts"] = {"error": str(e)}
     return d
+
+
+def confidence_parts(env: Env, rep: dict, cand: dict, setup: str) -> dict:
+    """K10-a: five separate answers instead of one number (see governance/confidence.py)."""
+    from src.analyst import context_model as CM
+    from src.governance import confidence as CF
+    from src.governance import evidence as EV
+    cache = env.__dict__.setdefault("_ev_cache", {})
+    sc = LC.scope_of(setup, rep["code"])
+    if sc not in cache:
+        cache[sc] = EV.report(env.conn, sc)
+    if "_ctx_store" not in env.__dict__:
+        env._ctx_store = CM.load(env.conn)
+    return CF.parts(rep, cand, cache[sc], CM.model_for(env._ctx_store, rep["code"]), env)
 
 
 def evaluate_report(env: Env, rep: dict, meta: dict, candles_by_tf: dict | None = None, record: bool = True) -> dict:
@@ -206,7 +277,7 @@ def _rewrite_verdict(rep: dict) -> None:
     d = (best or {}).get("decision")
     if not best or not d:
         return
-    what = f"{best.get('setup_name')} {best.get('direction')} ({best.get('grade')}-grade, {best.get('confidence')}%)"
+    what = f"{best.get('setup_name')} {best.get('direction')} ({best.get('grade')}-grade, score {best.get('confidence')})"
     if d.get("actionable"):
         rep["verdict"] = f"Eligible for your review: {what}, {best.get('rr1')}R to TP1. Your call, not an instruction."
         rep["verdict_tone"] = "g"

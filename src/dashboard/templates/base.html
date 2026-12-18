@@ -100,6 +100,7 @@
     {% elif feed.online and feed.source != 'mt5' and acct.account.login and not acct.sync %}{% set fw = "Prices are live, but your balance and positions aren't: Kora is on the Deriv feed because MT5 isn't connected. Open MT5 and log in; Kora switches over within a minute." %}
     {% elif feed.broker_connected == false %}{% set fw = "Prices are frozen: MT5 isn't connected to the broker. In MT5: File → Login to Trade Account." %}{% endif %}
     <div class="feed-warn" id="feed-warn" {% if not fw %}style="display:none"{% endif %}><i data-lucide="wifi-off"></i><span>{{ fw or '' }}</span></div>
+    {% for gb in gov_banner %}<div class="sim-banner" role="status" style="background:rgba(255,195,77,.1);border-color:rgba(255,195,77,.28);color:var(--a)">{{ gb }}</div>{% endfor %}
     {% if feed.sim %}<div class="sim-banner">SIMULATED DATA — the Kora service is running with KORA_DATA_SOURCE=sim. Prices, positions and account figures are not real.</div>{% endif %}
     <main>
       {% for title, keys in TAB_SETS.items() %}{% if active in keys %}
@@ -118,7 +119,7 @@
 </div>
 <div class="scrim" id="scrim"></div>
 <nav class="tabbar" aria-label="Main">
-  {% for key, icon, label in [('dashboard','layout-dashboard','Home'),('charts','candlestick-chart','Charts'),('kora','bot','Kora'),('positions','layers','Positions')] %}
+  {% for key, icon, label in [('today','sun','Today'),('charts','candlestick-chart','Charts'),('kora','bot','Kora'),('positions','layers','Positions')] %}
   <a href="{{ PAGES[key][2] }}" class="{{ 'on' if active == key }}"><i data-lucide="{{ icon }}"></i>{{ label }}</a>
   {% endfor %}
   <button id="tab-more"><i data-lucide="menu"></i>More</button>

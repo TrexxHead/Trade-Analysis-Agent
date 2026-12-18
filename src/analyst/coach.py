@@ -166,8 +166,64 @@ def review(trade: dict, candles: list[dict] | None, kora_note: str | None, simil
             "grade": grade, "summary": summary}
 
 
+def separate(rv: dict, trade: dict) -> dict:
+    """K11-a: three separate verdicts, so a lucky win isn't praised and an unlucky loss isn't punished.
+    decision - was the idea sound at entry (Kora's view, structure, your own setup check, a market reason)?
+    process  - did you do what you planned (reason, stop, target, your rules, no impulse)?
+    outcome  - what the market did, in R where risk is known. Information, not a judgement."""
+    f, js = rv.get("facts") or {}, rv.get("journal_sheet") or {}
+    notes = (trade.get("notes") or "").lower()
+    reason = len(notes) >= 25 and any(w in notes for w in REASON_WORDS)
+    pts, why = 0, []
+    if f.get("alignment") == "aligned":
+        pts += 1; why.append("Kora had a matching plan live")
+    elif f.get("alignment") == "against":
+        pts -= 1; why.append("against Kora's bias at entry")
+    if f.get("structure_for"):
+        pts += 1; why.append("structure supported it")
+    if f.get("structure_against"):
+        pts -= 1; why.append("structure was against it")
+    if js.get("setup_valid") is True:
+        pts += 1; why.append("you checked the setup was valid")
+    elif js.get("setup_valid") is False:
+        pts -= 2; why.append("you marked the setup invalid")
+    if reason:
+        pts += 1; why.append("you wrote a market reason")
+    known = bool(why)
+    decision = {"verdict": ("sound" if pts >= 1 else "questionable" if pts <= -1 else "unclear") if known else "unknown",
+                "why": why or ["not enough recorded at entry to judge the idea"]}
+    has = {k: any(w in notes for w in ws) for k, ws in PLAN_WORDS.items()}
+    checks = [("Wrote the reason before entry", reason),          # an empty note is an observable "no"
+              ("Knew where the idea was wrong", True if (trade.get("stop_loss") or trade.get("risk_amount") or has.get("stop")) else (False if notes else None)),
+              ("Had a target or exit plan", True if (trade.get("take_profit") or has.get("target")) else (False if notes else None)),
+              ("Followed your own rules", js.get("followed_rules")),
+              ("No impulse or tilt flagged", not ((js.get("impulses") or []) or any(w in notes or w in (trade.get("emotion") or "").lower()
+                                                                                    for w in TILT_WORDS)))]
+    rated = [(k, v) for k, v in checks if v is not None]
+    kept = sum(1 for _, v in rated if v)
+    process = {"followed": kept, "of": len(rated), "pct": round(kept / len(rated) * 100) if rated else None,
+               "checks": [{"label": k, "ok": v} for k, v in checks]}
+    r = f.get("r")
+    res = "win" if trade["pnl"] > 0 else "loss" if trade["pnl"] < 0 else "scratch"
+    outcome = {"result": res, "r": r, "pnl": trade["pnl"], "mfe_atr": f.get("mfe_atr"), "mae_atr": f.get("mae_atr"),
+               "text": (f"{r:+.2f}R" if r is not None else f"{trade['pnl']:+.2f}") + f" ({res})"}
+    if decision["verdict"] == "sound" and res == "loss":
+        note = "A sound decision that lost: that's the cost of trading, not a mistake. Don't change the plan because of one loss."
+    elif decision["verdict"] == "questionable" and res == "win":
+        note = "A questionable decision that won: the most dangerous kind of result. Don't let it teach you the wrong habit."
+    elif process["pct"] is not None and process["pct"] < 60:
+        note = "The result aside, the plan wasn't followed. That's the part you control."
+    else:
+        note = "Decision, process and outcome are judged separately: only the first two are yours to improve."
+    return {"decision": decision, "process": process, "outcome": outcome, "note": note,
+            "line": (f"Decision: {decision['verdict']} · Process: "
+                     + (f"{kept}/{len(rated)} followed" if rated else "not enough recorded") + f" · Outcome: {outcome['text']}")}
+
+
 def as_text(rv: dict) -> str:
     parts = [rv["summary"]]
+    if rv.get("axes"):
+        parts.insert(0, rv["axes"]["line"] + ". " + rv["axes"]["note"])
     if rv["went_well"]:
         parts.append("What went well: " + " ".join(rv["went_well"]))
     if rv["improve"]:
@@ -197,3 +253,39 @@ def answer_question(rv: dict, question: str) -> str:
         return ("Emotion tag: " + (f.get("emotion") or "none") + ". Track emotional trades as their own group in the journal filters - "
                 "if they underperform, the fix is a rule (e.g. no entries within 15 minutes of a loss), not more willpower.")
     return as_text(rv)
+
+
+def weekly_adherence(conn, trades: list[dict], since: str) -> list[str]:
+    """K11-b: how closely you followed your own process this week. Plain facts, no shame and no "win it back"."""
+    from src.analyst import journal as JR
+    if not trades:
+        return []
+    kept = rated = 0
+    misses: dict = {}
+    for t in trades:
+        ax = separate({"facts": {}, "journal_sheet": JR.details(t)}, t)["process"]
+        kept += ax["followed"]
+        rated += ax["of"]
+        for c in ax["checks"]:
+            if c["ok"] is False:
+                misses[c["label"]] = misses.get(c["label"], 0) + 1
+    out = []
+    if rated:
+        out.append(f"• Process followed: {kept}/{rated} checks ({kept / rated:.0%}) across {len(trades)} trade{'s' if len(trades) != 1 else ''}.")
+    else:
+        out.append("• Not enough written in the journal this week to judge the process: notes, stops and targets make it measurable.")
+    if misses:
+        top, n = max(misses.items(), key=lambda kv: kv[1])
+        out.append(f"• Most common gap: \"{top}\" missed on {n} trade{'s' if n != 1 else ''}. One thing to work on next week.")
+    try:
+        from src.governance import registry as RG
+        rows = [r for r in RG.plan_vs_actual(conn, 200) if (r.get("open_time") or "") >= since]
+    except Exception:
+        rows = []
+    pairs = [(r["plan_net_r"], r["actual_r"]) for r in rows if r.get("plan_net_r") is not None and r.get("actual_r") is not None]
+    if pairs:
+        pl, ac = sum(p for p, _ in pairs) / len(pairs), sum(a for _, a in pairs) / len(pairs)
+        out.append(f"• On {len(pairs)} trade{'s' if len(pairs) != 1 else ''} that matched one of my signals: my plan {pl:+.2f}R avg, "
+                   f"your execution {ac:+.2f}R avg" + (" - the difference is in entries and exits, not the idea." if abs(ac - pl) >= 0.25 else "."))
+    out.append("• This is about the process, not the P&L. Nothing to make back; next week starts clean.")
+    return out

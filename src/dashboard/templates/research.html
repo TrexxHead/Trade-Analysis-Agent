@@ -1,16 +1,17 @@
 {% extends "base.html" %}
 {% block content %}
+{% from "_macros.html" import engine_tag %}
 {% macro r2(v) %}{% if v is none or v is undefined %}—{% else %}<span class="c-{{ 'g' if v > 0 else 'r' if v < 0 else 'w' }}">{{ '%+.2fR'|format(v) }}</span>{% endif %}{% endmacro %}
 <div class="screen">
   <div class="grid" style="grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr);align-items:start">
     <div class="panel">
-      <div class="ph"><h3 class="h3 lg">How Kora decides what works</h3><span class="r">{% if store.ran_at %}Last run <span data-localtime="{{ store.ran_at }}" data-fmt="datetime"></span> · {{ store.source or '' }}{% else %}Not run yet{% endif %}</span></div>
+      <div class="ph"><h3 class="h3 lg">How Kora decides what works</h3><span class="r">{% if store.ran_at %}Last run <span data-localtime="{{ store.ran_at }}" data-fmt="datetime"></span> · {{ store.source or '' }} {{ engine_tag(store.engine_version) }}{% else %}Not run yet{% endif %}</span></div>
       <div class="note" style="line-height:1.6">Every strategy in the library ({{ n_presets }} documented methods) plus your own saved strategies is tested on your instruments with rules that stop luck from looking like skill:</div>
       <ol class="rules-list">
         <li><b>Chronological split.</b> Settings, variant and timeframe are picked on the first {{ (method.IS_FRAC * 100)|int }}% of history. The last {{ ((1 - method.IS_FRAC) * 100)|int }}% is never seen until the final test.</li>
         <li><b>Costs.</b> Every trade pays the spread. Boom/Crash stops hit by a spike get extra slippage.</li>
         <li><b>Enough trades.</b> At least {{ method.MIN_IS }} in-sample and {{ method.MIN_OOS }} out-of-sample.</li>
-        <li><b>Luck haircut.</b> Testing many strategies makes some look good by chance, so confidence is adjusted for how many were tried (Sidak correction on a bootstrap p-value).</li>
+        <li><b>Luck haircut.</b> Testing many strategies makes some look good by chance, so confidence is adjusted for how many were tried (Sidak correction on a bootstrap p-value that resamples whole days, because trades on the same day aren't independent).</li>
         <li><b>Families.</b> Related strategies (e.g. all trend followers) are also tested as one portfolio. Every member counts, winners and losers, so nothing is cherry-picked.</li>
         <li><b>Promotion at {{ (method.PROMOTE_AT * 100)|int }}%.</b> Only then does a strategy feed Kora's live plans{% if not live %} (switched off in Settings){% endif %}. Everything is re-tested every week on fresh data and dropped if it stops passing.</li>
       </ol>
@@ -44,7 +45,7 @@
       {% endfor %}
     </div>
     {% endif %}
-    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Strategy</th><th>Chart</th><th>In-sample</th><th>Unseen data</th><th>PF</th><th>Halves</th><th style="min-width:130px">Confidence</th><th>Verdict</th></tr></thead><tbody>
+    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Strategy</th><th>Chart</th><th>In-sample</th><th>Unseen data</th><th>PF</th><th>Halves</th><th style="min-width:130px" title="Day-block bootstrap confidence that the out-of-sample average is above zero, after the multiple-testing haircut">Confidence avg &gt; 0</th><th>Verdict</th></tr></thead><tbody>
     {% for r in inst.rows %}
     {% set o = r.oos_stats or {} %}{% set i = r.is_stats or {} %}
     <tr>
@@ -67,6 +68,71 @@
     {% endif %}
   </div>
   {% endfor %}
+  <div class="panel">
+  <div class="ph"><h3 class="h3">Experiment registry</h3><span class="r">Every idea tested, rejects included</span></div>
+  {% set t = exp.totals %}
+  {% if t.candidates %}
+  <div class="note" style="margin:-4px 0 10px">{{ t.candidates }} candidates recorded across {{ t.families }} families · {{ t.born or 0 }} born · {{ t.holdout_looks }} holdout looks, {{ t.reused_holdout_looks or 0 }} of them at a window that family had already seen (counted as extra trials).</div>
+  <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Run</th><th>Market</th><th>Tried</th><th>Funnel (last stage reached)</th><th>Engine</th></tr></thead><tbody>
+  {% for r in exp.runs %}
+    <tr><td><span data-localtime="{{ r.started_at }}" data-fmt="datetime"></span> <span class="faint">{{ r.kind }}</span></td>
+      <td>{{ r.code }}{% if r.tf %} {{ r.tf }}{% endif %}</td><td>{{ r.trials if r.trials is not none else '…' }}</td>
+      <td class="faint" style="font-size:11.5px">{% set fs = [] %}{% for st in ['discovery','robustness','validation','holdout','born'] %}{% if r.funnel.get(st) %}{% set _ = fs.append(st ~ ' ' ~ r.funnel[st]) %}{% endif %}{% endfor %}{{ fs|join(' · ') }}</td>
+      <td>{{ engine_tag(r.engine_version) }}</td></tr>
+  {% endfor %}
+  </tbody></table></div>
+  {% else %}<div class="empty">No experiments recorded yet. The next lab or research run fills this in.</div>{% endif %}
+  {% if exp.manual %}
+  <div class="h3" style="margin:14px 0 6px;font-size:14px">Opened from your feedback and outside sources</div>
+  {% for m in exp.manual %}<div class="srow"><span><span class="mono">{{ m.run_id }}</span> · {{ m.kind }}{% if m.code %} · {{ m.code }}{% endif %} — {{ (m.windows.hypothesis or '')|truncate(90) }}</span>
+    <span>{% if m.summary.closed %}closed: {{ m.summary.outcome|replace('_', ' ') }}{% else %}<span class="c-a">open</span>{% endif %}</span></div>{% endfor %}
+  {% endif %}
+</div>
+
+  <div class="panel">
+    <div class="ph"><h3 class="h3">Outside ideas</h3><span class="r">Untrusted until tested · they can never promote, approve or alert</span></div>
+    <div class="note" style="margin:-4px 0 10px">Saw a strategy in a video, a PDF or a post? Record where it came from and write the claim so it can be tested. It goes through research or the lab like any idea; most won't survive, and that's recorded too.</div>
+    <form id="src-form" class="src-form">
+      <input class="field" name="url" placeholder="Link (https://…)" required maxlength="500">
+      <input class="field" name="author" placeholder="Author / channel" maxlength="120">
+      <input class="field" name="published" type="date" title="Published">
+      <input class="field" name="market" placeholder="Market (e.g. XAUUSD)" maxlength="20">
+      <textarea class="field" name="hypothesis" rows="2" required maxlength="1000" placeholder="Testable claim, e.g. XAUUSD M15: first 5m close outside the 09:30 NY box, limit on the retest, averages > 0.2R after costs"></textarea>
+      <button class="btn-pri" type="submit">Add source</button>
+    </form>
+    {% for x in exp.sources %}
+    <div class="src-row" data-sid="{{ x.id }}">
+      <div><span class="tint {{ 'g' if x.status == 'supported' else 'r' if x.status in ('not_supported', 'rejected') else 'a' if x.status == 'testing' else 'm' }}">{{ exp.SST.get(x.status, x.status) }}</span>
+        {% if x.market %}<b>{{ x.market }}</b>{% endif %} <a href="{{ x.url }}" target="_blank" rel="noopener nofollow">{{ x.title or x.author or x.url[:60] }}</a>
+        <span class="faint" style="font-size:11.5px">{% if x.author %}{{ x.author }} · {% endif %}{% if x.published %}{{ x.published }} · {% endif %}added <span data-localtime="{{ x.added_at }}" data-fmt="date"></span>{% if x.experiment_id %} · <span class="mono">{{ x.experiment_id }}</span>{% endif %}</span></div>
+      <div style="font-size:12.5px;margin-top:3px">{{ x.hypothesis }}</div>
+      {% if x.status_note %}<div class="faint" style="font-size:12px">Result: {{ x.status_note }}</div>{% endif %}
+      <div class="src-act">{% if not x.experiment_id %}<button class="obtn" data-src="experiment">Open experiment</button>{% endif %}
+        {% if x.status in ('new', 'testing') %}<select class="field src-st">{% for k, l in exp.SST.items() if k not in ('new',) %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select><input class="field src-note" placeholder="What the test showed" maxlength="400"><button class="obtn" data-src="status">Record result</button>{% endif %}</div>
+    </div>
+    {% else %}<div class="empty">No outside ideas recorded yet.</div>{% endfor %}
+  </div>
+
+  <div class="panel">
+    <div class="ph"><h3 class="h3">When setups work</h3><span class="r">Regime table, shrunk toward each setup's average</span></div>
+    {% set cells = (regime.cells or [])|selectattr('enough')|list %}
+    {% if cells %}
+    <div class="note" style="margin:-4px 0 10px">Cells with fewer than {{ regime.min_support }} trades are hidden. Each average is pulled toward the setup's overall average (weight {{ regime.shrink_k }} trades), so small cells can't look special. Nothing here changes a decision.</div>
+    <div style="overflow-x:auto;max-height:420px"><table class="tbl"><thead><tr><th>Market · setup</th><th>Condition</th><th>Trades</th><th>Avg R (shrunk)</th><th>vs setup avg</th></tr></thead><tbody>
+    {% for c in cells[:60] %}<tr><td>{{ c.code }} <span class="faint">{{ c.setup }}</span></td><td>{{ c.value }}</td><td>{{ c.n }}</td>
+      <td class="{{ 'c-g' if c.shrunk_mean > 0 else 'c-r' }}">{{ '%+.2f'|format(c.shrunk_mean) }}R</td><td>{{ '%+.2f'|format(c.edge_vs_pooled) }}R</td></tr>{% endfor %}
+    </tbody></table></div>
+    {% else %}<div class="empty">Not enough data yet. The regime table is built at the next retrain (it needs {{ regime.min_support or 20 }}+ trades per cell).</div>{% endif %}
+  </div>
+  <div class="panel">
+    <div class="ph"><h3 class="h3">Does the context model's probability mean anything?</h3></div>
+    {% if calib and calib.n %}
+    <div class="note" style="margin:-4px 0 10px">{{ calib.note }}</div>
+    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Model said</th><th>Setups</th><th>Average said</th><th>Actually won</th></tr></thead><tbody>
+    {% for b in calib.table %}<tr><td>{{ b.bin }}</td><td>{{ b.n }}</td><td>{{ '%.0f'|format(b.predicted * 100) }}%</td><td>{{ '%.0f'|format(b.observed * 100) }}%</td></tr>{% endfor %}
+    </tbody></table></div>
+    {% else %}<div class="empty">No calibration check yet. It runs on held-out setups at the next retrain. Until it beats the base rate, no win probability is shown anywhere.</div>{% endif %}
+  </div>
 </div>
 {% endblock %}
 {% block scripts %}
@@ -80,6 +146,13 @@
   }
   btn.onclick = async () => { btn.disabled = true; btn.textContent = 'Running…'; const r = await K.post('/api/research', {}); K.toast(r.message); poll(); };
   {% if job.running %}poll();{% endif %}
+  const sf = K.$('#src-form');
+  if (sf) sf.onsubmit = async (e) => { e.preventDefault(); const f = Object.fromEntries(new FormData(sf).entries());
+    const r = await K.post('/api/sources', f); K.toast(r.ok ? 'Source recorded' : r.message); if (r.ok) setTimeout(() => location.reload(), 500); };
+  K.$$('[data-src]').forEach((b) => b.onclick = async () => { const row = b.closest('[data-sid]'), sid = row.dataset.sid;
+    const body = b.dataset.src === 'experiment' ? { action: 'experiment' } : { status: K.$('.src-st', row).value, note: K.$('.src-note', row).value };
+    const r = await K.post('/api/sources/' + sid, body); K.toast(r.ok ? (r.experiment_id ? 'Experiment ' + r.experiment_id + ' opened' : 'Result recorded') : r.message);
+    if (r.ok) setTimeout(() => location.reload(), 500); });
 })();
 </script>
 {% endblock %}

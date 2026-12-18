@@ -123,7 +123,7 @@ He pastes errors back verbatim, so read them carefully.
 
 ```bash
 pip install -r requirements.txt           # requirements-optional.txt has extras
-python3 -m pytest -q                      # 222 tests after Stage 1 governance (134 at d804147), about 35 s
+python3 -m pytest -q                      # 307 tests after B7 (134 at d804147), about 50 s
 python3 scripts/run_dashboard.py --port 5000
 KORA_DATA_SOURCE=sim python3 scripts/run_kora.py   # sandbox: no MT5 here, use sim or the Deriv feed
 ```
@@ -185,8 +185,9 @@ KORA_DATA_SOURCE=sim python3 scripts/run_kora.py   # sandbox: no MT5 here, use s
 - `docs/improvement_checklist.md`, `docs/dashboard_feature_research.md`, `docs/kora_roadmap.md`
 
 **Dashboard pages:**
+- **Today:** `/today` (first page: what deserves attention now)
 - **Overview:** `/`
-- **Trading:** `/charts`, `/positions` (Risk was merged in here at the user's request), `/journal`, `/trades`, `/mistakes`, `/pnl-calendar`
+- **Trading:** `/charts` (plus `/charts/mtf`, the 4H/1H/15M workspace), `/positions` (Risk was merged in here at the user's request), `/journal`, `/trades`, `/mistakes`, `/pnl-calendar`
 - **Analysis:** `/scanner`, `/calendar`, `/insights`, `/analytics`
 - **Kora:** `/kora` (Agent page), `/lab` (Kora's lab), `/playbook`, `/growth`
 - **Strategies:** `/strategies` (Strategy Lab: build and test), `/research`, `/backtests`
@@ -246,7 +247,7 @@ Telegram polling runs alongside.
 ### Kora's lab (`autopilot.py`, page `/lab`)
 Kora invents strategies from the rule DSL and families, then tests them through a funnel:
 - **Discovery → robustness → validation → holdout.** The holdout carries the only confidence that counts.
-- **Birth:** confidence ≥ BIRTH_CONF 0.80 and MIN_HOLDOUT_N 15. Families are de-duplicated.
+- **Birth:** confidence ≥ BIRTH_CONF 0.90 (raised from 0.80 in Dec 2026 after a null battery birthed noise at 0.80), judged after the whole run with a haircut for every holdout test, and MIN_HOLDOUT_N 15. Families are de-duplicated.
 - **After birth:** forward test, then graduate or retire.
 - **Auto-promote** respects the user's manual playbook choices from the last 14 days.
 - **Settings:** `autopilot {enabled, auto_promote, budget_minutes 12, every_hours 24}`.
@@ -452,6 +453,7 @@ jumbled old comments; they are harmless.
 - **Backups and health:** KORA_BACKUP_KEY, KORA_BACKUP_OFFSITE_DIR, KORA_HEARTBEAT_URL
 - **Alerts:** TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, KORA_TELEGRAM_CHAT, KORA_WEBHOOK_URL, NTFY_SERVER, NTFY_TOPIC
 - **Email:** BRIEF_EMAIL_TO, SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD
+- **Feedback mirrors (optional, off by default):** NOTION_TOKEN, KORA_NOTION_DB, KORA_SHEET_ID, GOOGLE_SHEETS_TOKEN
 
 The user's `.env` once had duplicate `MT5_PATH` lines, and the later, wrong one won. If MT5 won't connect, suspect that first.
 
@@ -479,11 +481,62 @@ The user's `.env` once had duplicate `MT5_PATH` lines, and the later, wrong one 
   `/api/decisions`, `/healthz`.
 - **Telegram:** `/status` is read-only; approvals never happen from chat.
 - **Still to do:**
-  - K02 is not finished: calibration, `rules.simulate`, `smc.simulate`, the autopilot and paper still use their own
-    fill models (labelled legacy).
-  - K06: the engine still evaluates the forming bar.
+  - K02 is done in code (Dec 18): `rules.simulate`, `smc.simulate`, calibration replay, the lab and rule paper trades
+    all fill on sim-1.0 (market orders at the NEXT bar's open, R against the planned risk). The old models remain only
+    as `simulate_legacy` / `engine="legacy"` for comparison; old results show a "Legacy result" tag.
+    `tests/test_sim_consumers.py` checks every consumer gives the identical fill. Still to do on the PC:
+    `py -3.13 scripts/rerun_sim.py` (read-only before/after report), then a retrain.
+  - K03/K06 done in code (Dec 18): finished bars only (`src/ingest/quality.py`), candle quality and coverage,
+    incidents, rule-version and instrument registries, spread observations, trade↔signal links
+    (`src/governance/registry.py`). The new page `/data` ("Data health", a tab next to Settings) shows them. An automatic
+    Deriv fallback makes decisions watch-only. Approvals is now in the Strategy Lab tab strip.
   - K05 (Notion / Sheets) needs the user's approval of the accounts and data scope first.
 - **Backlog and audit:** `docs/governance/`.
+
+- **K05 feedback (Dec 18):** `src/feedback/` (store, outbox, adapters, inbound, provision). Buttons next to decisions,
+  positions, the journal and the chart; `/feedback` and alert buttons on Telegram; the Feedback page `/knowledge`.
+  Notion/Sheets mirrors are built and mock-tested only. They stay OFF (`feedback_sync.enabled`) until the user approves
+  the workspace or sheet and the data scope. See `docs/feedback_sync.md`; the dry run is `scripts/feedback_sync.py --plan`.
+- **K07 + K10 (Dec 18):**
+  - `src/governance/robust.py`: day-clustered SE and effective n, day-block bootstrap, Student-t tail, `conservative_p`
+    (the worse of bootstrap and clustered t), walk-forward with purge/embargo.
+  - `src/governance/experiments.py`: experiment registry (`exp_runs`, `exp_candidates`, append-only) and the holdout
+    access log (`exp_holdout_log`, append-only). Shown on Research.
+  - The lab defers births: `autopilot.search(..., defer=True)` then `autopilot.judge()` haircuts for every holdout test
+    in the whole run. On 1,200 random-walk ideas that births 0 (a per-search haircut birthed 1).
+  - Evidence reports carry `n_eff`, `days` and a clustered 95% range; the gate uses the worse lower bound.
+  - `src/governance/confidence.py`: five-part confidence on every candidate (`cand["confidence_parts"]`), shown on the
+    market report. The old 0–100 "confidence" is now labelled **setup score** everywhere (not a probability).
+  - `src/analyst/context_reports.py`: regime report (kv `regime_report`) and the context model's calibration report.
+- **K08 + K09 (Dec 18):**
+  - **Today** (`/today`, `src/dashboard/today.py`, `_decision_card.html`): first in the sidebar and the phone tab bar.
+    It shows eligible/watch/blocked counts, decision cards, your markets' stance and "wait for" lines, positions with
+    Kora's last advice, high-impact news for the next 24h, and sync/health. It's read-only and never shows the login.
+  - **Readiness checklist (K01-e):** opt-in (`readiness_checklist`, off by default). Five questions per card: invalidation,
+    confirmation, not late, exposure, no revenge. It never changes a decision.
+  - **Chart workspace** `/charts/mtf?code=X`: 4H/1H/15M with a linked crosshair time and linked scrolling. On phones,
+    one chart at a time and the decision in a bottom sheet.
+  - **Position lines** (`position_overlays`): solid, labelled "Your BUY/SL/TP" with money and R. Kora's plan lines are
+    faint, dashed and labelled "Kora plan".
+- **B7, K04/K11–K14 + K00 docs (Dec 18):**
+  - **Restore drill:** `scripts/backup_kora.py --drill` restores into a temp folder, checks hashes, integrity and row
+    counts, times it and saves `backups/last_drill.json`. Proposed RPO 1 h local / 24 h offsite, RTO 2 h (`runbook_backup_restore.md`).
+  - **Remote access:** a security checklist in `docs/remote_access.md` (serve, never funnel; no open ports; no RDP).
+  - **Uptime baseline** (`src/ops/uptime.py`): built from `gov_incidents`. Shown on `/data`; it gives a verdict after 14 days (PC vs VPS).
+  - **LLM budget** (`llm.py`): daily/monthly token and call caps (`llm_budget`), usage log in kv `llm_usage`, set in
+    Settings. Over the cap, chat answers with a fixed message and no call is made.
+  - **Outside ideas:** `exp_sources` (URL, author, date and hypothesis; append-only; never promotes) on Research.
+    Feedback items and sources can open an `EXP-…` experiment, and closing them closes it.
+  - **Coaching axes** (`coach.separate`): reviews split decision quality, process adherence and outcome. The weekly
+    recap has "🧭 YOUR PROCESS THIS WEEK".
+  - **Line alerts** (`line_alerts.py`, `/api/line-alerts`, chart button): touch or close above/below, with expiry.
+    Each fires once, on finished bars only, and is informational only.
+  - **Replay mode** (chart page): hides future bars, live prices, Kora's current plan, positions and marks. Practice
+    trades fill at the next open, with a 1 ATR stop and 2R target, stop checked first. They're stored in kv
+    `replay_practice` (`/api/replay-practice`), labelled practice, and are never in the journal, stats or evidence.
+  - **Docs:** `docs/governance/architecture.md` (diagrams and § Outages) and `data_dictionary.md` (a test fails if a
+    table is undocumented). `tests/conftest.py` blocks any outside network connection during tests.
+  - Working list: `docs/governance/CHECKLIST.md` (100 done; what's left needs the user's approval, his PC or time).
 
 ## 10. Open ideas / roadmap
 - The user has announced a **"HUGE update to Kora"**. That is the next chat's first task. Ask him for it.

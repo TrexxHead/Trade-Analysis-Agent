@@ -352,7 +352,7 @@ def backtest(candles: list[dict], params: dict, meta: dict, cost: float = 0.0) -
     t0, t1 = (candles[0]["time"], candles[-1]["time"]) if candles else (None, None)
     return {"code": meta.get("code"), "tf": p["entry_tf"], "bars": len(candles), "from": t0, "to": t1, "cost": cost,
             "grid": grid, "best": {k: best[k] for k in ("htf", "exit", "exit_name", "all")} if best else None,
-            "ran_at": datetime.now().astimezone().isoformat()}
+            "engine_version": "legacy", "ran_at": datetime.now().astimezone().isoformat()}
 
 
 def stats_rows(bt: dict, strategy: dict) -> list[dict]:

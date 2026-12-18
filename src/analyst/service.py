@@ -93,6 +93,8 @@ class KoraService:
         try:
             from src.analyst import spreads
             spreads.record(self.conn, q)       # throttled: one sample per market per 5 minutes
+            from src.governance import registry as RG
+            RG.record_spreads(self.conn, q, self.source.name)    # K06-e: raw observations in the ledger, every 15 min
         except Exception as e:
             print(f"spread log failed: {e}", file=sys.stderr)
         self.paper_tick(q)
@@ -145,6 +147,23 @@ class KoraService:
         except Exception as e:
             print(f"paper rule management failed: {e}", file=sys.stderr)
 
+    def _feedback_bg(self):
+        """Send queued feedback to Notion / Sheets - only if you switched a destination on and configured it.
+        Runs in a worker thread with its own connection, never on the scan loop."""
+        conn = None
+        try:
+            from src.feedback import adapters, outbox
+            conn = kora_connection()
+            ad = adapters.from_settings(conn)
+            if ad:
+                outbox.run_once(conn, ad)
+        except Exception:
+            traceback.print_exc()
+        finally:
+            if conn is not None:
+                conn.close()
+            self._syncing_fb = False
+
     def _backup_bg(self):
         """Consistent snapshots off the scan loop: trades.db hourly, candles.db daily, a restore check
         of the newest snapshot once a day, then retention. Never blocks prices, alerts or scans."""
@@ -178,6 +197,9 @@ class KoraService:
                     if not res.get("ok"):
                         add_decision(conn, "BACKUP — restore check FAILED", "r", f"{snap.name}: {res}")
                 BK.prune()
+                if state.get("error"):
+                    from src.governance import registry as RG
+                    RG.resolve_incident(conn, "backup", "snapshot", f"backup {snap.name} succeeded")
                 state.pop("error", None)
                 state.pop("error_at", None)
                 kv_set(conn, "backup_state", state)
@@ -192,6 +214,8 @@ class KoraService:
                     state = kv_get(conn, "backup_state", {}) or {}
                     if state.get("error") != msg:
                         add_decision(conn, "BACKUP — failed", "r", msg)
+                    from src.governance import registry as RG
+                    RG.open_incident(conn, "backup", "snapshot", msg, severity="error")
                     state.update(error=msg, error_at=now().isoformat())
                     kv_set(conn, "backup_state", state)
             except Exception:
@@ -322,11 +346,37 @@ class KoraService:
                 print(f"candle store write failed: {e}", file=sys.stderr)
         return out
 
+    def reconcile_gap(self, settings: dict) -> bool:
+        """K04-b: if scans stopped for a while (PC asleep, service stopped, crash), record the gap as an incident.
+        Nothing queued before the gap is sent: every alert is rebuilt from this scan's fresh decisions."""
+        last = (kv_get(self.conn, "last_cycle") or {}).get("at")
+        if not last:
+            return False
+        try:
+            gap = (now() - datetime.fromisoformat(last)).total_seconds()
+        except ValueError:
+            return False
+        every = float(settings.get("interval_minutes", 15)) * 60
+        if gap <= 3 * every:
+            return False
+        from src.governance import registry as RG
+        RG.record_gap(self.conn, "scan_gap", "service", (datetime.fromisoformat(last) + timedelta(seconds=every)).isoformat(),
+                      now().isoformat(), f"No scans for {gap / 60:.0f} min (PC asleep, Kora stopped or crashed). "
+                      "Nothing from before the gap was sent; alerts restart from this scan.")
+        self._pending_alerts = []
+        add_decision(self.conn, f"GAP — no scans for {gap / 60:.0f} min", "a",
+                     "Recorded as an incident. Signals are re-checked from scratch; nothing stale will be alerted.")
+        return True
+
     async def cycle(self, state: str):
         settings = get_settings(self.conn)
         active = instruments(include_disabled=False, settings=settings)
         cycle_id = uuid.uuid4().hex[:10]
         t0 = now()
+        try:
+            self.reconcile_gap(settings)
+        except Exception:
+            traceback.print_exc()
         candles = await self.fetch_all(active)
         self.last_candles = candles   # reused for the brief's chart snapshot
         quotes = get_quotes(self.conn)
@@ -346,7 +396,9 @@ class KoraService:
         reads_by_code = {}
         for m in active:
             c = candles.get(m["code"], {})
-            reads_by_code[m["code"]] = {tf: read_at(Features(v), len(v) - 1, tf) for tf, v in c.items() if v and len(v) >= 60}
+            from src.ingest.quality import closed_bars
+            fin = {tf: closed_bars(v or [], tf)[0] for tf, v in c.items()}       # finished bars only (K06)
+            reads_by_code[m["code"]] = {tf: read_at(Features(v), len(v) - 1, tf) for tf, v in fin.items() if v and len(v) >= 60}
 
         previous = latest_analyses(self.conn)
         last_dec = {d["code"]: d for d in reversed(list_decisions(self.conn, limit=200)) if d["code"]}
@@ -364,6 +416,11 @@ class KoraService:
                 self.apply_research(rep, m, candles.get(code, {}), settings, candles)
                 self.structure_context(rep, candles.get(code, {}), settings)
                 self.size_candidates(rep, m, settings, candles.get(code, {}))
+                try:      # K10-a observation quality: the execution series' own quality grade
+                    from src.ingest.quality import check as _qcheck
+                    rep["data_quality"] = _qcheck((candles.get(code, {}) or {}).get(exec_tf) or [], exec_tf, m.get("kind") or "")
+                except Exception:
+                    pass
                 if self.gov_env is not None:
                     try:
                         GATE.evaluate_report(self.gov_env, rep, m, candles.get(code, {}))
@@ -497,9 +554,9 @@ class KoraService:
         rep["candidates"] = cands
         best = cands[0] if cands else None
         if best and best.get("source") == "mine":
-            rep["headline"] = f"{best['setup_name']} {best['direction']} · {best['confidence']}%"
+            rep["headline"] = f"{best['setup_name']} {best['direction']} · score {best['confidence']}"
             rep["verdict"] = (f"{'Signal' if best['confidence'] >= 55 else 'Marginal'}: your strategy ({st['name']}) signals "
-                              f"{best['direction']} — {best['confidence']}% calibrated confidence. Exit plan: {best['exit_rule']}. "
+                              f"{best['direction']} — setup score {best['confidence']}. Exit plan: {best['exit_rule']}. "
                               "Not yet checked against the live gates.")
             rep["verdict_tone"] = "a"
         elif mode == "mine":
@@ -611,7 +668,7 @@ class KoraService:
         elif 55 <= best["confidence"] < thr and n.get("watch"):
             key = f"watch:{rep['code']}:{best['setup']}:{best['direction']}"
             notify.notify_once(self.conn, key, f"KORA · watch · {rep['code']} {best['direction']} "
-                                               f"({best['setup_name']}, {best['confidence']}%) — {best['levels_text']}")
+                                               f"({best['setup_name']}, score {best['confidence']}) — {best['levels_text']}")
 
     def flush_setup_alerts(self, settings: dict):
         """Focused mode: one message per scan at most - the best fresh A-grade setup - with a cooldown
@@ -627,7 +684,7 @@ class KoraService:
             return
         fresh.sort(key=lambda x: (-(x[1].get("rating") or 0), -x[1]["confidence"]))
         rep, best, candles = fresh[0]
-        others = [f"{r['code']} {c['direction']} ({c['grade']}, {c['confidence']}%)" for r, c, _ in fresh[1:4]]
+        others = [f"{r['code']} {c['direction']} ({c['grade']}, score {c['confidence']})" for r, c, _ in fresh[1:4]]
         key = f"setup:{rep['code']}:{best['setup']}:{best['direction']}"
         html = notify.setup_message_html(rep, best)
         if others:
@@ -638,6 +695,13 @@ class KoraService:
             photo = lambda: snapshot.photos_for(rep, best, candles, settings)   # noqa: E731
         if notify.notify_once(self.conn, key, notify.setup_message(rep, best), within_hours=cool, html=html, photo=photo):
             self._mark_alerted(best)
+            try:   # K05: one-tap feedback on the alert itself
+                from src.analyst import telegram_bot as TB
+                sid = (best.get("decision") or {}).get("signal_id")
+                if sid:
+                    notify.send_buttons(f"How was this {rep['code']} alert?", TB.feedback_markup(sid))
+            except Exception:
+                traceback.print_exc()
 
     def _mark_alerted(self, cand: dict):
         d = cand.get("decision") or {}
@@ -680,6 +744,16 @@ class KoraService:
             pass
         self._mt5_down_since = None
         print(f"Data source switched to {name}: {why}")
+        try:   # K06-d / K03-e: an automatic fallback is a degraded feed and an incident until MT5 is back
+            from src.governance import registry as RG
+            fallback = name != "mt5" and "MT5 stopped" in why
+            kv_set(self.conn, "feed_state", {"source": name, "fallback": fallback, "since": now().isoformat(), "why": why})
+            if fallback:
+                RG.open_incident(self.conn, "feed_fallback", "mt5", why)
+            elif name == "mt5":
+                RG.resolve_incident(self.conn, "feed_fallback", "mt5", "MT5 answered again; back on your terminal's prices")
+        except Exception:
+            traceback.print_exc()
         add_decision(self.conn, f"FEED — now using {'your MT5 terminal' if name == 'mt5' else 'the Deriv public feed'}", "b", why)
         if name == "mt5":
             self.sync_history(days=365)
@@ -769,6 +843,20 @@ class KoraService:
         evening.store(self.conn, text)
         evening.mark_sent(self.conn)
         print(f"Sent the {'weekly recap' if kind == 'weekly' else 'night brief'}.")
+
+    def line_alerts(self):
+        """K13-b: your own price lines (informational). Each fires once; quiet hours and mute still apply."""
+        from src.analyst import line_alerts as LA
+        from src.store import candles as CS
+        try:
+            if not any(a["status"] == "active" for a in LA.listing(self.conn)):
+                return
+            src = getattr(self.source, "name", None)
+            bars = (lambda code, tf: CS.load(src, code, tf, 6)) if src else None
+            for a in LA.check(self.conn, get_quotes(self.conn), bars):
+                notify.notify_once(self.conn, f"line:{a['id']}", a["message"], within_hours=24 * 30)
+        except Exception:
+            traceback.print_exc()
 
     def watch_positions(self):
         """Message about open positions only when the recommended next step changes."""
@@ -873,6 +961,10 @@ class KoraService:
             from src.store import accounts as AC
             FW.auto_match(self.conn, get_trades(self.conn), AC.all_positions(self.conn))
             FW.resolve(self.conn, candles)
+            from src.dashboard import data as D
+            from src.governance import registry as RG
+            reg = AC.registry(self.conn)
+            RG.link_trades(self.conn, get_trades(self.conn), D.symbol_to_code(), lambda a: AC.kind(reg, a))
         except Exception as e:
             print(f"brief follow-through update failed: {e}", file=sys.stderr)
 
@@ -1021,6 +1113,12 @@ class KoraService:
                 print(f"Policy P1: recorded {n} legacy playbook choice(s) in the governance ledger (none count as approvals).")
         except Exception as e:
             print(f"governance migration skipped: {e}", file=sys.stderr)
+        try:   # K03-c: instrument registry, and the feed we start on (a fresh start is never a fallback)
+            from src.governance import registry as RG
+            RG.sync_instruments(self.conn, self.all_instruments)
+            kv_set(self.conn, "feed_state", {"source": self.source.name, "fallback": False, "since": now().isoformat()})
+        except Exception as e:
+            print(f"registry sync skipped: {e}", file=sys.stderr)
         self.sync_history(days=365)
         if not kv_get(self.conn, "agent_control"):
             kv_set(self.conn, "agent_control", {"state": "RUNNING", "run_now": False})
@@ -1050,6 +1148,7 @@ class KoraService:
                             traceback.print_exc()
                         self.news_alerts()
                         self.risk_alerts()
+                        self.line_alerts()
                         self.watch_positions()
                         self.send_brief_if_due()
                         self.evening_report_if_due()
@@ -1057,6 +1156,9 @@ class KoraService:
                         self.sync_history(days=7)
                     if tick % 900 == 0:  # ~every 30 min
                         await self.snapshot_trades()
+                    if tick % 150 == 90 and not getattr(self, "_syncing_fb", False):   # ~every 5 min: feedback mirrors (off by default)
+                        self._syncing_fb = True
+                        asyncio.get_running_loop().run_in_executor(None, self._feedback_bg)
                     if tick % 300 == 60 and not getattr(self, "_backing_up", False):   # ~every 10 min: is a backup due?
                         self._backing_up = True
                         asyncio.get_running_loop().run_in_executor(None, self._backup_bg)

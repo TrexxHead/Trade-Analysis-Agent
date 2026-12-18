@@ -2,9 +2,10 @@
 {% block page_title %}{{ d.code }} backtest · {{ d.tf }}{% endblock %}
 {% block page_sub %}Kora setups replayed on {{ d.candle_range.count }} candles · {{ (d.candle_range.start or '')[:10] }} → {{ (d.candle_range.end or '')[:10] }}{% endblock %}
 {% block content %}
+{% from "_macros.html" import engine_tag %}
 {% set s = d.stats %}{% set dg = meta.digits or 2 %}
 <div class="screen">
-  <div style="display:flex;gap:8px"><a href="/backtests" class="obtn"><i data-lucide="arrow-left"></i>Backtests</a><a href="/charts?code={{ d.code }}&tf={{ d.tf }}" class="obtn b">Open chart</a></div>
+  <div style="display:flex;gap:8px"><a href="/backtests" class="obtn"><i data-lucide="arrow-left"></i>Backtests</a><a href="/charts?code={{ d.code }}&tf={{ d.tf }}" class="obtn b">Open chart</a><span style="align-self:center">{{ engine_tag(d.engine_version) }}</span></div>
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px">
     <div class="stat"><div class="lbl-up">Trades</div><div class="v">{{ s.trades }}</div></div>
     <div class="stat"><div class="lbl-up">Win rate</div><div class="v">{{ D.pct(s.win_rate, 0) if s.win_rate is not none else '—' }}</div></div>

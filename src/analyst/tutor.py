@@ -237,7 +237,7 @@ def answer(question: str, code: str, tf: str, candles: list[dict], rep: dict | N
                     {"type": "line", "t1": t0, "t2": t1, "p1": best["tp1"], "p2": best["tp1"], "text": f"TP1 ({best['rr1']}R)", "color": "#9bd35a"}]
                 why = "; ".join(best["confluence"][:3])
                 against = "; ".join(best["against"][:2])
-                out["text"] = (f"My best plan on {code}: {best['setup_name']} {best['direction']} - {best['grade']}-grade, {best['confidence']}% confidence. "
+                out["text"] = (f"My best plan on {code}: {best['setup_name']} {best['direction']} - {best['grade']}-grade, setup score {best['confidence']}. "
                                f"{best['levels_text']}. Why: {why}." + (f" Against it: {against}." if against else "")
                                + f" It's invalid if: {best['invalidation']}. I've drawn the levels on your chart.")
                 out["plan"] = True

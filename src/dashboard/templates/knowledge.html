@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block content %}
+{% set CAT_TONE = {'helpful': 'g', 'unclear': 'a', 'incorrect': 'r', 'missed_setup': 'b', 'disagree': 'a', 'idea': 'b', 'bug': 'r'} %}
+{% set ST_TONE = {'new': 'b', 'triaged': 'm', 'accepted': 'g', 'testing': 'b', 'done': 'g', 'rejected': 'm'} %}
+<div class="screen">
+  <div class="info"><i data-lucide="message-square-more"></i><span>Everything you've told Kora: from the <b>feedback buttons</b> around the hub, and <code>/feedback</code> on Telegram. Your original words are kept as you wrote them; every triage change is logged with when and why. <span class="kn-add" data-fb="general">Add a note</span></span></div>
+
+  {% set bs = counts.by_status %}
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px">
+    <div class="stat"><div class="lbl-up">All feedback</div><div class="v">{{ counts.total }}</div><div class="s">kept on this PC</div></div>
+    <div class="stat"><div class="lbl-up">New</div><div class="v {{ 'c-b' if bs.new }}">{{ bs.new or 0 }}</div><div class="s">not looked at yet</div></div>
+    <div class="stat"><div class="lbl-up">Accepted / testing</div><div class="v">{{ (bs.accepted or 0) + (bs.testing or 0) }}</div><div class="s">being acted on</div></div>
+    <div class="stat"><div class="lbl-up">Done</div><div class="v {{ 'c-g' if bs.done }}">{{ bs.done or 0 }}</div><div class="s">{{ bs.rejected or 0 }} not acted on</div></div>
+  </div>
+
+  <div class="grid" style="grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);align-items:start">
+    <div class="panel">
+      <div class="ph"><h3 class="h3 lg">Inbox</h3>
+        <form class="kn-filters" method="get">
+          <select class="field" name="status" onchange="this.form.submit()"><option value="">Any status</option>{% for k, l in FB.STATUSES.items() %}<option value="{{ k }}" {{ 'selected' if f.status == k }}>{{ l }}</option>{% endfor %}</select>
+          <select class="field" name="category" onchange="this.form.submit()"><option value="">Any kind</option>{% for k, l in FB.CATEGORIES.items() %}<option value="{{ k }}" {{ 'selected' if f.category == k }}>{{ l }}</option>{% endfor %}</select>
+          {% if f.status or f.category or f.code %}<a class="obtn" href="/knowledge">Clear</a>{% endif %}
+        </form></div>
+      {% if rows %}
+      <div class="kn-list">
+        {% for r in rows %}
+        <div class="kn-item" data-cid="{{ r.capture_id }}">
+          <div class="kn-top">
+            <span class="tint {{ CAT_TONE.get(r.category, 'm') }}">{{ FB.CATEGORIES.get(r.category, r.category) }}</span>
+            <span class="tint {{ ST_TONE.get(r.status, 'm') }}">{{ FB.STATUSES.get(r.status, r.status) }}</span>
+            {% if r.code %}<b>{{ r.code }}</b>{% endif %}
+            <span class="faint" style="font-size:12px">on {{ r.target_kind }}{% if r.page %} · {{ r.page }}{% endif %} · <span data-localtime="{{ r.created_at }}" data-fmt="datetime"></span> · {{ r.origin }}</span>
+            <span class="mono faint" style="font-size:11px;margin-left:auto">{{ r.capture_id }}</span>
+          </div>
+          {% if r.note %}<div class="kn-note">{{ r.note }}</div>{% else %}<div class="kn-note faint">No note.</div>{% endif %}
+          {% if r.decision %}<div class="faint" style="font-size:12px">Kora's decision then: <span class="tint {{ r.decision.tone or 'm' }}">{{ r.decision.status|replace('_', ' ')|title }}</span>{% for rr in (r.decision.reasons or [])[:2] %} · {{ rr.message }}{% endfor %}</div>{% endif %}
+          <div class="kn-triage">
+            <select class="field kn-status">{% for k, l in FB.STATUSES.items() %}<option value="{{ k }}" {{ 'selected' if r.status == k }}>{{ l }}</option>{% endfor %}</select>
+            <select class="field kn-sev">{% for s in FB.SEVERITIES %}<option value="{{ s }}" {{ 'selected' if r.severity == s }}>{{ s|title }}</option>{% endfor %}</select>
+            <input class="field kn-exp" placeholder="Experiment ID (optional)" value="{{ r.experiment_id or '' }}" maxlength="120">
+            <input class="field kn-why" placeholder="Why (kept in the history)" maxlength="500">
+            <button class="obtn b kn-save">Save</button>
+            {% if r.status != 'new' and not (r.experiment_id or '').startswith('EXP-') %}<button class="obtn kn-exp-open" title="Record this as an experiment in the registry (Research page)">Open experiment</button>{% endif %}
+          </div>
+          {% if r.revisions %}<details class="kn-hist"><summary>History ({{ r.revisions|length }})</summary>
+            {% for v in r.revisions %}<div class="faint" style="font-size:12px"><span data-localtime="{{ v.at }}" data-fmt="datetime"></span> · {{ v.actor }} ({{ v.origin }}): {{ v.field }} {{ v.old or '—' }} → <b style="color:#fff">{{ v.new or '—' }}</b>{% if v.why %} · “{{ v.why }}”{% endif %}</div>{% endfor %}
+          </details>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}<div class="empty">{% if f.status or f.category %}Nothing matches these filters.{% else %}No feedback yet. Tap the <i data-lucide="message-square-more" style="width:13px;height:13px;vertical-align:-2px"></i> button next to a decision, position, journal entry or chart, or send <code>/feedback your note</code> on Telegram.{% endif %}</div>{% endif %}
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <div class="panel">
+        <div class="ph"><h3 class="h3 lg">Notion / Sheets sync</h3></div>
+        {% if not sync.enabled %}
+        <div class="note" style="line-height:1.6">Off. Your feedback stays on this PC. Mirroring to Notion or a Google Sheet is optional and needs you to choose the workspace or sheet and approve what's shared first. <code>py -3.13 scripts/feedback_sync.py --plan</code> shows exactly what it would create.</div>
+        {% else %}
+        {% for d, h in sync.destinations.items() %}{% if d in sync.enabled %}
+        <div class="gov-lim-row" style="display:block">
+          <div style="font-weight:600;font-size:13.5px;text-transform:capitalize">{{ d }} {% if h.dead %}<span class="tint r">{{ h.dead }} failed</span>{% elif h.pending %}<span class="tint a">{{ h.pending }} queued</span>{% else %}<span class="tint g">Up to date</span>{% endif %}</div>
+          <div class="note">{% if h.last_success %}Last sent <span data-localtime="{{ h.last_success }}" data-fmt="datetime"></span>{% else %}Nothing sent yet{% endif %}{% if h.oldest_min is not none %} · oldest queued {{ h.oldest_min }} min{% endif %}{% if h.last_error %} · last error: {{ h.last_error[:120] }}{% endif %}</div>
+        </div>
+        {% endif %}{% endfor %}
+        {% endif %}
+      </div>
+      {% if conflicts %}
+      <div class="panel">
+        <div class="ph"><h3 class="h3 lg">Conflicts</h3><span class="r">Changed in both places</span></div>
+        {% for c in conflicts %}
+        <div class="gov-lim-row" style="display:block">
+          <div style="font-size:13px"><span class="mono">{{ c.capture_id }}</span> · {{ c.source|title }} says {% for k in ('status', 'severity', 'experiment_id', 'category') %}{% if c.payload[k] is defined %}{{ k }} “{{ c.payload[k] }}” {% endif %}{% endfor %}</div>
+          <div style="display:flex;gap:6px;margin-top:6px"><button class="obtn" data-conflict="{{ c.id }}" data-keep="hub">Keep the hub's</button><button class="obtn" data-conflict="{{ c.id }}" data-keep="mirror">Take {{ c.source|title }}'s</button></div>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+      <div class="panel">
+        <div class="ph"><h3 class="h3 lg">By kind</h3></div>
+        {% if counts.by_category %}<div class="gov-list">{% for k, n in counts.by_category.items() %}<div class="gov-row"><span class="tint {{ CAT_TONE.get(k, 'm') }}">{{ FB.CATEGORIES.get(k, k) }}</span><b>{{ n }}</b><a class="faint" style="margin-left:auto;font-size:12px" href="/knowledge?category={{ k }}">show</a></div>{% endfor %}</div>
+        {% else %}<div class="empty">Nothing yet.</div>{% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+<style>
+.screen .ph{flex-wrap:wrap;gap:6px 12px}
+.kn-filters{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.kn-filters .field{padding:5px 8px;font-size:12.5px;width:auto}
+.kn-list{display:flex;flex-direction:column}
+.kn-item{padding:12px 0;border-bottom:1px solid var(--line)}
+.kn-item:last-child{border-bottom:0}
+.kn-top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.kn-note{margin:8px 0 6px;font-size:13.5px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.kn-triage{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.kn-triage .field{padding:5px 8px;font-size:12.5px;width:auto}
+.kn-triage .kn-exp{width:150px}.kn-triage .kn-why{flex:1;min-width:150px}
+.kn-hist{margin-top:6px}.kn-hist summary{cursor:pointer;font-size:12px;color:var(--muted)}
+.kn-add{margin-left:6px;color:var(--b);white-space:nowrap}
+.gov-list{display:flex;flex-direction:column}
+.gov-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.gov-row:last-child{border-bottom:0}
+.gov-lim-row{padding:10px 0;border-bottom:1px solid var(--line)}
+.gov-lim-row:last-child{border-bottom:0}
+@media (max-width:760px){.kn-filters{margin-left:0}.kn-triage .kn-exp,.kn-triage .kn-why{width:100%;flex-basis:100%}}
+</style>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const K = window.KORA;
+  K.$$('.kn-item').forEach((it) => {
+    const save = K.$('.kn-save', it);
+    save.onclick = async () => {
+      save.disabled = true;
+      const body = { status: K.$('.kn-status', it).value, severity: K.$('.kn-sev', it).value,
+                     experiment_id: K.$('.kn-exp', it).value.trim() || null, why: K.$('.kn-why', it).value.trim() };
+      const r = await K.post('/api/feedback/' + it.dataset.cid, body);
+      K.toast(r.ok ? 'Saved' : (r.message || 'Could not save'));
+      if (r.ok) location.reload(); else save.disabled = false;
+    };
+  });
+  K.$$('[data-conflict]').forEach((b) => b.onclick = async () => {
+    const r = await K.post('/api/feedback/conflict/' + b.dataset.conflict, { keep: b.dataset.keep });
+    K.toast(r.ok ? 'Settled' : (r.message || 'Could not settle'));
+    if (r.ok) location.reload();
+  });
+  K.$$('.kn-exp-open').forEach((b) => b.onclick = async () => {
+    const it = b.closest('[data-cid]'); if (!it) return;
+    const r = await K.post('/api/feedback/' + it.dataset.cid + '/experiment', { why: K.$('.kn-why', it).value.trim() || undefined });
+    K.toast(r.ok ? 'Experiment ' + r.experiment_id + ' opened' : r.message); if (r.ok) setTimeout(() => location.reload(), 600);
+  });
+})();
+</script>
+{% endblock %}

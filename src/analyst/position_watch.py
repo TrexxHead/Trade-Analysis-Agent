@@ -48,11 +48,11 @@ def assess(p: dict, rep: dict | None, struct: dict | None, events: list[dict], s
     if rep:
         if rep.get("bias") not in (want, "Neutral") and (rep.get("confidence") or 0) >= 60:
             against += 1
-            reasons.append(f"My read has turned {rep['bias'].lower()} ({rep['confidence']}%) - against your {p['direction']}.")
+            reasons.append(f"My read has turned {rep['bias'].lower()} (conviction {rep['confidence']}) - against your {p['direction']}.")
         opp = next((c for c in rep.get("candidates") or [] if (c["direction"] == "short") == (s > 0) and c["confidence"] >= 65), None)
         if opp:
             against += 1
-            reasons.append(f"A {opp['grade']}-grade {opp['setup_name'].lower()} is live the other way ({opp['confidence']}%).")
+            reasons.append(f"A {opp['grade']}-grade {opp['setup_name'].lower()} is live the other way (score {opp['confidence']}).")
     # structure
     st = struct or {}
     lb = st.get("last_break")
@@ -147,11 +147,11 @@ def intro(p: dict, a: dict, rep: dict | None, html: bool = True) -> str:
     view = ""
     if rep:
         if rep.get("bias") == want:
-            view = f"With my {rep['bias'].lower()} read ({rep['confidence']}%). Good."
+            view = f"With my {rep['bias'].lower()} read (conviction {rep['confidence']}). Good."
         elif rep.get("bias") == "Neutral":
             view = "My read is neutral here, so manage it tightly."
         else:
-            view = f"Against my {rep['bias'].lower()} read ({rep['confidence']}%). I'll be watching this one closely."
+            view = f"Against my {rep['bias'].lower()} read (conviction {rep['confidence']}). I'll be watching this one closely."
     stop = "No stop-loss set! Add one now." if not p.get("stop_loss") else "Stop is in."
     title = f"Watching your {'DEMO ' if p.get('acct_kind') == 'demo' else ''}{p['code']} {side} {p['volume']:g}"
     return (f"👀 {b(title)}\n{view} {stop}\n"

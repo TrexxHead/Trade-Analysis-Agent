@@ -31,6 +31,8 @@ DEFAULT_SETTINGS = {
     "min_rr": 2.0,                # Kora aims for at least this reward:risk and says skip below it
     "appetite": "bold",
     "learn_from_demo": True,
+    "readiness_checklist": False,
+    "llm_budget": {"daily_tokens": 250000, "monthly_tokens": 4000000, "daily_calls": 300},   # K12-b caps; over them Kora falls back to rule-based text   # opt-in pause before acting (Today page); never changes a decision
     # markets Kora researches beyond your watchlist (more data = better learning; they don't alert unless you watch them)
     "research_universe": ["EURUSD", "GBPUSD", "USDJPY", "XPTUSD", "US30", "NAS100", "BTCUSD"],
     "autopilot": {"enabled": True, "auto_promote": False, "budget_minutes": 12, "every_hours": 24},      # Kora's habit learning includes your demo account's trades           # bold | balanced | careful - how hard Kora pushes on strong setups
@@ -47,6 +49,8 @@ DEFAULT_SETTINGS = {
                    "news_guard_min": 60, "calendar_max_age_h": 36, "account_max_age_s": 900, "max_open_positions": 3,
                    "notify_exceptions": True},
     "backup": {"enabled": True, "every_hours": 1, "candles_every_hours": 24, "offsite_dir": None},
+    # Feedback mirrors (K05): OFF until you choose a workspace/sheet and approve what is shared. See docs/feedback_sync.md.
+    "feedback_sync": {"enabled": False, "destinations": [], "share": {"signal_ids": True}},
     "pnl_mode": "usd",
 }
 

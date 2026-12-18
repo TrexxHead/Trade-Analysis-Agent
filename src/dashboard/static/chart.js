@@ -471,10 +471,10 @@
         if (cw > 2.5) { x.fillStyle = col; x.font = '600 10.5px -apple-system,Inter,sans-serif'; x.fillText(`${m.r > 0 ? '+' : ''}${m.r.toFixed(2)}R`, X(i1) + 4, y0 - 4); x.font = FONT; } }
       // position overlays (entry / SL / TP / Kora lines)
       const ovs = (d.overlays || []).filter((o) => this.show.kora || !o.kora), tags = [];
-      ovs.forEach((o) => { const y = Y(o.price); if (y < -2 || y > mainH + 2) return; x.save(); x.strokeStyle = o.color; x.setLineDash(o.dash ? [6, 4] : []); x.globalAlpha = 0.7; x.beginPath(); x.moveTo(0, y); x.lineTo(plotW, y); x.stroke(); x.restore(); tags.push({ y, o }); });
+      ovs.forEach((o) => { const y = Y(o.price); if (y < -2 || y > mainH + 2) return; x.save(); x.strokeStyle = o.color; x.setLineDash(o.dash ? [6, 4] : []); x.lineWidth = o.width || 1; x.globalAlpha = o.pos ? 0.95 : o.kind === 'plan' ? 0.5 : 0.7; x.beginPath(); x.moveTo(0, y); x.lineTo(plotW, y); x.stroke(); x.restore(); tags.push({ y, o }); }); /* K09-a: your positions solid and bright, Kora's hypothetical plan dashed and faint */
       tags.sort((a, b) => a.y - b.y); let lastY = -Infinity; for (const t of tags) { t.ty = Math.max(t.y, lastY + 17); lastY = t.ty; }
       for (const t of tags) { const label = `${t.o.label} ${K.fm(t.o.price, dd)}`, w = x.measureText(label).width + 14, lx = plotW - w - 6;
-        x.save(); x.globalAlpha = 0.92; x.fillStyle = '#151817'; x.strokeStyle = t.o.color; x.beginPath(); x.roundRect(lx, t.ty - 8, w, 16, 5); x.fill(); x.stroke(); x.restore(); x.fillStyle = t.o.color; x.fillText(label, lx + 7, t.ty + 4); }
+        x.save(); x.globalAlpha = 0.92; x.fillStyle = t.o.pos ? t.o.color : '#151817'; x.strokeStyle = t.o.color; if (t.o.kind === 'plan') x.setLineDash([3, 2]); x.beginPath(); x.roundRect(lx, t.ty - 8, w, 16, 5); x.fill(); x.stroke(); x.restore(); x.fillStyle = t.o.pos ? '#0b0d0c' : t.o.color; x.fillText(label, lx + 7, t.ty + 4); }
       // drawings
       if (this.show.drawings) { this.drawings.forEach((dr, i) => { if (dr.type === 't' && dr.t1) { dr.pts = [{ t: dr.t1, p: dr.p1 }, { t: dr.t2, p: dr.p2 }]; dr.type = 'ray'; }
           if (dr.type === 'h' && !dr.pts) dr.pts = [{ t: all[n - 1].time, p: dr.price }]; if (dr.pts) this.drawDrawing(x, dr, i === this.sel, dd); });

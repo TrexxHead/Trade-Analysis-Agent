@@ -179,6 +179,54 @@
   K.fm = (n, d) => Number(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 
 
+  // ---- feedback (K05): any element with data-fb="kind" (+ data-fb-id / -code / -signal) gets a small button.
+  //      Two clicks: open, pick a category (saved straight away). The note is optional and can be typed first.
+  const FB_CATS = [['helpful', 'Helpful'], ['unclear', 'Unclear'], ['incorrect', 'Incorrect'], ['missed_setup', 'Missed setup'], ['disagree', 'Disagree']];
+  let fbPop = null;
+  const fbClose = () => { if (fbPop) { fbPop.remove(); fbPop = null; } };
+  K.feedback = (anchor, ctx) => {
+    fbClose();
+    const pop = document.createElement('div');
+    pop.className = 'fb-pop';
+    pop.innerHTML = `<div class="fb-h">Feedback on this ${ctx.kind === 'general' ? 'page' : ctx.kind}</div>
+      <div class="fb-cats">${FB_CATS.map(([k, l]) => `<button class="fb-cat" data-cat="${k}">${l}</button>`).join('')}</div>
+      <textarea class="field fb-note" rows="2" maxlength="2000" placeholder="Optional: what should Kora know? (type first, then pick)"></textarea>`;
+    document.body.appendChild(pop);
+    const r = anchor.getBoundingClientRect();
+    const w = Math.min(320, window.innerWidth - 16);
+    pop.style.width = w + 'px';
+    pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left)) + 'px';
+    const below = r.bottom + 6 + 170 < window.innerHeight;
+    pop.style.top = (below ? r.bottom + 6 : Math.max(8, r.top - 176)) + 'px';
+    fbPop = pop;
+    const cid = 'fb_' + Array.from(crypto.getRandomValues(new Uint8Array(6))).map((b) => b.toString(16).padStart(2, '0')).join('');
+    $$('.fb-cat', pop).forEach((b) => b.onclick = async () => {
+      b.disabled = true;
+      try {
+        const res = await K.post('/api/feedback', { capture_id: cid, category: b.dataset.cat, note: $('.fb-note', pop).value,
+          target_kind: ctx.kind, target_id: ctx.id || null, code: ctx.code || null, signal_id: ctx.signal || null, page: location.pathname });
+        K.toast(res.ok ? `Thanks - logged as ${b.textContent.toLowerCase()} (${res.capture_id})` : (res.message || 'Could not save'));
+        if (res.ok) { fbClose(); anchor.classList.add('done'); }
+      } catch (e) { K.toast('Could not save - try again'); b.disabled = false; }
+    });
+  };
+  K.fbInit = (root = document) => {
+    for (const el of $$('[data-fb]', root)) {
+      if (el.dataset.fbReady) continue;
+      el.dataset.fbReady = '1';
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'fb-btn'; btn.title = 'Give Kora feedback on this'; btn.setAttribute('aria-label', 'Feedback');
+      btn.innerHTML = '<i data-lucide="message-square-more"></i>';
+      btn.onclick = (e) => { e.preventDefault(); e.stopPropagation();
+        K.feedback(btn, { kind: el.dataset.fb, id: el.dataset.fbId, code: el.dataset.fbCode, signal: el.dataset.fbSignal }); };
+      el.appendChild(btn);
+    }
+    K.icons();
+  };
+  document.addEventListener('click', (e) => { if (fbPop && !fbPop.contains(e.target) && !e.target.closest('.fb-btn')) fbClose(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') fbClose(); });
+  K.fbInit();
+
   // tiny inline candle sparkline (journal thumbnails) from <svg data-candles='[...]'>
   for (const svg of $$('svg[data-candles]')) {
     const cs = JSON.parse(svg.dataset.candles || '[]'); if (!cs.length) continue;

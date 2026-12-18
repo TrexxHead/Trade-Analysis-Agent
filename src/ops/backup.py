@@ -33,6 +33,11 @@ DEFAULT_DIR = ROOT / "backups"
 DATA = ROOT / "data"
 MANIFEST = "manifest.json"
 KEEP = {"hourly": 24, "daily": 7, "weekly": 4, "monthly": 6}
+# K04-a targets (proposed; yours to confirm - see docs/governance/runbook_backup_restore.md)
+RPO_LOCAL_H = 1.0       # at most 1 hour of data lost when restoring from this PC's own snapshots
+RPO_OFFSITE_H = 24.0    # at most 24 hours lost if the PC itself is gone (once an offsite folder is set)
+RTO_H = 2.0             # back up and running within 2 hours, following the runbook
+DRILL_FILE = "last_drill.json"
 MIN_FREE_BYTES = 2 * 1024 ** 3          # always leave at least 2 GB free on the backup drive
 
 
@@ -339,4 +344,56 @@ def status(out_root: Path | None = None) -> dict:
     age = (_now() - datetime.fromisoformat(man["created_at"])).total_seconds() / 3600
     size = sum(f.stat().st_size for p in snaps for f in p.iterdir() if f.is_file())
     return {"last": snaps[-1].name, "age_h": round(age, 2), "verified_at": ver, "count": len(snaps),
-            "encrypted": man.get("encrypted"), "offsite": man.get("offsite"), "total_mb": round(size / 1e6, 1)}
+            "encrypted": man.get("encrypted"), "offsite": man.get("offsite"), "total_mb": round(size / 1e6, 1),
+            "drill": last_drill(out_root)}
+
+
+def drill(snap: Path | None = None, out_root: Path | None = None, now: datetime | None = None) -> dict:
+    """K04-a restore drill: restore the newest (or given) snapshot into a throwaway folder, check every file's hash,
+    integrity and row counts against the manifest, time it, and compare with the RPO/RTO targets. Never touches the
+    live data. The result is saved next to the snapshots (last_drill.json) so health can show it."""
+    import tempfile
+    import time
+    root = Path(out_root) if out_root else DEFAULT_DIR
+    snaps = list_snapshots(root)
+    if snap is None and not snaps:
+        return {"ok": False, "error": "no snapshots yet - run scripts/backup_kora.py --now first"}
+    snap = Path(snap) if snap else snaps[-1]
+    man = json.loads((snap / MANIFEST).read_text())
+    t0 = time.monotonic()
+    work = Path(tempfile.mkdtemp(prefix="kora-drill-"))
+    try:
+        res = restore(snap, work / "restored")
+        counts_ok = True
+        for name, e in man["files"].items():
+            got = res.get(name) or {}
+            if got.get("ok"):
+                facts = db_facts(Path(got["path"]))
+                got["rows_match"] = facts.get("counts") == e.get("counts")
+                counts_ok = counts_ok and got["rows_match"]
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    secs = round(time.monotonic() - t0, 2)
+    t = now or _now()
+    age_h = round((t - datetime.fromisoformat(man["created_at"])).total_seconds() / 3600, 2)
+    ok = bool(res) and all(v.get("ok") for v in res.values()) and counts_ok
+    out = {"at": t.isoformat(), "snapshot": snap.name, "ok": ok, "restore_seconds": secs, "snapshot_age_h": age_h,
+           "rpo_target_h": RPO_LOCAL_H, "rpo_met": age_h <= RPO_LOCAL_H, "rto_target_h": RTO_H,
+           "files": {k: {kk: v.get(kk) for kk in ("ok", "rows_match", "error")} for k, v in res.items()},
+           "note": ("Restore checks passed" if ok else "Restore FAILED - see files") + f" in {secs:g}s. "
+                   + (f"Newest snapshot was {age_h:g} h old (target {RPO_LOCAL_H:g} h)." if age_h > RPO_LOCAL_H
+                      else f"Newest snapshot was {age_h:g} h old, within the {RPO_LOCAL_H:g} h target.")
+                   + f" The {RTO_H:g} h recovery target also covers stopping Kora and swapping files by hand (runbook)."}
+    try:
+        (root / DRILL_FILE).write_text(json.dumps(out, indent=2))
+    except OSError:
+        pass
+    return out
+
+
+def last_drill(out_root: Path | None = None) -> dict | None:
+    p = (Path(out_root) if out_root else DEFAULT_DIR) / DRILL_FILE
+    try:
+        return json.loads(p.read_text())
+    except (OSError, ValueError):
+        return None

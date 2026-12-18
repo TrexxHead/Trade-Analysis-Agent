@@ -26,7 +26,7 @@ import time
 from flask import Flask, Response, flash, jsonify, redirect, render_template, request, session, url_for
 
 from src.analyst import llm, notify
-from src.analyst.config import DEFAULT_SETTINGS, by_code, get_settings, instruments, load_watchlist
+from src.analyst.config import DEFAULT_SETTINGS, by_code, get_settings, instruments, load_watchlist, watchlist_codes
 from src.analyst.fundamentals import sessions
 from src.analysis.metrics import breakdown_by_hour, breakdown_by_weekday, compute_period_stats
 from src.dashboard import data as D
@@ -66,6 +66,7 @@ app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
 _FAILED: dict[str, list[float]] = {}
 
 PAGES = {
+    "today": ("Today", "What deserves your attention right now", "/today", "sun"),
     "dashboard": ("Dashboard", "Portfolio overview — live", "/", "layout-dashboard"),
     "charts": ("Charts", "Multi-timeframe workspace", "/charts", "candlestick-chart"),
     "kora": ("Kora", "Market analyst · setups & reasoning · never trades", "/kora", "bot"),
@@ -84,11 +85,13 @@ PAGES = {
     "growth": ("Growth", "Kaizen: 1% better every day - your habits, Kora's lessons", "/growth", "sprout"),
     "insights": ("AI Insights", "Ask Kora anything", "/insights", "sparkles"),
     "settings": ("Settings", "Data, alerts & Kora", "/settings", "settings"),
+    "data": ("Data health", "Feeds, candle coverage, incidents and records", "/data", "database"),
+    "knowledge": ("Feedback", "What you've told Kora, and what's being done about it", "/knowledge", "message-square-more"),
 }
 # Sidebar sections. Sections listed in TABBED also get a tab strip on each of
 # their pages, because those pages feed each other.
 NAV_GROUPS = [
-    ("", ["dashboard"]),
+    ("", ["today", "dashboard"]),
     ("Markets", ["charts", "calendar"]),
     ("Kora", ["kora"]),
     ("Strategy Lab", ["playbook", "strategies", "research", "lab"]),
@@ -99,10 +102,11 @@ NAV_GROUPS = [
 # first page (e.g. Scanner, Setups replay, Growth and Ask Kora are all part of the Kora Agent).
 TAB_SETS = {
     "Kora": ["kora", "scanner", "backtests", "growth", "insights"],
-    "Strategy Lab": ["playbook", "strategies", "research", "lab"],
+    "Strategy Lab": ["playbook", "strategies", "research", "lab", "governance"],
     "Portfolio": ["positions", "analytics", "journal"],
+    "System": ["settings", "data", "knowledge"],
 }
-TAB_LABELS = {"kora": "Overview", "backtests": "Setups replay", "growth": "Growth & lessons", "insights": "Ask Kora", "risk": "Risk"}
+TAB_LABELS = {"settings": "Settings", "data": "Data health", "kora": "Overview", "backtests": "Setups replay", "growth": "Growth & lessons", "insights": "Ask Kora", "risk": "Risk"}
 TABBED = set(TAB_SETS)
 
 
@@ -258,6 +262,17 @@ def _shell():
                (("/trades", SUBPAGES["trades"]), ("/mistakes", SUBPAGES["mistakes"]),
                 ("/backtests", SUBPAGES["backtests"]), ("/pnl-calendar", SUBPAGES["pnl"]))]
     last_dec = list_decisions(conn, limit=1)
+    gov_banner = []          # fail-closed states that aren't about prices (those have their own banner)
+    if (settings.get("governance") or {}).get("kill_switch"):
+        gov_banner.append("Kill switch is ON: nothing is presented as eligible for your live account. Turn it off in Strategy Lab → Approvals.")
+    try:
+        from src.ops import backup as _BK
+        if _BK.key_problem():
+            gov_banner.append("Backups are stopped: the backup key in .env isn't valid. Run  py -3.13 scripts/backup_kora.py --check-key")
+        elif (kv_get(conn, "backup_state") or {}).get("error"):
+            gov_banner.append("The last backup failed: " + kv_get(conn, "backup_state")["error"][:160])
+    except Exception:
+        pass
     from src.store import accounts as AC
     areg = AC.registry(conn)
     return {
@@ -267,7 +282,7 @@ def _shell():
         "settings": settings, "search_index": search, "my_strategies": _my_strategy_names(settings), "n_positions": len(acct["positions"]),
         "mood": "content" if (acct["day_pl"] or 0) >= 0 else "concerned",
         "last_decision_id": last_dec[0]["id"] if last_dec else 0,
-        "signed_in": bool(DASHBOARD_PASSWORD and session.get("auth")),
+        "signed_in": bool(DASHBOARD_PASSWORD and session.get("auth")), "gov_banner": gov_banner,
     }
 
 
@@ -441,6 +456,23 @@ def _kaizen_card(conn, trades):
         return None
 
 
+from src.governance.policy import SEVERITY as P_SEV  # noqa: E402  (used by the chart workspace)
+
+
+@app.route("/today")
+def today_page():
+    from src.dashboard import today as TD
+    return render_template("today.html", active="today", t=TD.build(_conn()))
+
+
+@app.route("/api/today")
+def api_today():
+    from src.dashboard import today as TD
+    t = TD.build(_conn())
+    return jsonify({"counts": t["counts"], "review_positions": t["review_positions"], "next_refresh": t["next_refresh"],
+                    "health": {"state": t["health"]["state"], "problems": t["health"]["problems"]}})
+
+
 @app.route("/charts")
 def charts():
     rows = D.instrument_rows(_conn())
@@ -453,6 +485,19 @@ def charts():
     strat_opts += [{"ref": f"lib:{p['id']}:0", "name": p["name"], "tf": None, "group": "Library"} for p in L.PRESETS]
     return render_template("charts.html", active="charts", rows=rows, code=code, tf=tf, meta=by_code().get(code),
                            strat_opts=strat_opts, strategy=request.args.get("strategy") or "")
+
+
+@app.route("/charts/mtf")
+def charts_mtf():
+    """K09-b: the 4H -> 1H -> 15M read, linked in time, with the market's decision beside it (a bottom sheet on phones)."""
+    conn = _conn()
+    rows = D.instrument_rows(conn)
+    code = (request.args.get("code") or (rows[0]["code"] if rows else "")).upper()
+    rep = latest_analyses(conn).get(code) or {}
+    cands = rep.get("candidates") or []
+    best = max(cands, key=lambda c: (P_SEV.get((c.get("decision") or {}).get("status"), 0), c.get("confidence") or 0), default=None)
+    return render_template("charts_mtf.html", active="charts", rows=rows, code=code, meta=by_code().get(code), rep=rep, best=best,
+                           tfs=["H4", "H1", "M15"])
 
 
 @app.route("/kora")
@@ -500,7 +545,7 @@ def _gov_scopes(conn) -> list[str]:
     from src.analyst import playbook as PB
     from src.governance import ledger as GL
     GL.ensure(conn)
-    seen = [r[0] for r in conn.execute("SELECT DISTINCT scope FROM gov_lifecycle_events")]
+    seen = [r[0] for r in conn.execute("SELECT DISTINCT scope FROM gov_lifecycle_events WHERE scope NOT LIKE 'policy|%'")]
     for e in PB.entries(conn):
         if e.get("decided") or (e.get("forward") or {}).get("n"):
             seen.append(f"{e['setup']}|{e['code']}")
@@ -527,8 +572,147 @@ def governance_page():
     counts: dict = {}
     for d in decs:
         counts[d["status"]] = counts.get(d["status"], 0) + 1
+    _st = get_settings(conn)
+    gov_settings = _st.get("governance") or {}
+    _nt = _st.get("notify") or {}
+    limits = {"day": int(GP.setting({"max_reviews_day": gov_settings.get("max_reviews_day", _nt.get("max_setups_day", 4))}, "max_reviews_day")),
+              "cool": int(GP.setting({"cooldown_h": gov_settings.get("cooldown_h", _nt.get("cooldown_hours", 6))}, "cooldown_h"))}
+    rows = [r for r in rows if not r["scope"].startswith("policy|")]
     return render_template("governance.html", active="governance", rows=rows, decs=decs, counts=counts, GP=GP,
+                           gov_settings=gov_settings, limits=limits,
                            health=HL.health(conn), events=GL.events(conn, limit=40))
+
+
+@app.route("/data")
+def data_page():
+    """K06 + K03: where Kora's data comes from and how good it is - feed, candle coverage and quality per market and
+    timeframe, incidents, spread observations, rule versions and your trades matched to signals. Read-only."""
+    from src.governance import registry as RG
+    from src.ingest import quality as Q
+    from src.ops import health as HL
+    conn = _conn()
+    cov = Q.coverage({m["code"]: m for m in instruments()})
+    codes = sorted({r["code"] for r in cov} | set(watchlist_codes(get_settings(conn))))
+    spreads = {c: RG.spread_summary(conn, c) for c in codes}
+    return render_template("data.html", active="data", health=HL.health(conn), cov=cov, incidents=RG.incidents(conn, limit=60),
+                           spreads={c: s for c, s in spreads.items() if s.get("n")}, versions=RG.versions(conn, limit=60),
+                           links=RG.plan_vs_actual(conn, 40), insts=RG.instruments(conn), up=_uptime(conn))
+
+
+def _uptime(conn):
+    from src.ops import uptime as UP
+    try:
+        return UP.baseline(conn)
+    except Exception as e:
+        return {"days": 0, "enough": False, "verdict": f"Couldn't compute uptime ({e})."}
+
+
+# ------------------------------------------------------------------ feedback (K05)
+@app.route("/api/feedback", methods=["POST"])
+def api_feedback():
+    """Capture one piece of feedback. JSON only; idempotent on capture_id, so a double tap is one record."""
+    from src.feedback import store as FB
+    if not request.is_json:
+        return jsonify({"ok": False, "message": "JSON required"}), 415
+    b = request.get_json() or {}
+    cid = b.get("capture_id")
+    if cid and not re.fullmatch(r"fb_[0-9a-f]{12}", str(cid)):
+        return jsonify({"ok": False, "message": "bad capture id"}), 400
+    try:
+        item = FB.capture(_conn(), b.get("category") or "", b.get("note") or "", origin="hub",
+                          target_kind=b.get("target_kind") or "general", target_id=(str(b["target_id"])[:120] if b.get("target_id") else None),
+                          code=(str(b["code"])[:20] if b.get("code") else None),
+                          signal_id=(str(b["signal_id"])[:64] if b.get("signal_id") else None),
+                          page=(str(b["page"])[:120] if b.get("page") else None), capture_id=cid,
+                          rating=b.get("rating"), severity=b.get("severity"))
+    except FB.FeedbackError as e:
+        return jsonify({"ok": False, "message": str(e)}), 400
+    return jsonify({"ok": True, "capture_id": item["capture_id"]})
+
+
+@app.route("/api/feedback/<cid>", methods=["POST"])
+def api_feedback_revise(cid):
+    """Triage: change status / severity / category / linked experiment. Each change is a revision with your reason."""
+    from src.feedback import store as FB
+    if not request.is_json:
+        return jsonify({"ok": False, "message": "JSON required"}), 415
+    b = request.get_json() or {}
+    changes = {k: (b[k] or None) for k in FB.MUTABLE if k in b}
+    conn = _conn()
+    try:
+        item = FB.revise(conn, cid, changes, why=(b.get("why") or "").strip(), actor="you", origin="hub")
+    except FB.FeedbackError as e:
+        return jsonify({"ok": False, "message": str(e)}), 400
+    if item.get("status") in ("done", "rejected") and str(item.get("experiment_id") or "").startswith("EXP-"):
+        from src.governance import experiments as EX      # K11-c: the experiment's closure is logged with the reason
+        EX.close_manual(conn, item["experiment_id"], item["status"], (b.get("why") or "").strip())
+    return jsonify({"ok": True, "item": item})
+
+
+@app.route("/api/feedback/<cid>/experiment", methods=["POST"])
+def api_feedback_experiment(cid):
+    """K11-c: turn a triaged feedback item into an experiment ID in the registry. Testing still goes through research
+    or the lab like any other idea; this only records that the question is being tested and where."""
+    from src.feedback import store as FB
+    from src.governance import experiments as EX
+    if not request.is_json:
+        return jsonify({"ok": False, "message": "JSON required"}), 415
+    conn = _conn()
+    item = next((i for i in FB.items(conn, limit=10000) if i["capture_id"] == cid), None)
+    if not item:
+        return jsonify({"ok": False, "message": "no such feedback item"}), 404
+    if item["status"] == "new":
+        return jsonify({"ok": False, "message": "triage it first (set a status other than New)"}), 409
+    rid = EX.open_manual(conn, "feedback", cid, item.get("note") or item.get("category") or "", item.get("code"))
+    why = (request.get_json() or {}).get("why") or "opened an experiment for it"
+    item = FB.revise(conn, cid, {"experiment_id": rid, "status": "testing"}, why=why, actor="you", origin="hub")
+    return jsonify({"ok": True, "experiment_id": rid, "item": item})
+
+
+@app.route("/api/feedback/conflict/<int:inbox_id>", methods=["POST"])
+def api_feedback_conflict(inbox_id):
+    """Settle a hub-vs-mirror conflict: keep the hub's version (re-sent to the mirror) or take the mirror's."""
+    from src.feedback import outbox
+    from src.feedback import store as FB
+    if not request.is_json:
+        return jsonify({"ok": False, "message": "JSON required"}), 415
+    keep = (request.get_json() or {}).get("keep")
+    conn = _conn()
+    row = conn.execute("SELECT * FROM fb_inbox WHERE id = ? AND result = 'conflict'", (inbox_id,)).fetchone()
+    if not row or keep not in ("hub", "mirror"):
+        return jsonify({"ok": False, "message": "no such open conflict"}), 400
+    payload = json.loads(row["payload_json"] or "{}")
+    if keep == "mirror":
+        from src.feedback.inbound import EDITABLE, _norm
+        ch = {f: _norm(f, payload[f]) for f in EDITABLE if f in payload and _norm(f, payload[f]) != "__bad__"}
+        FB.revise(conn, row["capture_id"], ch, why=f"conflict settled: kept the {row['source']} version", actor="you", origin="hub")
+    else:
+        outbox.enqueue_item(conn, FB.get(conn, row["capture_id"]), "conflict-keep-hub")
+    conn.execute("UPDATE fb_inbox SET result = ? WHERE id = ?", (f"resolved_{keep}", inbox_id))
+    conn.commit()
+    return jsonify({"ok": True})
+
+
+@app.route("/knowledge")
+def knowledge_page():
+    from src.feedback import inbound, outbox
+    from src.feedback import store as FB
+    conn = _conn()
+    st, cat, code = request.args.get("status") or None, request.args.get("category") or None, request.args.get("code") or None
+    rows = FB.items(conn, st, cat, code, limit=200)
+    for r in rows:
+        r["revisions"] = FB.revisions(conn, r["capture_id"])
+        if r.get("signal_id"):
+            from src.governance import ledger as GL
+            from src.governance import policy as GP
+            d = GL.latest_decision(conn, r["signal_id"], r.get("code") or "")
+            if d:
+                d["reasons"] = json.loads(d.pop("reasons_json") or "[]")
+                d["tone"] = GP.TONE.get(d["status"], "m")
+            r["decision"] = d
+    return render_template("knowledge.html", active="knowledge", rows=rows, counts=FB.counts(conn), FB=FB,
+                           f={"status": st, "category": cat, "code": code}, sync=outbox.health(conn),
+                           conflicts=inbound.conflicts(conn))
 
 
 @app.route("/api/governance", methods=["POST"])
@@ -541,10 +725,28 @@ def api_governance():
     conn = _conn()
     b = request.get_json() or {}
     scope, action, why = (b.get("scope") or "").strip(), b.get("action"), (b.get("reason") or "").strip()
-    if "|" not in scope or not action:
-        return jsonify({"ok": False, "message": "bad request"}), 400
     if len(why) < 4:
         return jsonify({"ok": False, "message": "Write a short reason - it's kept in the audit trail."}), 400
+    if action == "policy":
+        # your own limits: kill switch and the optional cooldown after a losing live trade. Logged, append-only.
+        from src.governance import ledger as GL
+        cur = kv_get(conn, "settings", {}) or {}
+        gov = cur.setdefault("governance", {})
+        changes = {}
+        if "kill_switch" in b:
+            gov["kill_switch"] = changes["kill_switch"] = bool(b["kill_switch"])
+        if "loss_cooldown_h" in b:
+            try:
+                gov["loss_cooldown_h"] = changes["loss_cooldown_h"] = max(0.0, min(72.0, float(b["loss_cooldown_h"])))
+            except (TypeError, ValueError):
+                return jsonify({"ok": False, "message": "cooldown must be a number of hours"}), 400
+        if not changes:
+            return jsonify({"ok": False, "message": "nothing to change"}), 400
+        kv_set(conn, "settings", cur)
+        GL.add_event(conn, "policy|*", "policy", "user", why, evidence=changes)
+        return jsonify({"ok": True, **changes})
+    if "|" not in scope or not action:
+        return jsonify({"ok": False, "message": "bad request"}), 400
     try:
         if action == "approve":
             LC.approve(conn, scope, why, days=int(b.get("days") or 90), actor="user")
@@ -648,7 +850,8 @@ def lab():
                            closed=[t for t in allp if t["status"] not in ("open", "pending")][:60],
                            policies=paper.policy_stats(conn), edge=edge, log=log,
                            best=kv_get(conn, "best_policy"), auto_off=kv_get(conn, "auto_disabled", {}) or {},
-                           trained_at=kv_get(conn, "trained_at"), policy_names=paper.POLICIES)
+                           trained_at=kv_get(conn, "trained_at"), trained_engine=kv_get(conn, "trained_engine"),
+                           policy_names=paper.POLICIES)
 
 
 @app.route("/api/lab", methods=["POST"])
@@ -721,8 +924,49 @@ def research_page():
     for code, d in (store.get("instruments") or {}).items():
         insts.append({"code": code, **d, "evidence": RS.evidence_for(code),
                       "passed": [r for r in d.get("rows", []) if r.get("promoted")]})
+    from src.analyst import context_model as CM
+    from src.governance import experiments as EX
+    try:
+        exp = {"totals": EX.totals(conn), "runs": [r for r in EX.runs(conn, 30) if r["kind"] in ("lab", "research")][:12],
+               "manual": EX.manual(conn), "sources": EX.sources(conn), "SST": EX.SOURCE_STATUSES}
+    except Exception:
+        exp = {"totals": {}, "runs": [], "manual": [], "sources": [], "SST": {}}
+    regime = kv_get(conn, "regime_report") or {}
+    model = CM.load(conn) or {}
+    calib = (model.get("global") or model).get("calibration") if model else None
     return render_template("research.html", active="research", store=store, insts=insts, job=_RESEARCH_JOB,
-                           method=RS, n_presets=len(L.PRESETS), live=get_settings(conn).get("research_live", True))
+                           method=RS, n_presets=len(L.PRESETS), live=get_settings(conn).get("research_live", True),
+                           exp=exp, regime=regime, calib=calib)
+
+
+@app.route("/api/sources", methods=["POST"])
+def api_sources_add():
+    """K12-a: record an outside idea as an untrusted, testable claim. It can't promote, approve or alert anything."""
+    from src.governance import experiments as EX
+    if not request.is_json:
+        return jsonify({"ok": False, "message": "JSON required"}), 415
+    b = request.get_json() or {}
+    try:
+        sid = EX.add_source(_conn(), b.get("url"), b.get("hypothesis"), b.get("author"), b.get("published"), b.get("title"), b.get("market"))
+    except ValueError as e:
+        return jsonify({"ok": False, "message": str(e)}), 400
+    return jsonify({"ok": True, "id": sid})
+
+
+@app.route("/api/sources/<int:sid>", methods=["POST"])
+def api_sources_update(sid):
+    from src.governance import experiments as EX
+    if not request.is_json:
+        return jsonify({"ok": False, "message": "JSON required"}), 415
+    b = request.get_json() or {}
+    conn = _conn()
+    try:
+        if b.get("action") == "experiment":
+            return jsonify({"ok": True, "experiment_id": EX.source_experiment(conn, sid)})
+        EX.set_source_status(conn, sid, b.get("status"), (b.get("note") or "").strip())
+    except ValueError as e:
+        return jsonify({"ok": False, "message": str(e)}), 400
+    return jsonify({"ok": True})
 
 
 @app.route("/api/research", methods=["GET", "POST"])
@@ -1086,14 +1330,14 @@ def journal():
                 want = "long" if t["direction"] == "buy" else "short"
                 cand = next((c for c in rep["candidates"] if c["direction"] == want), None)
                 kbias, ktf = rep.get("bias"), (cand or {}).get("timeframe") or rep.get("exec_tf")
-                kconf, kplan = rep.get("confidence"), (f"{cand['setup_name']} {want} · {cand['timeframe']} · {cand['confidence']}%" if cand else None)
+                kconf, kplan = rep.get("confidence"), (f"{cand['setup_name']} {want} · {cand['timeframe']} · score {cand['confidence']}" if cand else None)
                 if cand:
                     align = "aligned"
                     suggest = cand["setup_name"]
-                    note = f"Aligned with Kora: {cand['setup_name']} {want} was live at entry ({cand['confidence']}% confidence, {cand['levels_text']})."
+                    note = f"Aligned with Kora: {cand['setup_name']} {want} was live at entry (setup score {cand['confidence']}, {cand['levels_text']})."
                 elif rep["bias"] != "Neutral" and (rep["bias"] == "Bullish") != (want == "long"):
                     align = "against"
-                    note = f"Against Kora's {rep['bias'].lower()} bias ({rep['confidence']}%) at entry — no matching setup was active."
+                    note = f"Against Kora's {rep['bias'].lower()} bias (conviction {rep['confidence']}) at entry — no matching setup was active."
                 else:
                     align = "discretionary"
                     note = f"Discretionary — Kora had no {want} setup at entry (bias {rep['bias'].lower()}, regime {rep['regime']['primary'].lower()})."
@@ -1250,7 +1494,7 @@ def backtests_view():
             runs.append({"filename": path.name, "symbol": d.get("code") or d.get("symbol"), "range": d.get("candle_range", {}),
                          "stats": d.get("stats", {}), "starting_balance": d.get("starting_balance"),
                          "ending_balance": d.get("ending_balance"), "kind": d.get("kind", "csv"), "tf": d.get("tf"),
-                         "days": d.get("days")})
+                         "days": d.get("days"), "engine": d.get("engine_version")})
     from src.analyst.setups import SETUP_NAMES
     return render_template("backtests.html", active="backtests", runs=runs, catalog=instruments(),
                            setup_names=SETUP_NAMES, watched=__import__("src.analyst.config", fromlist=["x"]).watchlist_codes())
@@ -1381,6 +1625,43 @@ def _fetch_chart_candles(conn, meta: dict, tf: str, count: int) -> list[dict]:
     return candles
 
 
+def position_overlays(conn, code: str) -> list[dict]:
+    """K09-a: your open positions as solid, read-only lines, with money and R where the stop is known.
+    Live and demo both shown; demo is labelled. Nothing here can move or close anything."""
+    from src.store import accounts as AC
+    try:
+        pos = [p for p in AC.all_positions(conn) if (p.get("code") or p.get("symbol")) == code]
+    except Exception:
+        pos = [p for p in kv_get(conn, "positions", []) or [] if p.get("code") == code]
+    try:
+        equity = (kv_get(conn, "account") or {}).get("equity")
+        pos = D.enrich_positions(conn, pos, equity)
+    except Exception:
+        pass
+    out = []
+    for p in pos:
+        buy = p["direction"] == "buy"
+        tag = "Your " + ("demo " if p.get("acct_kind") == "demo" else "") + p["direction"].upper() + (f" {p['volume']}" if p.get("volume") else "")
+        o, sl, tp, cur = p.get("open_price"), p.get("stop_loss"), p.get("take_profit"), p.get("current_price")
+        risk = abs(o - sl) if o is not None and sl else None
+        r_now = ((cur - o) if buy else (o - cur)) / risk if risk and cur is not None else None
+        pnl = (p.get("profit") or 0) + (p.get("swap") or 0)
+        lab = tag + f" {D.smoney(pnl)}" + (f" {r_now:+.2f}R" if r_now is not None else "")
+        common = {"pos": True, "kind": "position", "width": 1.8}
+        out.append({**common, "price": o, "label": lab, "color": "#9bd35a" if buy else "#ff6b61", "dash": False})
+        if sl:
+            m = f" {D.smoney(p['to_stop'])}" if p.get("to_stop") is not None else ""
+            out.append({**common, "price": sl, "label": f"Your SL{m} (-1R)", "color": "#ff6b61", "dash": False, "width": 1.2})
+        if tp:
+            rr = abs(tp - o) / risk if risk else None
+            m = f" +{D.money(p['to_target'])}" if p.get("to_target") is not None else ""
+            out.append({**common, "price": tp, "label": f"Your TP{m}" + (f" (+{rr:.1f}R)" if rr else ""), "color": "#9bd35a",
+                        "dash": False, "width": 1.2})
+        if not sl:
+            out[-1 if not tp else -2]["label"] += " · no stop"
+    return out
+
+
 @app.route("/api/chart/<code>")
 def api_chart(code):
     code = code.upper()
@@ -1396,24 +1677,19 @@ def api_chart(code):
     except Exception as e:
         print(f"chart candles failed for {code}: {e}", file=sys.stderr)
         return jsonify({"error": f"Couldn't fetch candles: {e}"}), 502
-    overlays = []
-    for p in kv_get(conn, "positions", []) or []:
-        if p["code"] == code:
-            overlays.append({"price": p["open_price"], "label": f"ENTRY {p['direction'].upper()}", "color": "#93c93f" if p["direction"] == "buy" else "#e0655f", "dash": False})
-            if p.get("stop_loss"):
-                overlays.append({"price": p["stop_loss"], "label": "SL", "color": "#e0655f", "dash": True})
-            if p.get("take_profit"):
-                overlays.append({"price": p["take_profit"], "label": "TP", "color": "#93c93f", "dash": True})
+    overlays = position_overlays(conn, code)
     rep = latest_analyses(conn).get(code)
     plan, levels = None, []
     if rep:
         if rep["candidates"]:
             c = rep["candidates"][0]
-            plan = {"title": c["title"], "confidence": c["confidence"], "grade": c["grade"], "levels": c["levels_text"],
+            plan = {"title": c.get("title") or f"{c.get('setup_name')} {c.get('direction')}", "confidence": c["confidence"],
+                    "grade": c["grade"], "levels": c.get("levels_text"),
                     "entry": c["entry"], "stop": c["stop"], "tp1": c["tp1"], "rr1": c["rr1"]}
-            for v, lab, col in ((c["entry"], "KORA ENTRY", "#29abe2"), (c["stop"], "KORA SL", "#e0655f"),
-                                (c["tp1"], "KORA TP1", "#93c93f"), (c["tp2"], "KORA TP2", "#93c93f")):
-                overlays.append({"price": v, "label": lab, "color": col, "dash": True, "kora": True})
+            for v, lab, col in ((c["entry"], "Kora plan entry", "#29abe2"), (c["stop"], "Kora plan SL", "#e0655f"),
+                                (c["tp1"], "Kora plan TP1", "#93c93f"), (c.get("tp2"), "Kora plan TP2", "#93c93f")):
+                if v is not None:     # hypothetical: dashed and faint, never confused with your real position
+                    overlays.append({"price": v, "label": lab, "color": col, "dash": True, "kora": True, "kind": "plan"})
         levels = [{"price": lv["price"], "kind": lv["kind"], "tf": lv["tf"]} for lv in rep["key_levels"][:8]]
     trades = [{k: t[k] for k in ("open_time", "close_time", "open_price", "close_price", "direction", "pnl")}
               for t in get_trades(conn) if t["symbol"] in (meta["symbol"], code)
@@ -1421,6 +1697,53 @@ def api_chart(code):
     return jsonify({"code": code, "name": meta["name"], "digits": meta["digits"], "tf": tf, "trades": trades,
                     "candles": candles, "overlays": overlays, "levels": levels, "plan": plan,
                     "bias": rep["bias"] if rep else None})
+
+
+@app.route("/api/replay-practice", methods=["GET", "POST"])
+def api_replay_practice():
+    """K13-a: practice trades from replay mode. Stored apart (kv replay_practice) and labelled practice: they never
+    enter the journal, your stats, the playbook or any evidence."""
+    conn = _conn()
+    rows = kv_get(conn, "replay_practice", []) or []
+    if request.method == "POST":
+        if not request.is_json:
+            return jsonify({"ok": False, "message": "JSON required"}), 415
+        b = request.get_json() or {}
+        try:
+            row = {"label": "practice", "code": str(b["code"]).upper()[:20], "tf": str(b.get("tf") or "")[:4],
+                   "direction": "buy" if b.get("direction") == "buy" else "sell", "entry": float(b["entry"]), "stop": float(b["stop"]),
+                   "tp": float(b["tp"]), "entered_at": str(b.get("entered_at") or "")[:40], "exit_at": str(b.get("exit_at") or "")[:40],
+                   "r": max(-5.0, min(5.0, float(b["r"]))), "saved_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+        except (KeyError, TypeError, ValueError):
+            return jsonify({"ok": False, "message": "incomplete practice trade"}), 400
+        rows = (rows + [row])[-500:]
+        kv_set(conn, "replay_practice", rows)
+    rs = [x["r"] for x in rows]
+    return jsonify({"ok": True, "summary": {"n": len(rs), "avg_r": (sum(rs) / len(rs)) if rs else 0.0,
+                                            "wins": sum(1 for x in rs if x > 0), "label": "practice"}, "recent": rows[-10:]})
+
+
+@app.route("/api/line-alerts", methods=["GET", "POST"])
+def api_line_alerts():
+    """K13-b: your own price-line alerts. Informational only: never a plan, a decision or an order."""
+    from src.analyst import line_alerts as LA
+    conn = _conn()
+    if request.method == "GET":
+        return jsonify({"alerts": LA.listing(conn, request.args.get("code"))})
+    if not request.is_json:
+        return jsonify({"ok": False, "message": "JSON required"}), 415
+    b = request.get_json() or {}
+    if b.get("action") == "remove":
+        return jsonify({"ok": LA.remove(conn, str(b.get("id") or ""))})
+    code = str(b.get("code") or "").upper()
+    if code not in by_code():
+        return jsonify({"ok": False, "message": "unknown instrument"}), 400
+    try:
+        a = LA.add(conn, code, b.get("price"), b.get("kind") or "touch", b.get("tf") or "M15", b.get("hours") or 24,
+                   b.get("note") or "", current=(get_quotes(conn).get(code) or {}).get("price"))
+    except (TypeError, ValueError) as e:
+        return jsonify({"ok": False, "message": str(e)}), 400
+    return jsonify({"ok": True, "alert": a})
 
 
 @app.route("/api/drawings", methods=["GET", "POST"])
@@ -1501,6 +1824,15 @@ def _growth_ctx(conn) -> dict:
         return {}
 
 
+def _decision_packet(d: dict | None) -> dict:
+    """What the chat may say about eligibility: the deterministic decision, never its own judgement."""
+    if not d:
+        return {"status": "NOT_CHECKED", "meaning": "not checked against the live gates: treat as watch only"}
+    return {"status": d.get("status"), "label": d.get("label"), "eligible_for_live_review": bool(d.get("actionable")),
+            "reasons": [r.get("message") for r in (d.get("reasons") or [])][:6], "evaluated_at": d.get("evaluated_at"),
+            "expires_at": d.get("expires_at"), "policy_version": d.get("policy_version")}
+
+
 def _chat_context(conn, question: str | None = None) -> dict:
     trades = get_trades(conn)
     acct = D.account_state(conn, trades)
@@ -1529,8 +1861,10 @@ def _chat_context(conn, question: str | None = None) -> dict:
                           for t in trades[-10:]],
         "kora_analysis": {code: {"price": r["price"], "bias": r["bias"], "confidence": r["confidence"],
                                  "regime": r["regime"]["primary"], "verdict": r["verdict"],
+                                 "decision": _decision_packet(r.get("decision")),
                                  "setups": [{k: c[k] for k in ("title", "confidence", "grade", "levels_text", "confluence", "against", "invalidation")}
-                                            | {"track_record": c["calibration"]["note"]} for c in r["candidates"][:2]],
+                                            | {"track_record": c["calibration"]["note"], "decision": _decision_packet(c.get("decision"))}
+                                            for c in r["candidates"][:2]],
                                  "event_risk": (r["fundamentals"].get("event_risk") or {}).get("text"),
                                  "fundamental_notes": r["fundamentals"].get("notes", [])[:3],
                                  "analysed_at": r["_created_at"]}
@@ -1566,9 +1900,9 @@ def _trade_context(conn, trade_id: str):
             want = "long" if t["direction"] == "buy" else "short"
             cand = next((c for c in rep["candidates"] if c["direction"] == want), None)
             if cand:
-                align, note = "aligned", f"{cand['setup_name']} {want} live ({cand['confidence']}%): {cand['levels_text']}"
+                align, note = "aligned", f"{cand['setup_name']} {want} live (score {cand['confidence']}): {cand['levels_text']}"
             elif rep["bias"] != "Neutral" and (rep["bias"] == "Bullish") != (want == "long"):
-                align, note = "against", f"Kora's bias was {rep['bias'].lower()} ({rep['confidence']}%), no {want} setup"
+                align, note = "against", f"Kora's bias was {rep['bias'].lower()} (conviction {rep['confidence']}), no {want} setup"
             else:
                 align, note = "discretionary", f"No {want} setup; bias {rep['bias'].lower()}, regime {rep['regime']['primary'].lower()}"
     similar = [x for x in get_trades(conn) if x["symbol"] == t["symbol"] and x["direction"] == t["direction"] and x["id"] != trade_id]
@@ -1603,6 +1937,7 @@ def api_trade_review():
     if flags:
         rv["habits"] = flags
         rv["improve"] = [f"Habit: {f}" for f in flags] + list(rv.get("improve") or [])
+    rv["axes"] = coach.separate(rv, t)          # K11-a: decision quality, process adherence and market outcome, apart
     q = (body.get("question") or "").strip()
     text = coach.answer_question(rv, q) if q else coach.as_text(rv)
     used_llm = False
@@ -1747,7 +2082,7 @@ def api_settings():
                     nn[kk] = max(1, min(48, int(vv)))
                 else:
                     nn[kk] = bool(vv)
-        elif k in ("research_live", "learn_from_demo", "growth_mode"):
+        elif k in ("research_live", "learn_from_demo", "growth_mode", "readiness_checklist"):
             cur[k] = bool(v)
         elif k == "rest_days" and isinstance(v, list):
             cur[k] = sorted({int(d) for d in v if str(d).isdigit() and 0 <= int(d) <= 6})
@@ -1774,6 +2109,11 @@ def api_settings():
             cur[k] = [c for c in v if c in by_code()]
         elif k == "research_universe" and isinstance(v, list):
             cur[k] = [c for c in dict.fromkeys(str(x).upper() for x in v) if c in by_code()][:30]
+        elif k == "llm_budget" and isinstance(v, dict):
+            lb = cur.setdefault("llm_budget", dict(DEFAULT_SETTINGS["llm_budget"]))
+            for kk, lo, hi in (("daily_tokens", 10_000, 5_000_000), ("monthly_tokens", 100_000, 100_000_000), ("daily_calls", 10, 5000)):
+                if kk in v:
+                    lb[kk] = max(lo, min(hi, int(v[kk])))
         elif k == "autopilot" and isinstance(v, dict):
             ap = {**DEFAULT_SETTINGS["autopilot"], **(cur.get("autopilot") or {})}
             for kk in ("enabled", "auto_promote"):

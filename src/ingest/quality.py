@@ -1,0 +1,130 @@
+"""Candle integrity (K06): finished bars only, and quality checks per symbol and timeframe.
+
+`closed_bars` separates the bar that is still forming from the bars that have finished. Signals are only ever
+evaluated on finished bars (a forming bar can paint a setup that is gone when it closes); the forming bar is
+kept for the live price only.
+
+`check` reports gaps, duplicates, out-of-order timestamps and impossible or outlier bars. Weekend and daily
+maintenance breaks are expected for FX, metals and indices and are counted separately; synthetic indices and
+crypto trade 24/7, so any gap there is unexpected.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+TF_MIN = {"M1": 1, "M5": 5, "M15": 15, "M30": 30, "H1": 60, "H4": 240, "D1": 1440, "W1": 10080}
+ALWAYS_OPEN_KINDS = {"synthetics", "synthetic", "crypto"}   # trade 24/7: any gap is unexpected
+
+
+def _t(s: str) -> datetime:
+    d = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+
+def closed_bars(candles: list[dict], tf: str, now: datetime | None = None) -> tuple[list[dict], dict | None]:
+    """(finished bars, forming bar or None). A bar is finished once its open time + the timeframe has passed."""
+    if not candles:
+        return [], None
+    now = now or datetime.now(timezone.utc)
+    last = candles[-1]
+    try:
+        forming = _t(last["time"]) + timedelta(minutes=TF_MIN.get(tf, 60)) > now
+    except (KeyError, ValueError):
+        return candles, None
+    return (candles[:-1], last) if forming else (candles, None)
+
+
+def _expected_break(a: datetime, b: datetime, synthetic: bool) -> bool:
+    """A gap that the market's own hours explain: the FX/metals weekend (Fri ~21:00 -> Sun ~22:00 UTC) and the
+    daily roll-over pause. Synthetics never close, so nothing is expected for them."""
+    if synthetic:
+        return False
+    if a.weekday() >= 4 and (b - a) <= timedelta(days=3, hours=2) and (a.weekday() == 4 and a.hour >= 19 or a.weekday() >= 5):
+        return True
+    return (b - a) <= timedelta(hours=2, minutes=5) and a.hour in (19, 20, 21, 22, 23)
+
+
+def check(candles: list[dict], tf: str, kind: str = "", now: datetime | None = None) -> dict:
+    """Quality report for one series. Never modifies the candles."""
+    step = timedelta(minutes=TF_MIN.get(tf, 60))
+    synthetic = (kind or "").lower() in ALWAYS_OPEN_KINDS
+    out = {"tf": tf, "bars": len(candles), "duplicates": 0, "out_of_order": 0, "gaps": 0, "expected_breaks": 0,
+           "largest_gap_bars": 0, "bad_bars": 0, "outliers": 0, "first": None, "last": None, "stale_minutes": None,
+           "issues": []}
+    if not candles:
+        out["issues"].append("no candles")
+        return out
+    out["first"], out["last"] = candles[0]["time"], candles[-1]["time"]
+    seen, prev = set(), None
+    ranges = []
+    for k, c in enumerate(candles):
+        try:
+            t = _t(c["time"])
+        except (KeyError, ValueError):
+            out["bad_bars"] += 1
+            continue
+        if c["time"] in seen:
+            out["duplicates"] += 1
+        seen.add(c["time"])
+        o, h, lo, cl = (c.get(x) for x in ("open", "high", "low", "close"))
+        if None in (o, h, lo, cl) or h < lo or not (lo <= o <= h) or not (lo <= cl <= h):
+            out["bad_bars"] += 1
+        else:
+            rng = h - lo
+            if len(ranges) >= 50:
+                med = sorted(ranges[-100:])[len(ranges[-100:]) // 2]
+                if med > 0 and rng > 12 * med and not synthetic:
+                    out["outliers"] += 1
+            ranges.append(rng)
+        if prev is not None:
+            if t < prev:
+                out["out_of_order"] += 1
+            elif t - prev > step * 1.5:
+                if _expected_break(prev, t, synthetic) or (tf in ("D1", "W1") and not synthetic):
+                    out["expected_breaks"] += 1
+                else:
+                    out["gaps"] += 1
+                    out["largest_gap_bars"] = max(out["largest_gap_bars"], int((t - prev) / step) - 1)
+        prev = t if prev is None or t > prev else prev
+    now = now or datetime.now(timezone.utc)
+    try:
+        out["stale_minutes"] = max(0, int((now - _t(candles[-1]["time"])).total_seconds() // 60) - TF_MIN.get(tf, 60))
+    except ValueError:
+        pass
+    for key, one, many, note in (("duplicates", "duplicate timestamp", "duplicate timestamps", ""),
+                                 ("out_of_order", "timestamp out of order", "timestamps out of order", ""),
+                                 ("bad_bars", "impossible bar", "impossible bars", " (high below low, or open/close outside the range)"),
+                                 ("gaps", "unexpected gap", "unexpected gaps", ""),
+                                 ("outliers", "outlier bar", "outlier bars", " (range over 12× the recent median)")):
+        if out[key]:
+            out["issues"].append(f"{out[key]} {one if out[key] == 1 else many}{note}")
+    out["ok"] = not (out["duplicates"] or out["out_of_order"] or out["bad_bars"])
+    out["grade"] = "bad" if not out["ok"] else ("watch" if out["gaps"] or out["outliers"] else "good")
+    return out
+
+
+_COVERAGE_CACHE: dict = {}
+
+
+def coverage(metas: dict | None = None, max_age_s: float = 600, path=None) -> list[dict]:
+    """Quality report for every stored series (data/candles.db): source, depth, gaps and issues.
+    Cached for 10 minutes - it reads every candle."""
+    import time
+    from src.store import candles as CS
+    key = str(path)
+    hit = _COVERAGE_CACHE.get(key)
+    if hit and time.time() - hit[0] < max_age_s:
+        return hit[1]
+    metas = metas or {}
+    out = []
+    for st in CS.stats(path):
+        c = CS.load(st["src"], st["code"], st["tf"], path=path)
+        rep = check(c, st["tf"], (metas.get(st["code"]) or {}).get("kind", ""))
+        try:
+            days = round((_t(st["to"]) - _t(st["from"])).total_seconds() / 86400, 1)
+        except (TypeError, ValueError):
+            days = None
+        out.append({"code": st["code"], "tf": st["tf"], "src": st["src"], "days": days, **rep})
+    out.sort(key=lambda r: (r["code"], TF_MIN.get(r["tf"], 9999), r["src"]))
+    _COVERAGE_CACHE[key] = (time.time(), out)
+    return out

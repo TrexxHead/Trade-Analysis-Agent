@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
+{% from "_macros.html" import engine_tag %}
 <div class="screen">
   {% if my_strategies %}
   <div class="panel">
@@ -34,7 +35,7 @@
       <tbody>
       {% for r in runs %}{% set s = r.stats %}
       <tr style="cursor:pointer" onclick="location.href='/backtests/{{ r.filename }}'">
-        <td>{% if r.kind == 'kora' %}<span class="tint b">Kora setups</span> <span class="faint">{{ r.tf }} · {{ r.days }}d</span>{% else %}<span class="tint m">CSV strategy</span>{% endif %}</td>
+        <td>{% if r.kind == 'kora' %}<span class="tint b">Kora setups</span> <span class="faint">{{ r.tf }} · {{ r.days }}d</span>{% else %}<span class="tint m">CSV strategy</span>{% endif %} {{ engine_tag(r.engine) }}</td>
         <td style="font-weight:600;color:#fff">{{ r.symbol }}</td>
         <td class="faint">{{ (r.range.start or '')[:10] }} → {{ (r.range.end or '')[:10] }}</td>
         <td>{{ s.trades if s.trades is defined else s.total_trades }}</td>

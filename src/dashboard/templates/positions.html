@@ -47,6 +47,7 @@
         <span class="mono c-{{ p.pnl_t }}" style="font-weight:600;text-align:right" data-live="pos:{{ p.id }}:pnl">{{ p.pnl_s }}</span>
       </a>
       <div class="posdetail" style="padding:6px 20px 18px 50px;gap:28px;flex-wrap:wrap;align-items:flex-end;background:var(--bg-sunk)">
+        <div><div class="note">Kora's read wrong?</div><span data-fb="position" data-fb-id="{{ p.id }}" data-fb-code="{{ p.code }}" style="margin-left:-6px"></span></div>
         <div><div class="note">Risk</div><div class="mono">{{ D.pct(p.risk_pct) if p.risk_pct is not none else 'uncapped' }} of equity</div></div>
         <div><div class="note">To stop</div><div class="mono c-r">{{ D.smoney(p.to_stop) }}</div></div>
         <div><div class="note">To target</div><div class="mono c-g">{{ D.smoney(p.to_target) }}</div></div>

@@ -63,7 +63,12 @@ def main():
             if len(h1) < 400:
                 print("  not enough history - skipped")
                 continue
-            rows = train_instrument(h1, m)
+            try:
+                from src.analyst import spreads
+                spread = float(spreads.typical(conn, m["code"]) or 0.0)
+            except Exception:
+                spread = 0.0
+            rows = train_instrument(h1, m, spread=spread)
             save_setup_stats(conn, m["code"], rows, "H1", args.days)
             for r in rows:
                 print(f"  {r['setup']:<17} {r['direction']:<5} n={r['n']:<4} hit={r['wins'] / r['n']:.0%}  exp={r['expectancy']:+.2f}R")
@@ -74,6 +79,8 @@ def main():
             print(f"  {m['code']} failed: {e}", file=sys.stderr)
     from src.store.db import kv_set
     kv_set(conn, "trained_source", resolve_source_name())
+    from src.sim.engine import ENGINE_VERSION
+    kv_set(conn, "trained_engine", ENGINE_VERSION)
     add_decision(conn, f"TRAIN — calibrated {len(todo)} instrument(s) on {args.days}d of H1", "b",
                  "Replayed every setup detector bar-by-bar with no lookahead and recorded TP1/stop outcomes. "
                  + ("; ".join(summary) if summary else "No instrument had enough history."))

@@ -13,9 +13,10 @@ universe):
 3. ROBUSTNESS - nudge each survivor's numbers (periods, levels, stop) a little; a real edge
    survives its neighbours, a lucky parameter doesn't. 2 of 3 neighbours must stay positive.
 4. VALIDATION (next 25%) - must stay positive on data it never saw.
-5. HOLDOUT (final 25%, looked at once) - >= 15 trades, positive, and >= 80% bootstrap confidence
-   computed on the holdout trades ONLY, after a multiple-testing haircut for every idea that reached
-   this stage. Near-duplicates (same trigger + trend filter on the same market/timeframe) are dropped.
+5. HOLDOUT (final 25%) - >= 15 trades, positive, and >= 90% confidence that the average is above zero,
+   computed on the holdout trades ONLY (the worse of a day-block bootstrap and a day-clustered t-test),
+   after a multiple-testing haircut for every holdout test in the whole lab run plus this family's
+   earlier looks at the same window (a holdout seen before is not unseen). Near-duplicates (same trigger + trend filter on the same market/timeframe) are dropped.
 6. FORWARD TEST - a strategy that passes is "born" in Training. From then on, every run re-tests
    it ONLY on candles that printed after its birth: a true out-of-sample record. Live scans on
    your watchlist also forward-test it.
@@ -42,7 +43,10 @@ from src.store.db import add_decision, kv_get, kv_set
 KEY_STRATS = "kora_strategies"
 KEY_LOG = "autopilot"
 MAX_ACTIVE = 30
-BIRTH_CONF = 0.80        # holdout-only bootstrap confidence, after the multiple-testing haircut
+BIRTH_CONF = 0.90        # holdout-only confidence (worse of day-block bootstrap and clustered t), after a run-wide
+                         # multiple-testing haircut. Raised from 0.80 (Dec 2026): on 30 random walks (1,200 pure-noise
+                         # ideas) 0.80 birthed 2 strategies. A per-search haircut still let noise through at 0.90, so the
+                         # haircut now counts the whole run (tests/test_research_science.py keeps checking).
 MIN_HOLDOUT_N = 15
 SLIP_ATR = 0.05          # stop fills land 5% of an ATR beyond the stop (see rules.simulate)
 STYLE_TF = {"scalp": ["M5"], "intraday": ["M15", "H1"], "swing": ["H4"]}
@@ -216,11 +220,23 @@ def _sid(params: dict, code: str) -> str:
 
 # ------------------------------------------------------------------ the research pipeline for one dataset
 def search(code: str, meta: dict, tf: str, candles: list[dict], cost: float, budget_s: float, seed: int,
-           extra_ideas: list[dict] | None = None, n_random: int = 40) -> dict:
-    from src.analyst.research import bootstrap_p, sidak
+           extra_ideas: list[dict] | None = None, n_random: int = 40, conn=None, defer: bool = False) -> dict:
+    """Discovery -> robustness -> validation -> holdout on one dataset. With `conn`, every candidate is written to the
+    experiment registry (rejects included) and every holdout look to the holdout log (K07-a/b).
+
+    Windows are purged: the last `max_hold` bars before the next window are left out of the earlier one, so no trade
+    that was still open can leak results across the boundary (K07-d). Birth confidence comes from the holdout alone,
+    resampled by whole days (K07-c), with a multiple-testing haircut that also counts this family's earlier looks at
+    the same holdout (a holdout seen before is not unseen).
+
+    With defer=True the birth decision is left to judge(), so run() can haircut for every holdout test in the whole
+    lab run (many markets and timeframes), not just this one search's."""
+    from src.governance import experiments as EX
+    from src.governance.robust import conservative_p, purged_cut
     rnd = random.Random(seed)
     n = len(candles)
-    out = {"code": code, "tf": tf, "tried": 0, "discovery": 0, "robust": 0, "validated": 0, "holdout": 0, "born": []}
+    out = {"code": code, "tf": tf, "tried": 0, "discovery": 0, "robust": 0, "validated": 0, "holdout": 0, "born": [],
+           "finalists": [], "holdout_tests": 0}
     if n < 1500:
         return out
     a_end, b_end = int(n * 0.5), int(n * 0.75)
@@ -228,60 +244,126 @@ def search(code: str, meta: dict, tf: str, candles: list[dict], cost: float, bud
     t0 = time.time()
     ideas = [dict(i, origin=i.get("origin", "claude")) for i in (extra_ideas or [])]
     ideas += [dict(random_idea(rnd, tf), origin="autopilot") for _ in range(n_random)]
+    run_id = None
+    if conn is not None:
+        run_id = EX.start_run(conn, "lab", code, tf, seed=seed, bars=n, dataset=R.dataset_hash(candles),
+                              costs={"spread": cost, "slip_atr": SLIP_ATR},
+                              windows={"discovery": [candles[210]["time"], candles[a_end - 1]["time"]],
+                                       "validation": [candles[a_end]["time"], candles[b_end - 1]["time"]],
+                                       "holdout": [candles[b_end]["time"], candles[-1]["time"]], "purge": "max_hold bars"})
+
+    def rec(idea, stage, status, reasons=None, **results):
+        if run_id:
+            EX.record(conn, run_id, family=_family({**idea, "code": code, "tf": tf}), params=idea["params"],
+                      origin=idea.get("origin"), stage=stage, status=status, reasons=reasons, results=results)
+
+    def purge_of(params):
+        return int(R.norm(params).get("max_hold", 48) or 48)
+
     stage = []
     for idea in ideas:
         if time.time() - t0 > budget_s:
             break
         idea["params"]["entry_tf"] = tf
         try:
-            st = evaluate(ctx, candles, idea["params"], meta, cost, 210, a_end)
+            st = evaluate(ctx, candles, idea["params"], meta, cost, 210, purged_cut(a_end, purge_of(idea["params"])))
         except Exception:
             continue
         out["tried"] += 1
         if _good(st, 25):
             out["discovery"] += 1
             stage.append((idea, st))
+        else:
+            rec(idea, "discovery", "rejected", ["fewer than 25 trades, or expectancy / profit factor too low"], discovery=st)
     robust = []
     for idea, st in stage:
         if time.time() - t0 > budget_s * 1.3:
-            break
+            rec(idea, "robustness", "not_run", ["time budget ran out"], discovery=st)
+            continue
         ok = 0
         for _ in range(3):
             try:
-                nb = evaluate(ctx, candles, mutate(rnd, idea["params"]), meta, cost, 210, a_end)
+                nb = evaluate(ctx, candles, mutate(rnd, idea["params"]), meta, cost, 210, purged_cut(a_end, purge_of(idea["params"])))
             except Exception:
                 continue
             ok += 1 if nb["n"] >= 15 and (nb["expectancy"] or 0) > 0 else 0
         if ok >= 2:
             out["robust"] += 1
             robust.append((idea, st))
+        else:
+            rec(idea, "robustness", "rejected", [f"only {ok}/3 nudged versions stayed positive"], discovery=st)
     valid = []
     for idea, st in robust:
-        vb = evaluate(ctx, candles, idea["params"], meta, cost, a_end, b_end)
+        vb = evaluate(ctx, candles, idea["params"], meta, cost, a_end, purged_cut(b_end, purge_of(idea["params"])))
         if vb["n"] >= 10 and (vb["expectancy"] or 0) > 0:
             out["validated"] += 1
             valid.append((idea, st, vb))
+        else:
+            rec(idea, "validation", "rejected", ["not positive on the validation slice (or under 10 trades)"], discovery=st, validation=vb)
     m = max(1, len(valid))
     for idea, st, vb in valid:
         ho = evaluate(ctx, candles, idea["params"], meta, cost, b_end, None)
+        prior = 0
+        if run_id:
+            prior = EX.holdout_look(conn, run_id, code, tf, _family({**idea, "code": code, "tf": tf}), idea["params"],
+                                    candles[b_end]["time"], candles[-1]["time"])
         if ho["n"] < MIN_HOLDOUT_N or (ho["expectancy"] or 0) <= 0:
+            rec(idea, "holdout", "rejected", [f"holdout {ho['n']} trades, {ho['expectancy'] or 0:+.2f}R"], discovery=st,
+                validation=vb, holdout=ho)
             continue
-        # confidence from the untouched holdout ONLY: validation trades were used to select the idea, so counting them
-        # again would flatter it. Haircut for every candidate that reached the holdout.
-        conf = 1 - sidak(bootstrap_p(ho["rs"]), m)
+        # confidence from the untouched holdout ONLY (validation trades picked the idea): the worse of a day-block
+        # bootstrap and a day-clustered t-test. The multiple-testing haircut is applied in judge(), across every
+        # holdout test of the whole lab run when run() defers it, plus this family's earlier looks at the window.
+        out["finalists"].append({"idea": idea, "st": st, "vb": vb, "ho": ho, "prior": prior,
+                                 "p": conservative_p(ho["rs"], ho["times"])})
+    out["holdout_tests"] = len(valid)
+    out["run_id"], out["born_at"] = run_id, candles[-1]["time"]
+    if not defer:
+        judge(out, len(valid), code, tf, candles[-1]["time"], conn, run_id)
+    if run_id:
+        EX.finish_run(conn, run_id, out["tried"], {k: out[k] for k in ("tried", "discovery", "robust", "validated", "holdout")}
+                      | {"born": len(out["born"]), "holdout_tests": len(valid), "deferred": defer})
+    return out
+
+
+def judge(out: dict, m_total: int, code: str, tf: str, born_at: str, conn=None, run_id: str | None = None) -> list[dict]:
+    """Birth decision for a search's holdout finalists, haircut for `m_total` holdout tests (one search's, or the whole
+    lab run's) plus each family's earlier looks at the same window. Appends to out['born']; records every verdict."""
+    from src.analyst.research import sidak
+    from src.governance import experiments as EX
+    from src.governance.robust import cluster_stats
+    born = []
+    for f in out.pop("finalists", []):
+        idea, st, vb, ho, prior = f["idea"], f["st"], f["vb"], f["ho"], f["prior"]
+        conf = 1 - sidak(f["p"], max(1, m_total) + prior)
+        fam = _family({**idea, "code": code, "tf": tf})
+        res = {"discovery": st, "validation": vb, "holdout": ho}
         if conf < BIRTH_CONF:
+            if run_id:
+                EX.record(conn, run_id, family=fam, params=idea["params"], origin=idea.get("origin"), stage="holdout",
+                          status="rejected", results=res,
+                          reasons=[f"confidence {conf * 100:.0f}% after the haircut for {max(1, m_total)} holdout tests "
+                                   f"(needs {BIRTH_CONF * 100:.0f}%)" + (f"; holdout already seen {prior}x by this family" if prior else "")])
             continue
         out["holdout"] += 1
-        sid = _sid(idea["params"], code)
-        out["born"].append({
-            "id": sid, "code": code, "tf": tf, "params": idea["params"], "origin": idea["origin"],
-            "label": idea.get("label", ""), "born": candles[-1]["time"], "created_at": _now().isoformat(),
-            "evidence": {"discovery": {k: st[k] for k in ("n", "expectancy", "pf", "win_rate")},
-                         "validation": {k: vb[k] for k in ("n", "expectancy", "pf", "win_rate")},
-                         "holdout": {k: ho[k] for k in ("n", "expectancy", "pf", "win_rate")},
-                         "confidence": round(conf * 100, 1), "tested_ideas": out["tried"]},
-            "forward": {"n": 0, "won": 0, "avg_r": 0.0, "loss_streak": 0}, "status": "training"})
-    return out
+        cs = cluster_stats(ho["rs"], ho["times"])
+        if run_id:
+            EX.record(conn, run_id, family=fam, params=idea["params"], origin=idea.get("origin"), stage="born", status="born",
+                      results=res, reasons=[f"holdout {ho['expectancy']:+.2f}R over {ho['n']} trades, {conf * 100:.0f}% confidence "
+                                            f"after a haircut for {max(1, m_total)} holdout tests"])
+        b = {"id": _sid(idea["params"], code), "code": code, "tf": tf, "params": idea["params"], "origin": idea["origin"],
+             "label": idea.get("label", ""), "born": born_at, "created_at": _now().isoformat(),
+             "engine_version": R.ENGINE_VERSION, "experiment_run": run_id,
+             "evidence": {"discovery": {k: st[k] for k in ("n", "expectancy", "pf", "win_rate")},
+                          "validation": {k: vb[k] for k in ("n", "expectancy", "pf", "win_rate")},
+                          "holdout": {k: ho[k] for k in ("n", "expectancy", "pf", "win_rate")},
+                          "holdout_n_eff": cs["n_eff"], "holdout_days": cs["clusters"], "holdout_prior_looks": prior,
+                          "holdout_tests": max(1, m_total), "p_value": round(f["p"], 5),
+                          "confidence": round(conf * 100, 1), "tested_ideas": out["tried"]},
+             "forward": {"n": 0, "won": 0, "avg_r": 0.0, "loss_streak": 0}, "status": "training"}
+        out["born"].append(b)
+        born.append(b)
+    return born
 
 
 def forward_test(s: dict, candles: list[dict], meta: dict, cost: float) -> dict:
@@ -379,7 +461,7 @@ def run(conn, history_fn, cost_fn, settings: dict, budget_minutes: float = 12, s
     cursor = int(log.get("cursor", 0))
     rnd = random.Random(seed if seed is not None else int(time.time()))
     strats = kv_get(conn, KEY_STRATS, []) or []
-    summary = {"at": _now().isoformat(), "tried": 0, "discovery": 0, "robust": 0, "validated": 0, "born": [], "promoted": [],
+    summary = {"at": _now().isoformat(), "engine_version": R.ENGINE_VERSION, "tried": 0, "discovery": 0, "robust": 0, "validated": 0, "born": [], "promoted": [],
                "retired": [], "graduated": [], "instruments": [], "claude_ideas": 0}
     budget = budget_minutes * 60
 
@@ -404,6 +486,7 @@ def run(conn, history_fn, cost_fn, settings: dict, budget_minutes: float = 12, s
         claude = []
     summary["claude_ideas"] = len(claude)
     pairs = [(code, tf) for code in codes for tfs in STYLE_TF.values() for tf in tfs]
+    searches: list[dict] = []
     if pairs:
         i = cursor % len(pairs)
         while time.time() - t0 < budget * 0.9:
@@ -419,20 +502,29 @@ def run(conn, history_fn, cost_fn, settings: dict, budget_minutes: float = 12, s
             claude = [x for x in claude if x not in extra]
             best_own = [s for s in strats if s["code"] == code and s["tf"] == tf and s.get("status") in ("training", "live")][:2]
             extra += [{"params": mutate(rnd, s["params"]), "label": s.get("label", "") + " (mutation)", "origin": "mutation"} for s in best_own]
-            res = search(code, meta, tf, cnd, cost_fn(code), min(left, 120), rnd.randrange(10 ** 9), extra)
+            res = search(code, meta, tf, cnd, cost_fn(code), min(left, 120), rnd.randrange(10 ** 9), extra, conn=conn,
+                         defer=True)
             for k in ("tried", "discovery", "robust", "validated"):
                 summary[k] += res[k]
             summary["instruments"].append(f"{code} {tf}")
-            known = {s["id"] for s in strats}
-            family = {_family(s): s for s in strats if s.get("status") in ("training", "live")}
-            for b in sorted(res["born"], key=lambda b: -b["evidence"]["confidence"]):
-                if b["id"] not in known and _family(b) not in family:     # one per idea family (same trigger + trend)
-                    family[_family(b)] = b
-                    strats.append(b)
-                    summary["born"].append(f"{b['code']} {b['tf']}: {b['label']} ({b['evidence']['confidence']}%)")
+            searches.append(res)
             if i - cursor >= len(pairs):
                 break
         log["cursor"] = i % len(pairs)
+    # births are judged once the whole run is done: the haircut counts every holdout test across every market
+    m_total = sum(r.get("holdout_tests", 0) for r in searches)
+    summary["holdout_tests"] = m_total
+    known = {s["id"] for s in strats}
+    family = {_family(s): s for s in strats if s.get("status") in ("training", "live")}
+    for res in searches:
+        if not res.get("finalists"):
+            continue
+        for b in sorted(judge(res, m_total, res["code"], res["tf"], res["born_at"], conn, res.get("run_id")),
+                        key=lambda b: -b["evidence"]["confidence"]):
+            if b["id"] not in known and _family(b) not in family:     # one per idea family (same trigger + trend)
+                family[_family(b)] = b
+                strats.append(b)
+                summary["born"].append(f"{b['code']} {b['tf']}: {b['label']} ({b['evidence']['confidence']}%)")
 
     # 3) promote what the forward test has proven; retire what it has disproven; keep the list bounded
     for s in strats:
@@ -465,6 +557,11 @@ def run(conn, history_fn, cost_fn, settings: dict, budget_minutes: float = 12, s
                                                for k, v in summary.items()}])[-60:]
     log["last_at"] = summary["at"]
     kv_set(conn, KEY_LOG, log)
+    try:
+        from src.governance import experiments as EX
+        EX.prune(conn)
+    except Exception:
+        pass
     conn.execute("DELETE FROM kv WHERE key = 'autopilot_now'")
     conn.commit()
     add_decision(conn, f"AUTOPILOT — tested {summary['tried']} ideas, {len(summary['born'])} new strategies in training", "b",

@@ -41,7 +41,7 @@ COMMANDS = [("ltf", "Lower timeframes (M15/M5/M1), e.g. /ltf XAUUSD"), ("zone", 
             ("lab", "Kora's own research: what she invented and tested"),
             ("brief", "The brief, right now"), ("positions", "Your open trades + next step"),
             ("setups", "Best setups on the board, with their decision"), ("status", "Health, and why nothing is eligible"),
-            ("focus", "Today's 1% focus and streak"),
+            ("focus", "Today's 1% focus and streak"), ("feedback", "Tell Kora something, e.g. /feedback unclear the gold stop"),
             ("chart", "Chart snapshot, e.g. /chart XAUUSD"), ("mute", "Pause alerts, e.g. /mute 2 (hours)"),
             ("unmute", "Resume alerts"), ("help", "What I can do")]
 _started = False
@@ -129,7 +129,7 @@ def cmd_setups() -> str:
     for r, c in rows[:5]:
         d = r.get("digits", 2)
         side = "BUY" if c["direction"] == "long" else "SELL"
-        out.append(f"\n<b>{r['code']} {side}</b> · {SY.style_of(c)} ({c['timeframe']}) · {c['grade']}-grade {c['confidence']}%\n"
+        out.append(f"\n<b>{r['code']} {side}</b> · {SY.style_of(c)} ({c['timeframe']}) · {c['grade']}-grade · score {c['confidence']}\n"
                    f"Entry <b>{c['entry']:,.{d}f}</b> · SL <b>{c['stop']:,.{d}f}</b> · TP1 {c['tp1']:,.{d}f} ({c['rr1']}R) · TP2 {c['tp2']:,.{d}f} ({c['rr2']}R)\n"
                    f"{notify.esc(SY.call(c, s.get('min_rr', 2.0), s.get('appetite', 'bold')))}\n"
                    + _decision_line(c))
@@ -145,6 +145,35 @@ def _decision_line(c: dict) -> str:
     icon = "✅" if d.get("actionable") else "⛔"
     why = next((r["message"] for r in d.get("reasons") or []), "")
     return f"{icon} <b>{notify.esc(d.get('label') or d.get('status'))}</b>" + (f" - {notify.esc(why)}" if why else "")
+
+
+FB_WORDS = {"helpful": "helpful", "useful": "helpful", "good": "helpful", "unclear": "unclear", "confusing": "unclear",
+            "incorrect": "incorrect", "wrong": "incorrect", "missed": "missed_setup", "disagree": "disagree", "idea": "idea",
+            "bug": "bug", "broken": "bug"}
+FB_BUTTONS = [("👍 Helpful", "h", "helpful"), ("❓ Unclear", "u", "unclear"), ("✖ Wrong", "i", "incorrect"), ("🙅 Disagree", "d", "disagree")]
+
+
+def cmd_feedback(arg: str) -> str:
+    """/feedback [kind] note - kept word for word in the hub's Feedback page."""
+    from src.analyst import knowledge
+    from src.feedback import store as FB
+    text = (arg or "").strip()
+    if not text:
+        return ("Tell me what to improve: <code>/feedback your note</code>. Start with a kind if you like: "
+                "helpful, unclear, wrong, missed, disagree, idea or bug - e.g. <code>/feedback unclear why gold was watch-only</code>.")
+    first = text.split()[0].lower().strip(":,.")
+    cat = FB_WORDS.get(first)
+    note = text[len(text.split()[0]):].strip() if cat else text
+    codes = knowledge.mentioned_codes(note)
+    item = FB.capture(_conn(), cat or "idea", note, origin="telegram", code=codes[0] if codes else None)
+    return (f"Logged as <b>{FB.CATEGORIES[item['category']].lower()}</b> ({item['capture_id']}). "
+            "Your words are kept exactly as sent; you'll find it under Feedback in the hub.")
+
+
+def feedback_markup(signal_id: str | None) -> dict | None:
+    if not signal_id:
+        return None
+    return {"inline_keyboard": [[{"text": t, "callback_data": f"k:{signal_id}:{c}"} for t, c, _ in FB_BUTTONS]]}
 
 
 def cmd_status() -> str:
@@ -257,7 +286,7 @@ def cmd_chart(arg: str):
     rep = reps[code]
     cand = (rep.get("candidates") or [None])[0]
     pics = snapshot.photos_for(rep, cand, None, get_settings(conn))
-    cap = f"<b>{code}</b> · {rep['bias']} {rep['confidence']}%"
+    cap = f"<b>{code}</b> · {rep['bias']} · conviction {rep['confidence']}"
     if cand:
         cap += "\n" + notify.setup_message_html(rep, cand)
     else:
@@ -363,6 +392,8 @@ def handle(text: str) -> None:
             reply(cmd_focus())
         elif cmd == "status":
             reply(cmd_status())
+        elif cmd == "feedback":
+            reply(cmd_feedback(arg))
         elif cmd == "chart":
             cap, pics = cmd_chart(arg)
             reply(cap, pics)
@@ -385,7 +416,26 @@ def handle_callback(cq: dict) -> None:
     data = str(cq.get("data") or "")
     note = ""
     try:
-        if data.startswith("f:") and data.count(":") == 2:
+        if data.startswith("k:") and data.count(":") == 2:          # feedback on an alert
+            import hashlib
+            from src.feedback import store as FB
+            from src.governance import ledger as GL
+            _, sid, c = data.split(":")
+            cat = {k: v for _, k, v in FB_BUTTONS}.get(c)
+            conn = _conn()
+            sig = GL.get_signal(conn, sid) or {}
+            if cat:
+                cap = "fb_" + hashlib.sha1(f"{sid}|{cq.get('id')}".encode()).hexdigest()[:12]   # a retried tap is one record
+                FB.capture(conn, cat, "", origin="telegram", target_kind="alert", signal_id=sid, code=sig.get("code"),
+                           capture_id=cap)
+                note = f"Thanks - logged as {FB.CATEGORIES[cat].lower()}. Add detail any time with /feedback."
+                msg = cq.get("message") or {}
+                if msg.get("message_id"):
+                    new = {"inline_keyboard": [[{"text": ("✓ " if k == c else "") + t, "callback_data": f"k:{sid}:{k}"}
+                                                for t, k, _ in FB_BUTTONS]]}
+                    _api("editMessageReplyMarkup", {"chat_id": msg["chat"]["id"], "message_id": msg["message_id"], "reply_markup": new},
+                         timeout=15)
+        elif data.startswith("f:") and data.count(":") == 2:
             _, sid, act = data.split(":")
             conn = _conn()
             msg = cq.get("message") or {}

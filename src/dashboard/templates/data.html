@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block content %}
+{% set GTONE = {'good': 'g', 'watch': 'a', 'bad': 'r'} %}
+{% set GLABEL = {'good': 'Clean', 'watch': 'Gaps / outliers', 'bad': 'Broken bars'} %}
+<div class="screen">
+  <div class="info"><i data-lucide="database"></i><span>Where Kora's prices come from and how trustworthy they are. Setups are judged on <b>finished candles only</b>; the candle still forming is used for the live price. Everything here is read-only.</span></div>
+
+  {% set feed = health.feed or {} %}
+  {% set n_bad = cov|selectattr('grade', 'equalto', 'bad')|list|length %}
+  {% set n_watch = cov|selectattr('grade', 'equalto', 'watch')|list|length %}
+  {% set n_open = health.incidents_open|length %}
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px">
+    <div class="stat"><div class="lbl-up">Price feed</div>
+      <div class="v {{ 'c-a' if feed.fallback else '' }}" style="font-size:20px">{% if feed.source == 'mt5' %}MT5 terminal{% elif feed.source == 'deriv' %}Deriv feed{% elif feed.source %}{{ feed.source }}{% else %}Unknown{% endif %}</div>
+      <div class="s">{% if feed.fallback %}fallback while MT5 is down: setups are watch-only{% elif feed.source == 'mt5' %}your broker's own quotes{% elif feed.source %}prices and candles only, no account data{% else %}Kora service hasn't reported yet{% endif %}</div></div>
+    <div class="stat"><div class="lbl-up">Series stored</div><div class="v">{{ cov|length }}</div><div class="s">market × timeframe × source</div></div>
+    <div class="stat"><div class="lbl-up">Need a look</div><div class="v {{ 'c-r' if n_bad else ('c-a' if n_watch else '') }}">{{ n_bad + n_watch }}</div><div class="s">{{ n_bad }} with broken bars · {{ n_watch }} with gaps or outliers</div></div>
+    <div class="stat"><div class="lbl-up">Open incidents</div><div class="v {{ 'c-a' if n_open }}">{{ n_open }}</div><div class="s">{{ incidents|length }} recorded in total</div></div>
+  </div>
+
+  <div class="panel flush">
+    <div class="ph" style="padding:18px 22px 6px"><h3 class="h3 lg">Candle coverage and quality</h3><span class="r">Refreshed every 10 minutes from the local candle store</span></div>
+    {% if cov %}
+    <div style="overflow-x:auto">
+    <table class="tbl data-tbl cov">
+      <thead><tr><th>Market</th><th>TF</th><th>Source</th><th>Depth</th><th>Last candle</th><th>Gaps</th><th>Quality</th></tr></thead>
+      <tbody>
+      {% for r in cov %}
+      <tr>
+        <td style="font-weight:600;color:#fff">{{ r.code }}</td>
+        <td>{{ r.tf }}</td>
+        <td class="muted">{{ r.src }}</td>
+        <td>{{ '{:,}'.format(r.bars) }} bars <span class="faint">· {{ r.days if r.days is not none else '—' }} days</span></td>
+        <td class="faint">{% if r.last %}<span data-localtime="{{ r.last }}" data-fmt="datetime"></span>{% else %}—{% endif %}</td>
+        <td>{% if r.gaps %}<span class="c-a">{{ r.gaps }} gap{{ 's' if r.gaps != 1 }}</span> <span class="faint">· largest {{ r.largest_gap_bars }} bars</span>{% else %}<span class="faint">0 gaps</span>{% endif %}{% if r.expected_breaks %} <span class="faint">· {{ r.expected_breaks }} market closures</span>{% endif %}</td>
+        <td><span class="tint {{ GTONE.get(r.grade, 'm') }}">{{ GLABEL.get(r.grade, r.grade) }}</span>{% if r.issues %}<div class="faint" style="font-size:11.5px;margin-top:3px">{{ r.issues|join(' · ') }}</div>{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}<div class="empty">No candles stored yet. The store fills as Kora runs (and from MT5 history when your terminal is open).</div>{% endif %}
+  </div>
+
+  <div class="panel">
+    <div class="ph"><h3 class="h3 lg">Uptime baseline</h3><span class="r">For deciding PC or VPS{% if up.since %} · since <span data-localtime="{{ up.since }}" data-fmt="date"></span>{% endif %}</span></div>
+    {% if up.days %}
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px">
+      <div class="stat"><div class="lbl-up">Kora scanning</div><div class="v {{ 'c-g' if (up.scan_uptime or 0) >= 0.97 else 'c-a' }}">{{ '%.1f'|format((up.scan_uptime or 0) * 100) }}%</div><div class="s">{{ up.scan_gap_hours }} h without scans</div></div>
+      <div class="stat"><div class="lbl-up">MT5 feed</div><div class="v">{{ '%.1f'|format((up.mt5_uptime or 0) * 100) }}%</div><div class="s">{{ up.fallback_hours }} h on the fallback feed</div></div>
+      <div class="stat"><div class="lbl-up">Gaps per week</div><div class="v">{{ up.gap_hours_per_week }} h</div><div class="s">over {{ up.days }} days of records</div></div>
+      <div class="stat"><div class="lbl-up">Backup failures</div><div class="v {{ 'c-a' if up.backup_failures }}">{{ up.backup_failures }}</div><div class="s">in the window</div></div>
+    </div>
+    {% endif %}
+    <div class="note" style="margin-top:10px">{{ up.verdict }}</div>
+    {% if up.by_day %}<div class="faint" style="font-size:12px;margin-top:6px">Minutes without scans: {% for d in up.by_day %}{{ d.day[5:] }} {{ d.minutes }}{% if not loop.last %} · {% endif %}{% endfor %}</div>{% endif %}
+  </div>
+
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr));align-items:start">
+    <div class="panel">
+      <div class="ph"><h3 class="h3 lg">Incidents</h3><span class="r">Backups, feed fallbacks and scan gaps</span></div>
+      {% if incidents %}
+      <div class="gov-list">
+        {% for i in incidents[:25] %}
+        <div class="gov-row">
+          <span class="tint {{ 'm' if i.resolved_at else ('r' if i.severity == 'error' else 'a') }}">{{ 'Resolved' if i.resolved_at else 'Open' }}</span>
+          <b style="font-size:13px">{{ {'scan_gap': 'Scans stopped', 'feed_fallback': 'MT5 down, Deriv fallback', 'backup': 'Backup failed'}.get(i.kind, i.kind) }}</b>
+          <span class="faint" style="font-size:12px"><span data-localtime="{{ i.started_at }}" data-fmt="datetime"></span>{% if i.minutes is not none %} · {{ i.minutes }} min{% endif %}</span>
+          <div class="gov-why">{{ i.detail }}{% if i.resolution %} <span class="faint">→ {{ i.resolution }}</span>{% endif %}</div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}<div class="empty">No incidents recorded.</div>{% endif %}
+    </div>
+
+    <div class="panel">
+      <div class="ph"><h3 class="h3 lg">Spreads observed</h3><span class="r">Last 30 days, from live quotes</span></div>
+      {% if spreads %}
+      <table class="tbl"><thead><tr><th>Market</th><th>Samples</th><th>Median</th><th>90%</th><th>Worst</th></tr></thead><tbody>
+        {% for c, s in spreads.items() %}<tr><td style="font-weight:600;color:#fff">{{ c }}</td><td>{{ s.n }}</td><td>{{ '%g'|format(s.median) }}</td><td>{{ '%g'|format(s.p90) }}</td><td>{{ '%g'|format(s.max) }}</td></tr>{% endfor %}
+      </tbody></table>
+      <div class="note" style="margin-top:8px">These feed the simulator's cost scenarios. Deriv's public feed has no bid/ask for some markets, so spreads come from MT5 quotes.</div>
+      {% else %}<div class="empty">Not enough data yet. Kora samples bid/ask every 15 minutes while quotes are live.</div>{% endif %}
+    </div>
+  </div>
+
+  <div class="panel flush">
+    <div class="ph" style="padding:18px 22px 6px"><h3 class="h3 lg">Your trades vs Kora's plan</h3><span class="r">Matched by market, side, time (12 h) and entry price</span></div>
+    {% if links %}
+    <div style="overflow-x:auto">
+    <table class="tbl data-tbl">
+      <thead><tr><th>Opened</th><th>Market</th><th>Plan</th><th>You entered</th><th>Your result</th><th>Plan on the simulator</th></tr></thead>
+      <tbody>
+      {% for l in links %}
+      <tr>
+        <td class="faint">{% if l.open_time %}<span data-localtime="{{ l.open_time }}" data-fmt="datetime"></span>{% endif %}</td>
+        <td style="font-weight:600;color:#fff">{{ l.code }} <span class="dir {{ l.direction }}">{{ l.direction|upper }}</span>{% if l.account_kind %} <span class="tag">{{ l.account_kind }}</span>{% endif %}</td>
+        <td class="muted">entry {{ '%g'|format(l.entry) }} · stop {{ '%g'|format(l.stop) }} · TP1 {{ '%g'|format(l.tp1) }}</td>
+        <td>{{ '%g'|format(l.open_price) if l.open_price is not none else '—' }} <span class="faint">· {{ '%+.2fR'|format(l.entry_diff_r) }} vs plan · {{ l.minutes_after|int }} min after</span></td>
+        <td>{% if l.actual_r is not none %}<span class="c-{{ 'g' if l.actual_r > 0 else 'r' if l.actual_r < 0 else 'w' }}">{{ '%+.2fR'|format(l.actual_r) }}</span>{% else %}open{% endif %}</td>
+        <td>{% if l.plan_net_r is not none %}<span class="c-{{ 'g' if l.plan_net_r > 0 else 'r' if l.plan_net_r < 0 else 'w' }}">{{ '%+.2fR'|format(l.plan_net_r) }}</span>{% else %}<span class="faint">not resolved</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}<div class="empty">No trades matched to a signal yet. When you take a setup Kora showed you, it appears here with what you did differently.</div>{% endif %}
+  </div>
+
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr));align-items:start">
+    <div class="panel">
+      <div class="ph"><h3 class="h3 lg">Rule versions</h3><span class="r">Every version a signal came from</span></div>
+      {% if versions %}
+      <div class="gov-list">
+        {% for v in versions[:20] %}
+        <div class="gov-row"><span class="mono" style="font-size:12px">{{ v.version_id }}</span>
+          <span class="faint" style="font-size:12px">first <span data-localtime="{{ v.first_seen_at }}" data-fmt="date"></span> · last <span data-localtime="{{ v.last_seen_at }}" data-fmt="date"></span></span></div>
+        {% endfor %}
+      </div>
+      <div class="note" style="margin-top:8px">Changing a setup's rules makes a new version. An approval belongs to one version only.</div>
+      {% else %}<div class="empty">None yet. Versions are recorded as signals are seen.</div>{% endif %}
+    </div>
+    <div class="panel">
+      <div class="ph"><h3 class="h3 lg">Markets</h3><span class="r">{{ insts|length }} in the registry</span></div>
+      {% if insts %}
+      <div class="gov-list">
+        {% for m in insts %}
+        <div class="gov-row"><b style="font-size:13px;min-width:92px">{{ m.code }}</b><span class="tag">{{ m.asset_class }}</span>
+          <span class="faint" style="font-size:12px">{{ m.hours or '' }}{% if m.aliases %} · also {{ m.aliases|join(', ') }}{% endif %}</span></div>
+        {% endfor %}
+      </div>
+      {% else %}<div class="empty">Filled when the Kora service starts.</div>{% endif %}
+    </div>
+  </div>
+</div>
+<style>
+.screen .ph{flex-wrap:wrap;gap:4px 12px}
+.gov-list{display:flex;flex-direction:column}
+.gov-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--line)}
+.gov-row:last-child{border-bottom:0}
+.gov-why{flex-basis:100%;font-size:12.5px;color:var(--muted)}
+.data-tbl td{vertical-align:top}
+@media (max-width:760px){
+  .data-tbl thead{display:none}
+  .data-tbl,.data-tbl tbody,.data-tbl tr,.data-tbl td{display:block;width:100%}
+  .data-tbl tr{padding:10px 16px;border-bottom:1px solid var(--line)}
+  .data-tbl td{border:0!important;padding:2px 0!important;white-space:normal!important}
+  .data-tbl.cov td:nth-child(-n+3){display:inline-block;width:auto;margin-right:8px}
+}
+</style>
+{% endblock %}

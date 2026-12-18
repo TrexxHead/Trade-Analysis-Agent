@@ -246,7 +246,7 @@ def setup_message(report: dict, cand: dict) -> str:
     link = os.environ.get("DASHBOARD_PUBLIC_URL")
     lines = [
         f"KORA · {cand['grade']}-grade setup · {report['code']} {cand['direction'].upper()}",
-        f"{cand['setup_name']} on {cand['timeframe']} — confidence {cand['confidence']}%",
+        f"{cand['setup_name']} on {cand['timeframe']} — setup score {cand['confidence']}",
         f"Entry {cand['entry']:,.{d}f} ({cand['entry_type']})  SL {cand['stop']:,.{d}f}",
         f"TP1 {cand['tp1']:,.{d}f} ({cand['rr1']}R)  TP2 {cand['tp2']:,.{d}f} ({cand['rr2']}R)",
         f"Bias {report['bias']} · regime {report['regime']['primary']} · {report['alignment']} TFs aligned",
@@ -282,7 +282,7 @@ def setup_message_html(report: dict, cand: dict) -> str:
     side = "BUY" if cand["direction"] in ("long", "buy") else "SELL"
     dot = "🟢" if side == "BUY" else "🔴"
     lines = [
-        f"{dot} <b>{esc(report['code'])} {side}</b> · <b>{esc(cand['grade'])}-grade</b> · confidence <b>{cand['confidence']}%</b>",
+        f"{dot} <b>{esc(report['code'])} {side}</b> · <b>{esc(cand['grade'])}-grade</b> · setup score <b>{cand['confidence']}</b>",
         f"<b>{SY.style_of(cand)}</b> ({esc(cand['timeframe'])}) · {esc(cand['setup_name'])}" + (f" · rated <b>{cand['rating']}/10</b>" if cand.get("rating") is not None else ""),
         "",
         f"Entry <b>{f(cand['entry'])}</b> ({esc(cand['entry_type'])})",

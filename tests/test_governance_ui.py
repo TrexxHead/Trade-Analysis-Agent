@@ -22,7 +22,7 @@ def _client(tmp_path, monkeypatch):
 def _seed(conn, rs):
     t0 = datetime.now(timezone.utc) - timedelta(days=40)
     for i, r in enumerate(rs):
-        t = (t0 + timedelta(hours=i)).isoformat()
+        t = (t0 + timedelta(hours=13 * i)).isoformat()      # spread over weeks: same-day trades count as one cluster
         conn.execute("INSERT INTO kora_plans (dedupe_key, code, setup, direction, entry_type, entry, stop, tp1, created_at, status, "
                      "result_r, engine_version, net_r, net_r_severe, cost_known, exit_time) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                      (f"ui{i}", "XAUUSD", "trend_pullback", "long", "market", 100, 99, 102, t, "won" if r > 0 else "lost", r,
@@ -114,3 +114,41 @@ def test_telegram_status_is_read_only_and_setups_show_decisions(tmp_path, monkey
     save_analysis(get_connection(db), "XAUUSD", "c1", {"code": "XAUUSD", "digits": 2, "candidates": [cand]})
     TB.handle("/setups")
     assert "⛔ <b>Not eligible</b> - Not approved by you" in sent[-1]
+
+
+def test_kill_switch_and_loss_cooldown_are_logged_with_a_reason(tmp_path, monkeypatch):
+    from src.analyst.config import get_settings
+    c, conn = _client(tmp_path, monkeypatch)
+    assert _post(c, action="policy", kill_switch=True, reason="").status_code == 400
+    r = _post(c, action="policy", kill_switch=True, reason="stepping away for the week")
+    assert r.get_json()["kill_switch"] is True and get_settings(conn)["governance"]["kill_switch"] is True
+    r = _post(c, action="policy", loss_cooldown_h=500, reason="cool off after losses")
+    assert r.get_json()["loss_cooldown_h"] == 72                       # clamped
+    ev = [e for e in GL.events(conn) if e["scope"] == "policy|*"]
+    assert len(ev) == 2 and all(e["actor"] == "user" for e in ev)
+    html = c.get("/governance").get_data(as_text=True)
+    assert "Kill switch" in html and 'id="gov-kill"' in html and "Your limits" in html
+
+
+def test_banner_shows_kill_switch_and_backup_failures(tmp_path, monkeypatch):
+    from src.store.db import kv_set
+    c, conn = _client(tmp_path, monkeypatch)
+    monkeypatch.delenv("KORA_BACKUP_KEY", raising=False)
+    assert "Kill switch is ON" not in c.get("/governance").get_data(as_text=True)
+    _post(c, action="policy", kill_switch=True, reason="testing the banner")
+    kv_set(conn, "backup_state", {"error": "not enough free disk for a backup"})
+    html = c.get("/").get_data(as_text=True)
+    assert "Kill switch is ON" in html and "The last backup failed: not enough free disk" in html
+
+
+def test_chat_gets_the_decision_and_the_rules(monkeypatch):
+    import src.dashboard.app as A
+    from src.analyst import llm
+    assert A._decision_packet(None)["status"] == "NOT_CHECKED"
+    pk = A._decision_packet({"status": "WATCH", "label": "Watch only", "actionable": False,
+                             "reasons": [{"message": "Not approved for this market"}]})
+    assert pk["eligible_for_live_review"] is False and pk["reasons"] == ["Not approved for this market"]
+    seen = {}
+    monkeypatch.setattr(llm, "_create", lambda **kw: seen.update(kw) or "ok")
+    llm.chat({"x": 1}, [{"role": "user", "text": "should I take gold?"}])
+    assert "DECISION RULES" in seen["system"] and "never an instruction to enter" in seen["system"]

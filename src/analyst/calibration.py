@@ -25,9 +25,26 @@ LIMIT_FILL_BARS = 6
 SLIP_ATR = 0.05  # stop fills this many ATRs past the level (see rules.SLIP_ATR)
 
 
-def simulate(candles: list[dict], i: int, plan: dict, slip: float = 0.0) -> float | None:
-    """R-multiple outcome of a plan generated at bar i, or None if a limit
-    entry never filled. `slip` is how much worse than its level a triggered
+def simulate(candles: list[dict], i: int, plan: dict, slip: float = 0.0, spread: float = 0.0) -> float | None:
+    """Net R of a plan generated at bar i on the shared simulator (sim-1.0): known when bar i closes, market entries
+    at the next open, limits only if traded through within LIMIT_FILL_BARS, bid/ask from `spread`, stop slippage
+    `slip`, stop-first on ambiguous bars. None if it never filled or is still open at the end of the data."""
+    from src.sim import engine as E
+    sign = 1 if plan["direction"] == "long" else -1
+    if abs(plan["entry"] - plan["stop"]) <= 0:
+        return None
+    it = E.Intent(direction=plan["direction"], entry_type=plan.get("entry_type") or "market", entry=plan["entry"],
+                  stop=plan["stop"], tp=plan["tp1"], known_at=candles[i]["time"], fill_bars=LIMIT_FILL_BARS,
+                  max_hold=MAX_HOLD_BARS)
+    if sign * (it.tp - it.entry) <= 0:
+        return None
+    o = E.simulate(candles[i + 1: i + 2 + LIMIT_FILL_BARS + MAX_HOLD_BARS], it, E.Costs(spread=spread, slip=slip))
+    return o.net_r if o.final and o.status != "unfilled" else None
+
+
+def simulate_legacy(candles: list[dict], i: int, plan: dict, slip: float = 0.0) -> float | None:
+    """LEGACY (pre sim-1.0) fill model, comparison only. R-multiple outcome of a plan generated at bar i, or None if a
+    limit entry never filled. `slip` is how much worse than its level a triggered
     stop fills (price units) - stops are market orders once touched."""
     sign = 1 if plan["direction"] == "long" else -1
     entry, stop, tp = plan["entry"], plan["stop"], plan["tp1"]
@@ -62,7 +79,7 @@ def simulate(candles: list[dict], i: int, plan: dict, slip: float = 0.0) -> floa
 
 
 def replay(candles: list[dict], meta: dict, htf_hours: int = 4, setups: set | None = None,
-           step: int = 1) -> list[dict]:
+           step: int = 1, spread: float = 0.0, engine: str | None = None) -> list[dict]:
     """Bar-by-bar replay of the setup detectors with no lookahead; returns every
     simulated trade (the raw material for both calibration and backtests).
     `candles` is the execution timeframe; the higher timeframe is resampled
@@ -92,7 +109,8 @@ def replay(candles: list[dict], meta: dict, htf_hours: int = 4, setups: set | No
             if i - last_signal.get(key, -999) < 6:  # one signal per setup per 6 bars - avoid counting the same move repeatedly
                 continue
             last_signal[key] = i
-            r = simulate(h1, i, cand, SLIP_ATR * (f.atr[i] or 0.0))
+            r = (simulate_legacy(h1, i, cand, SLIP_ATR * (f.atr[i] or 0.0)) if engine == "legacy"
+                 else simulate(h1, i, cand, SLIP_ATR * (f.atr[i] or 0.0), spread))
             if r is not None:
                 trades.append({"x": CM.features(f, i, htf, cand), "time": h1[i]["time"], "setup": cand["setup"], "setup_name": cand["setup_name"],
                                "direction": cand["direction"], "entry_type": cand["entry_type"], "entry": cand["entry"],
@@ -101,11 +119,12 @@ def replay(candles: list[dict], meta: dict, htf_hours: int = 4, setups: set | No
     return trades
 
 
-def train_instrument(h1: list[dict], meta: dict, step: int = 1, collect: list | None = None) -> list[dict]:
+def train_instrument(h1: list[dict], meta: dict, step: int = 1, collect: list | None = None,
+                     spread: float = 0.0) -> list[dict]:
     """Returns stats rows [{setup, direction, n, wins, avg_r, expectancy}]. If `collect` is
     given, every replayed trade is appended to it (training data for the context filter)."""
     outcomes: dict[tuple, list[float]] = {}
-    for t in replay(h1, meta, step=step):
+    for t in replay(h1, meta, step=step, spread=spread):
         if collect is not None:
             collect.append({"time": t["time"], "x": t["x"], "r": t["r"], "rr1": t["rr1"], "code": meta.get("code"),
                             "setup": t["setup"]})

@@ -64,6 +64,11 @@ class Intent:
     known_at: str                  # ISO time the signal became known (its bar's close, or when it was logged)
     fill_bars: int = 6             # limit: bars allowed to fill
     max_hold: int = 48             # bars after the fill
+    scale_frac: float = 0.0        # >0: bank this fraction at the target, move the stop to entry, let the rest run
+    tp2: float | None = None       # target for the remainder after a scale-out (None = managed / timeout only)
+    overshoot_frac: float = 0.0    # extra adverse fill on a touched stop, as a fraction of how far the bar went past
+                                   # it (spike markets, e.g. a Crash spike through a long's stop); off once trailing
+    cancel_through: float | None = None   # limit: cancel if a bar CLOSES beyond this level before the fill
 
 
 @dataclass
@@ -90,6 +95,9 @@ class Outcome:
     mfe_r: float | None = None
     mae_r: float | None = None
     bars_held: int = 0
+    exit_index: int | None = None  # position of the exit bar among the executable bars (after known_at)
+    fill_index: int | None = None
+    banked_r: float = 0.0          # R already banked by a scale-out (included in gross/net)
     ambiguous: bool = False
     cost_known: bool = True
     notes: list = field(default_factory=list)
@@ -108,7 +116,12 @@ def costs_for(scenario: str, spread: float | None, atr: float | None) -> Costs:
                  slip=(atr or 0.0) * sc["slip_atr"], scenario=scenario)
 
 
-def simulate(bars: list[dict], it: Intent, cost: Costs) -> Outcome:
+def simulate(bars: list[dict], it: Intent, cost: Costs, manager=None) -> Outcome:
+    """Fill and manage one intent. `manager(k, bar, state)` (optional) is called after each bar that didn't exit,
+    with k = index among the executable bars and state = {"stop", "trailing", "fill", "risk", "sign", "entry"}.
+    It may return {"stop": level} (only ever tightened: the engine refuses to loosen a stop) and/or
+    {"exit": reason} to close at that bar's close. Strategy exit logic lives in the manager; fills, costs,
+    gaps and ambiguity stay here, identical for every consumer."""
     sign = 1 if it.direction == "long" else -1
     risk = abs(it.entry - it.stop)
     out = Outcome(status="pending", scenario=cost.scenario, cost_known=cost.spread is not None)
@@ -136,11 +149,12 @@ def simulate(bars: list[dict], it: Intent, cost: Costs) -> Outcome:
         if sign * (b0["open"] - it.stop) <= 0:
             # Price gapped through the stop before the first executable bar. Conservative: assume the
             # entry happened at the planned price when the signal fired and the stop filled at the gap.
-            fi, fill_mid = 0, it.entry
+            fill_mid = it.entry
             fill = open_px(fill_mid)
-            out.fill_time, out.fill_price = b0["time"], round(fill, 10)
-            return _finish(out, after, 0, 0, sign, risk, fill, fill_mid, b0["open"],
-                           close_px(b0["open"]) - sign * cost.slip, "gap_through_stop", cost)
+            out.fill_time, out.fill_price, out.fill_index = b0["time"], round(fill, 10), 0
+            acc = _Acc()
+            acc.close(1.0, sign, risk, fill, fill_mid, b0["open"], close_px(b0["open"]) - sign * cost.slip)
+            return _finish(out, after, 0, 0, acc, "gap_through_stop", cost, risk)
         if sign * (b0["open"] - it.tp) >= 0:
             out.status, out.exit_reason = "unfilled", "opened_beyond_target"
             out.notes.append("price was already past the target at the first executable open: no entry")
@@ -153,12 +167,20 @@ def simulate(bars: list[dict], it: Intent, cost: Costs) -> Outcome:
             if touch:
                 fi, fill, fill_mid = j, it.entry, it.entry - sign * half
                 break
+            if sign * (close_px(b["high"] if sign > 0 else b["low"]) - it.tp) >= 0:
+                out.status, out.exit_reason = "unfilled", "ran_to_target_without_fill"
+                return out
+            if it.cancel_through is not None and sign * (b["close"] - it.cancel_through) < 0:
+                out.status, out.exit_reason = "unfilled", "cancelled"
+                return out
         if fi is None:
             if len(after) >= it.fill_bars:
                 out.status, out.exit_reason = "unfilled", "limit_not_filled"
             return out
-    out.fill_time, out.fill_price, out.status = after[fi]["time"], round(fill, 10), "open"
+    out.fill_time, out.fill_price, out.fill_index, out.status = after[fi]["time"], round(fill, 10), fi, "open"
 
+    acc = _Acc()
+    stop, tp, trailing = it.stop, it.tp, False
     best = worst = 0.0
     for j in range(fi, min(len(after), fi + 1 + it.max_hold)):
         b = after[j]
@@ -169,26 +191,59 @@ def simulate(bars: list[dict], it: Intent, cost: Costs) -> Outcome:
         worst = min(worst, sign * (adv - fill) / risk)
         out.mfe_r, out.mae_r = round(best, 4), round(worst, 4)
         on_limit_fill_bar = j == fi and it.entry_type == "limit"
-        hit_stop = sign * (adv - it.stop) <= 0
-        hit_tp = sign * (fav - it.tp) >= 0 and not on_limit_fill_bar
+        hit_stop = sign * (adv - stop) <= 0
+        hit_tp = tp is not None and sign * (fav - tp) >= 0 and not on_limit_fill_bar
         if hit_stop:
-            out.ambiguous = bool(hit_tp)
-            gap = sign * (o - it.stop) <= 0 and not on_limit_fill_bar
-            level = o if gap else it.stop
-            return _finish(out, after, j, fi, sign, risk, fill, fill_mid, level + sign * half,
-                           level - sign * cost.slip, "stop_gap" if gap else "stop", cost)
+            out.ambiguous = out.ambiguous or bool(hit_tp)
+            gap = sign * (o - stop) <= 0 and not on_limit_fill_bar
+            level = o if gap else stop
+            if not gap and it.overshoot_frac and not trailing:
+                level = stop - sign * abs(adv - stop) * it.overshoot_frac
+            acc.close(acc.rem, sign, risk, fill, fill_mid, level + sign * half, level - sign * cost.slip)
+            why = "stop_gap" if gap else ("stop_breakeven" if trailing and abs(stop - it.entry) < 1e-12 else
+                                          ("stop_trailed" if trailing else "stop"))
+            return _finish(out, after, j, fi, acc, why, cost, risk)
         if hit_tp:
-            return _finish(out, after, j, fi, sign, risk, fill, fill_mid, it.tp + sign * half, it.tp, "target", cost)
+            if it.scale_frac and acc.rem == 1.0:
+                acc.close(it.scale_frac, sign, risk, fill, fill_mid, tp + sign * half, tp)
+                out.banked_r = round(acc.net, 4)
+                stop, tp, trailing = it.entry, it.tp2, True
+                continue
+            acc.close(acc.rem, sign, risk, fill, fill_mid, tp + sign * half, tp)
+            return _finish(out, after, j, fi, acc, "target", cost, risk)
+        if manager is not None:
+            m = manager(j, b, {"stop": stop, "trailing": trailing, "fill": fill, "risk": risk, "sign": sign,
+                               "entry": it.entry}) or {}
+            if m.get("stop") is not None and sign * (m["stop"] - stop) > 0:     # tighten only
+                stop, trailing = m["stop"], True
+            if m.get("exit"):
+                acc.close(acc.rem, sign, risk, fill, fill_mid, b["close"], close_px(b["close"]))
+                return _finish(out, after, j, fi, acc, m["exit"], cost, risk)
         if j - fi >= it.max_hold:
-            return _finish(out, after, j, fi, sign, risk, fill, fill_mid, b["close"], close_px(b["close"]), "timeout", cost)
+            acc.close(acc.rem, sign, risk, fill, fill_mid, b["close"], close_px(b["close"]))
+            return _finish(out, after, j, fi, acc, "timeout", cost, risk)
     return out        # still open: wait for more bars
 
 
-def _finish(out: Outcome, after, j, fi, sign, risk, fill, fill_mid, mid_exit, px_exit, reason, cost: Costs) -> Outcome:
-    out.exit_time, out.exit_reason, out.bars_held = after[j]["time"], reason, j - fi
-    out.exit_price = round(px_exit, 10)
-    out.gross_r = round(sign * (mid_exit - fill_mid) / risk, 4)
-    out.net_r = round(sign * (px_exit - fill) / risk - cost.commission / risk, 4)
+class _Acc:
+    """Accumulates gross and net R across partial exits (fractions of the position)."""
+
+    def __init__(self):
+        self.rem, self.gross, self.net, self.last_px = 1.0, 0.0, 0.0, None
+
+    def close(self, frac, sign, risk, fill, fill_mid, mid_exit, px_exit):
+        frac = min(frac, self.rem)
+        self.gross += frac * sign * (mid_exit - fill_mid) / risk
+        self.net += frac * sign * (px_exit - fill) / risk
+        self.rem = round(self.rem - frac, 10)
+        self.last_px = px_exit
+
+
+def _finish(out: Outcome, after, j, fi, acc: _Acc, reason, cost: Costs, risk: float) -> Outcome:
+    out.exit_time, out.exit_reason, out.bars_held, out.exit_index = after[j]["time"], reason, j - fi, j
+    out.exit_price = round(acc.last_px, 10) if acc.last_px is not None else None
+    out.gross_r = round(acc.gross, 4)
+    out.net_r = round(acc.net - cost.commission / risk, 4)
     out.cost_r = round(out.gross_r - out.net_r, 4)
     if out.mfe_r is None:
         out.mfe_r, out.mae_r = max(0.0, out.net_r), min(0.0, out.net_r)
@@ -196,8 +251,8 @@ def _finish(out: Outcome, after, j, fi, sign, risk, fill, fill_mid, mid_exit, px
     return out
 
 
-def run(bars: list[dict], it: Intent, cost: Costs) -> Outcome:
-    return simulate(bars, it, cost)
+def run(bars: list[dict], it: Intent, cost: Costs, manager=None) -> Outcome:
+    return simulate(bars, it, cost, manager)
 
 
 def scenarios(bars: list[dict], it: Intent, spread: float | None, atr: float | None) -> dict[str, Outcome]:

@@ -76,6 +76,8 @@ def report(conn, scope: str) -> dict:
     rs = [o["net"] for o in outs]
     sev = [o["severe"] for o in outs if o["severe"] is not None]
     st = stats(rs)
+    from src.governance.robust import cluster_stats
+    cs = cluster_stats(rs, [o["t"] for o in outs])      # K07-c: trades on the same day aren't independent
     cum = peak = dd = 0.0
     for x in rs:
         cum += x
@@ -97,14 +99,19 @@ def report(conn, scope: str) -> dict:
         "worst_r": min(rs) if rs else None, "loss_streak": streak, "win_rate": (sum(1 for x in rs if x > 0) / len(rs)) if rs else None,
         "first_half_mean": first["mean"], "second_half_mean": second["mean"],
         "open": open_, "unfilled": unfilled, "excluded_unknown_cost": unknown_cost, "legacy_incompatible": legacy_n,
-        "interval_note": "t-interval assuming independent trades; clustered signals make the true interval wider",
+        "n_eff": cs["n_eff"], "days": cs["clusters"], "ci95_lo_clustered": cs["lo"], "ci95_hi_clustered": cs["hi"],
+        "interval_note": "Two 95% ranges: one treating trades as independent, one clustering trades by day. "
+                         "The gate uses whichever lower bound is worse.",
     }
+    lo_gate = min([x for x in (st["lo"], cs["lo"]) if x is not None], default=None)
+    rep["ci95_lo_gate"] = lo_gate
     failed = []
     if st["n"] < P.REVIEW_MIN_N:
         failed.append(f"{st['n']}/{P.REVIEW_MIN_N} resolved forward outcomes on the current simulator")
     else:
-        if st["lo"] is None or st["lo"] <= 0:
-            failed.append(f"95% lower bound {st['lo']:+.2f}R is not above zero" if st["lo"] is not None else "no interval")
+        if lo_gate is None or lo_gate <= 0:
+            failed.append(f"95% lower bound {lo_gate:+.2f}R is not above zero (trades clustered by day)"
+                          if lo_gate is not None else "no interval")
         if rep["mean_severe_r"] is None or rep["mean_severe_r"] <= 0:
             failed.append("loses money under the severe cost scenario")
         if (first["mean"] or 0) <= 0 or (second["mean"] or 0) <= 0:
@@ -126,8 +133,9 @@ def label(rep: dict) -> str:
         extra = f"; {rep['legacy_incompatible']} older results predate the cost-aware simulator and don't count" \
             if rep.get("legacy_incompatible") else ""
         return "No forward evidence on the current simulator yet" + extra
-    lo = rep["ci95_lo"]
-    return (f"{rep['n']} forward outcomes, {rep['mean_net_r']:+.2f}R net avg"
+    lo = rep.get("ci95_lo_gate", rep["ci95_lo"])
+    eff = f", effective n {rep['n_eff']:g} over {rep['days']} days" if rep.get("n_eff") is not None and rep["n_eff"] < rep["n"] else ""
+    return (f"{rep['n']} forward outcomes{eff}, {rep['mean_net_r']:+.2f}R net avg"
             + (f" (95% range {lo:+.2f} to {rep['ci95_hi']:+.2f}R)" if lo is not None else "")
             + ("" if rep["qualifies"] else " - not enough to qualify"))
 

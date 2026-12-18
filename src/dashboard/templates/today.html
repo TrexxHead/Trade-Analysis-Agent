@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block content %}
+{% set c = t.counts %}
+{% set h = t.health %}
+{% set a = t.account %}
+<div class="screen today">
+  <div class="info"><i data-lucide="sun"></i><span>What, if anything, deserves your attention right now. Everything here is analysis only: <b>Kora never places, changes or closes a trade.</b> <a href="/">Overview</a></span></div>
+
+  <div class="grid today-stats" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px">
+    <div class="stat"><div class="lbl-up">Eligible for review</div><div class="v {{ 'c-g' if c.eligible }}">{{ c.eligible }}</div><div class="s">passed every gate · your call</div></div>
+    <div class="stat"><div class="lbl-up">Watch</div><div class="v {{ 'c-a' if c.watch }}">{{ c.watch }}</div><div class="s">shadow, waiting or not approved</div></div>
+    <div class="stat"><div class="lbl-up">Blocked</div><div class="v">{{ c.blocked }}</div><div class="s">a gate said no (reasons below)</div></div>
+    <div class="stat"><div class="lbl-up">Positions to review</div><div class="v {{ 'c-a' if t.review_positions }}">{{ t.review_positions }}</div><div class="s">of {{ t.positions|length }} open</div></div>
+    <div class="stat"><div class="lbl-up">System</div><div class="v {{ 'c-g' if h.state == 'ok' else 'c-a' if h.state == 'degraded' else 'c-r' }}" style="font-size:20px">{{ {'ok': 'Healthy', 'degraded': 'Degraded', 'down': 'Down'}[h.state] }}</div><div class="s"><a href="/data">data health</a>{% if h.problems %} · {{ h.problems|length }} issue{{ 's' if h.problems|length != 1 }}{% endif %}</div></div>
+    <div class="stat"><div class="lbl-up">Account</div><div class="v" style="font-size:20px">{% if a.mode %}{{ a.mode|title }}{% else %}Unknown{% endif %}</div>
+      <div class="s">{% if a.fresh.reading_demo_only %}<span class="c-a">reading the demo terminal</span>{% elif a.fresh.age_s is not none %}updated {% if a.fresh.age_s < 90 %}just now{% elif a.fresh.age_s < 5400 %}{{ (a.fresh.age_s / 60)|round|int }} min ago{% else %}{{ (a.fresh.age_s / 3600)|round(1) }} h ago{% endif %}{% else %}no account data yet{% endif %}</div></div>
+    <div class="stat"><div class="lbl-up">Next refresh</div><div class="v" style="font-size:20px">{% if t.next_refresh %}<span data-localtime="{{ t.next_refresh }}" data-fmt="time"></span>{% else %}—{% endif %}</div><div class="s">scan every {{ t.interval }} min</div></div>
+  </div>
+
+  {% if h.problems %}
+  <div class="info warn"><i data-lucide="alert-triangle"></i><span>{{ h.problems|join(' · ') }}</span></div>
+  {% endif %}
+
+  {% set live = t.cards|rejectattr('bucket', 'in', ['blocked', 'none'])|list %}
+  {% set blocked = t.cards|selectattr('bucket', 'equalto', 'blocked')|list %}
+  <div class="panel">
+    <div class="ph"><h3 class="h3 lg">Decisions</h3>
+      <span class="r"><label class="switch-line" title="Five questions to answer before you act. It never changes a decision."><input type="checkbox" id="rd-toggle" {{ 'checked' if t.readiness_on }}> Readiness checklist</label></span></div>
+    {% for d in live %}{% include "_decision_card.html" %}{% else %}
+    <div class="empty">Nothing eligible or worth watching right now.{% if blocked %} {{ blocked|length }} {{ 'setup was' if blocked|length == 1 else 'setups were' }} blocked by a gate (below).{% endif %} Waiting is a position.</div>
+    {% endfor %}
+    {% if blocked %}
+    <details class="blocked-list"><summary class="note">{{ blocked|length }} blocked: why each one isn't eligible</summary>
+      {% for d in blocked %}{% include "_decision_card.html" %}{% endfor %}
+    </details>
+    {% endif %}
+  </div>
+
+  <div class="panel flush">
+    <div class="ph" style="padding:18px 22px 6px"><h3 class="h3 lg">Your markets</h3><span class="r">Stance and what to wait for</span></div>
+    <div class="mk-list">
+    {% for m in t.markets %}
+      <a class="mk-row" href="{{ m.chart }}" title="Open {{ m.code }} on the chart">
+        <div class="mk-head"><b>{{ m.code }}</b>
+          {% if m.missing %}<span class="tint m">no analysis yet</span>{% else %}
+          <span class="tint {{ 'g' if m.bias == 'Bullish' else 'r' if m.bias == 'Bearish' else 'm' }}">{{ m.bias }} · conviction {{ m.conviction }}</span>
+          {% if m.status %}<span class="tint {{ m.tone }}">{{ m.status }}</span>{% endif %}
+          {% if not m.open %}<span class="tag">closed</span>{% endif %}{% endif %}
+          <i data-lucide="candlestick-chart" class="mk-go"></i></div>
+        {% if not m.missing %}
+        <div class="mk-sub">{{ m.verdict }}</div>
+        {% if m.wait_for %}<div class="mk-wait"><span class="faint">Wait for:</span> {{ m.wait_for }}</div>{% endif %}
+        <div class="faint" style="font-size:11px">Analysed <span data-localtime="{{ m.asof }}" data-fmt="time"></span></div>
+        {% endif %}
+      </a>
+    {% endfor %}
+    </div>
+  </div>
+
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:16px">
+    <div class="panel">
+      <div class="ph"><h3 class="h3">Open positions</h3><span class="r">Kora's advice, never an action</span></div>
+      {% for p in t.positions %}
+      <a class="pos-row" href="{{ p.chart }}">
+        <div><b>{{ p.code or p.symbol }}</b> <span class="dir {{ 'long' if p.direction == 'buy' else 'short' }}">{{ p.direction|upper }}</span> {{ p.volume }}{% if p.acct_kind == 'demo' %} <span class="tag">demo</span>{% endif %}
+          <span class="mono {{ 'c-g' if p.pnl > 0 else 'c-r' if p.pnl < 0 }}" style="float:right">{{ D.smoney(p.pnl) }}{% if p.r is not none %} · {{ '%+.1f'|format(p.r) }}R{% endif %}</span></div>
+        <div class="faint" style="font-size:12px;margin-top:3px"><span class="tint {{ 'a' if p.review else 'g' }}" style="font-size:10px">{{ p.advice|title }}</span> {{ p.advice_why or '' }}{% if not p.stop_loss %} <span class="c-r">· no stop</span>{% endif %}</div>
+      </a>
+      {% else %}<div class="empty">No open positions.</div>{% endfor %}
+    </div>
+    <div class="panel">
+      <div class="ph"><h3 class="h3">High-impact news · next 24h</h3><span class="r"><a href="/calendar">calendar</a></span></div>
+      {% for e in t.calendar %}
+      <div class="cal-row"><span class="mono" data-localtime="{{ e.time }}" data-fmt="time"></span> <b>{{ e.currency }}</b> {{ e.title }} <span class="faint">fcst {{ e.forecast or '—' }} · prev {{ e.previous or '—' }}</span></div>
+      {% else %}<div class="empty">No high-impact events for your markets in the next 24 hours (or the calendar hasn't loaded).</div>{% endfor %}
+    </div>
+    <div class="panel">
+      <div class="ph"><h3 class="h3">Sync</h3></div>
+      <div class="srow"><span>Kora scan</span><span>{% if h.scan.last_at %}<span data-localtime="{{ h.scan.last_at }}" data-fmt="time"></span>{% if h.scan.errors %} · <span class="c-a">{{ h.scan.errors }} errors</span>{% endif %}{% else %}not yet{% endif %}</span></div>
+      <div class="srow"><span>Price feed</span><span>{{ (h.feed or {}).source or '—' }}{% if (h.feed or {}).fallback %} <span class="c-a">(fallback)</span>{% endif %}</span></div>
+      <div class="srow"><span>Account reader</span><span>{% if t.sync %}{{ t.sync.ago }}{% if t.sync.stale %} <span class="c-a">stale</span>{% endif %}{% elif a.seen_at %}<span data-localtime="{{ a.seen_at }}" data-fmt="time"></span>{% else %}—{% endif %}</span></div>
+      <div class="srow"><span>Backup</span><span>{% if h.backup.age_h is not none %}{{ '%.0f'|format(h.backup.age_h) }} h ago{% else %}<span class="c-a">none yet</span>{% endif %}</span></div>
+      <div class="srow"><span>Feedback mirrors</span><span>{% set fb = t.feedback_sync or {} %}{% if fb.enabled %}{% for name in fb.enabled %}{% set x = fb.destinations[name] %}{{ name|title }} {{ x.pending }} pending{% if x.dead %} · <span class="c-r">{{ x.dead }} failed</span>{% endif %}{% if not loop.last %}; {% endif %}{% endfor %}{% else %}off (needs your approval){% endif %}</span></div>
+      <div class="srow"><span>Open incidents</span><span>{{ h.incidents_open|length }}</span></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  const K = window.KORA, tg = document.getElementById('rd-toggle');
+  if (tg) tg.onchange = async () => { await K.post('/api/settings', {readiness_checklist: tg.checked}); location.reload(); };
+  if (K.fbInit) K.fbInit(document);
+})();
+</script>
+{% endblock %}

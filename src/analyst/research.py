@@ -112,7 +112,10 @@ def evaluate(code: str, meta: dict, history: dict[str, list[dict]], cost: float,
                         continue           # the gold filter only means something on silver
                     params["_extra"] = {"XAUUSD": gold[tf]}
                 ex = R.norm(params)["exit"]
-                g = R.run(c, params, meta, exits=[ex], cost=cost, start=210, end=cut)[0]
+                from src.governance.robust import purged_cut
+                # K07-d: purge - trades opened in the last max_hold bars before the cut would still be open in the test window
+                g = R.run(c, params, meta, exits=[ex], cost=cost, start=210,
+                          end=purged_cut(cut, int(R.norm(params).get("max_hold", 48) or 48)))[0]
                 tried += 1
                 st = g["all"]
                 if st["n"] >= MIN_IS and (best is None or st["expectancy"] > best["is"]["expectancy"]):
@@ -138,9 +141,14 @@ def evaluate(code: str, meta: dict, history: dict[str, list[dict]], cost: float,
             rs = [t["r"] for t in g["trades"]]
             row["_oos"] = [(t["time"][:10], t["r"]) for t in g["trades"]]
             half = len(rs) // 2
+            from src.governance.robust import block_bootstrap_p, cluster_stats
+            days = [t["time"] for t in g["trades"]]
+            cs = cluster_stats(rs, days)
+            row.update(p_iid=round(bootstrap_p(rs), 4), oos_n_eff=cs["n_eff"], oos_days=cs["clusters"])
             row.update(status="tested", tf=best["tf"], variant=best["variant"], is_stats=best["is"], oos_stats=g["all"],
                        oos_halves=[R.stats(rs[:half])["expectancy"], R.stats(rs[half:])["expectancy"]],
-                       p_raw=round(bootstrap_p(rs), 4), oos_from=c[best["cut"]]["time"], oos_to=c[-1]["time"],
+                       p_raw=round(block_bootstrap_p(rs, days), 4),     # K07-c: resampled by whole days
+                       oos_from=c[best["cut"]]["time"], oos_to=c[-1]["time"],
                        curve=R._curve(rs, 80))
         rows.append(row)
         if progress:
@@ -221,7 +229,8 @@ def run_all(codes: list[str], fetch, cost_fn, presets=None, progress=None, setti
     """fetch(meta, tf, bars) -> candles; cost_fn(code) -> spread."""
     from src.analyst.config import by_code
     cat = by_code()
-    out = {"ran_at": datetime.now(timezone.utc).isoformat(), "instruments": {}, "errors": {},
+    from src.sim.engine import ENGINE_VERSION
+    out = {"ran_at": datetime.now(timezone.utc).isoformat(), "engine_version": ENGINE_VERSION, "instruments": {}, "errors": {},
            "method": {"is_frac": IS_FRAC, "min_is": MIN_IS, "min_oos": MIN_OOS, "promote_at": PROMOTE_AT, "tfs": TFS}}
     cache: dict = {}
     for code in sorted(codes, key=lambda c: c != "XAUUSD"):   # gold first, so silver can reuse it

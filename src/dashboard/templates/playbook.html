@@ -11,6 +11,7 @@
 </div>
 {% endmacro %}
 {% block content %}
+{% from "_macros.html" import engine_tag %}
 <div class="screen">
   <div class="panel hero">
     <div class="ph"><h3 class="h3 lg">Your playbook</h3><span class="r">{% if not decided %}<button class="btn-pri" id="pb-apply">Use Kora's proposal</button>{% endif %}</span></div>
@@ -36,9 +37,9 @@
     <details {{ 'open' if lab.strats|length < 8 }}><summary class="pbgroup" style="cursor:pointer">Kora-made strategies ({{ lab.strats|length }})</summary>
     {% for s in lab.strats[:60] %}{% set f = s.forward or {} %}
     <div class="pbrow labrow">
-      <div class="pbname"><b>{{ s.code }} · {{ s.tf }}</b><span class="tag">{{ s.status|title }}</span><span class="tag">{{ s.origin }}</span>
+      <div class="pbname"><b>{{ s.code }} · {{ s.tf }}</b><span class="tag">{{ s.status|title }}</span><span class="tag">{{ s.origin }}</span>{{ engine_tag(s.engine_version) }}
         <div class="note">{{ s.label }}</div>
-        <div class="note">Holdout {{ '%+.2f'|format(s.evidence.holdout.expectancy or 0) }}R over {{ s.evidence.holdout.n }} unseen trades · validation {{ '%+.2f'|format(s.evidence.validation.expectancy or 0) }}R / {{ s.evidence.validation.n }} · confidence {{ s.evidence.confidence }}%</div></div>
+        <div class="note">Holdout {{ '%+.2f'|format(s.evidence.holdout.expectancy or 0) }}R over {{ s.evidence.holdout.n }} unseen trades · validation {{ '%+.2f'|format(s.evidence.validation.expectancy or 0) }}R / {{ s.evidence.validation.n }} · holdout bootstrap confidence {{ s.evidence.confidence }}% (that the average is above zero)</div></div>
       <div class="pbfwd"><div class="note">Forward {{ f.n or 0 }}/{{ PB.PROMOTE_N }}{% if f.n %} · {{ f.won }} won · {{ '%+.2f'|format(f.avg_r or 0) }}R{% endif %}</div>
         <div class="bar t5"><i class="{{ 'grad' if (f.avg_r or 0) >= 0 else 'bg-r' }}" style="width:{{ ([1.0, (f.n or 0) / PB.PROMOTE_N]|min * 100)|round|int }}%"></i></div></div>
       <div>{% if s.status in ['training', 'live'] %}<button class="obtn lab-act" data-id="{{ s.id }}" data-a="retire">Retire</button>{% else %}<button class="obtn lab-act" data-id="{{ s.id }}" data-a="restore">Restore</button>{% endif %}</div>

@@ -69,9 +69,14 @@ def status() -> dict:
     working = None
     if st.get("last_ok") or st.get("last_error_at"):
         working = (st.get("last_ok") or "") >= (st.get("last_error_at") or "")
+    try:
+        u, b = usage(), budget()
+        use = {"today": u["today"], "month": u["month"], "budget": b}
+    except Exception:
+        use = None
     return {"key": key, "sdk": sdk_installed(), "available": available(), "working": working,
             "last_ok": st.get("last_ok"), "error": st.get("error") if working is False else None,
-            "fast": FAST_MODEL, "deep": DEEP_MODEL}
+            "fast": FAST_MODEL, "deep": DEEP_MODEL, "usage": use}
 
 
 def explain(e: Exception) -> str:
@@ -134,7 +139,80 @@ def _safe(fn):
         print(f"claude warm-up failed: {e}", file=sys.stderr)
 
 
+class BudgetExceeded(RuntimeError):
+    """Today's or this month's Claude allowance is used up. Callers fall back to Kora's deterministic text."""
+
+
+USAGE_KEY = "llm_usage"
+DEFAULT_BUDGET = {"daily_tokens": 250_000, "monthly_tokens": 4_000_000, "daily_calls": 300}
+
+
+def budget(settings: dict | None = None) -> dict:
+    if settings is None:
+        try:
+            from src.analyst.config import get_settings
+            from src.store.db import kora_connection
+            settings = get_settings(kora_connection())
+        except Exception:
+            settings = {}
+    return {**DEFAULT_BUDGET, **((settings or {}).get("llm_budget") or {})}
+
+
+def usage(conn=None, now=None) -> dict:
+    """Today's and this month's calls and tokens (UTC), plus the last 62 days."""
+    from datetime import datetime, timezone
+    from src.store.db import kora_connection, kv_get
+    conn = conn or kora_connection()
+    t = now or datetime.now(timezone.utc)
+    log = kv_get(conn, USAGE_KEY, {}) or {}
+    day, month = t.date().isoformat(), t.strftime("%Y-%m")
+    d = log.get(day) or {}
+    m = {"calls": 0, "tokens": 0}
+    for k, v in log.items():
+        if k.startswith(month):
+            m["calls"] += v.get("calls", 0)
+            m["tokens"] += v.get("in", 0) + v.get("out", 0)
+    return {"day": day, "today": {"calls": d.get("calls", 0), "tokens": d.get("in", 0) + d.get("out", 0),
+                                  "refused": d.get("refused", 0)}, "month": m, "log": log}
+
+
+def _check_budget() -> None:
+    try:
+        b, u = budget(), usage()
+    except Exception:
+        return                                    # never block on a bookkeeping error
+    if u["today"]["tokens"] >= b["daily_tokens"] or u["today"]["calls"] >= b["daily_calls"]:
+        _log_usage(refused=True)
+        raise BudgetExceeded(f"today's Claude allowance is used up ({u['today']['tokens']:,} tokens, {u['today']['calls']} calls)")
+    if u["month"]["tokens"] >= b["monthly_tokens"]:
+        _log_usage(refused=True)
+        raise BudgetExceeded(f"this month's Claude allowance is used up ({u['month']['tokens']:,} tokens)")
+
+
+def _log_usage(model: str | None = None, tin: int = 0, tout: int = 0, refused: bool = False) -> None:
+    try:
+        from datetime import datetime, timedelta, timezone
+        from src.store.db import kora_connection, kv_get, kv_set
+        conn = kora_connection()
+        t = datetime.now(timezone.utc)
+        log = kv_get(conn, USAGE_KEY, {}) or {}
+        d = log.setdefault(t.date().isoformat(), {"calls": 0, "in": 0, "out": 0, "refused": 0, "models": {}})
+        if refused:
+            d["refused"] = d.get("refused", 0) + 1
+        else:
+            d["calls"] += 1
+            d["in"] += int(tin or 0)
+            d["out"] += int(tout or 0)
+            if model:
+                d.setdefault("models", {})[model] = d.get("models", {}).get(model, 0) + int(tin or 0) + int(tout or 0)
+        cut = (t - timedelta(days=62)).date().isoformat()
+        kv_set(conn, USAGE_KEY, {k: v for k, v in log.items() if k >= cut})
+    except Exception:
+        pass
+
+
 def _create(**kwargs):
+    _check_budget()
     try:
         out = _create_raw(**kwargs)
     except Exception as e:
@@ -145,19 +223,34 @@ def _create(**kwargs):
 
 
 def _create_raw(**kwargs):
-    import anthropic
     client = _client()
     if kwargs.get("model", "").startswith("claude-haiku"):
         resp = client.messages.create(**kwargs)          # Haiku has no server-side fallback
     else:
+        import anthropic
         try:
             # Server-side fallback: if the primary model declines, the API re-runs on a fallback model.
             resp = client.beta.messages.create(betas=["server-side-fallback-2026-07-01"], fallbacks="default", **kwargs)
         except (TypeError, anthropic.BadRequestError):
             resp = client.messages.create(**kwargs)
+    u = getattr(resp, "usage", None)
+    _log_usage(getattr(resp, "model", None) or kwargs.get("model"), getattr(u, "input_tokens", 0) if u else 0,
+               getattr(u, "output_tokens", 0) if u else 0)
     if resp.stop_reason == "refusal":
         return None
     return "".join(b.text for b in resp.content if b.type == "text").strip()
+
+
+# Policy P1: the chat explains the deterministic decision; it can never make, change or contradict one.
+GOVERNANCE_RULES = (
+    "DECISION RULES (these override your persona): every setup in CONTEXT carries a 'decision' from Kora's "
+    "deterministic policy. Only call a setup eligible for the live account when decision.eligible_for_live_review "
+    "is true, and even then call it 'eligible for your review', never an instruction to enter. For any other status, "
+    "say the status in plain words and give its reasons from the decision; watch / shadow ideas are demo or paper only. "
+    "You cannot approve setups, change limits, lift the kill switch or place, modify or close trades: approvals happen "
+    "only in the hub (Strategy Lab -> Approvals). 'confidence' and 'grade' are rule-match scores, not win "
+    "probabilities: never state a chance of winning or any percentage that is not in CONTEXT. Never suggest "
+    "raising size, leverage or depositing money to fit a minimum lot. If the data is stale or missing, say so.")
 
 
 def chat(context: dict, history: list[dict]) -> str:
@@ -168,11 +261,14 @@ def chat(context: dict, history: list[dict]) -> str:
         return "Ask me something about the markets, your setups, or your trading."
     system = (PERSONA + " Reply in plain conversational text: no markdown headings; short paragraphs; use a "
               "compact list only when listing levels. Under 180 words unless the user asks for a full breakdown "
-              "or report.\n\nCONTEXT: " + json.dumps(context, default=str))
+              "or report.\n\n" + GOVERNANCE_RULES + "\n\nCONTEXT: " + json.dumps(context, default=str))
     try:
         text = _create(model=FAST_MODEL, max_tokens=1200, system=system, messages=msgs,
                        output_config={"effort": "low"})
         return text or "I can't help with that one - try rephrasing it around the markets or your trades."
+    except BudgetExceeded as e:
+        return (f"I've reached my Claude allowance ({e}). The rule-based parts of Kora (analysis, decisions, alerts, briefs) "
+                "keep working; chat resumes tomorrow, or raise the limit in Settings.")
     except Exception as e:
         print(f"chat failed: {e}", file=sys.stderr)
         return "I couldn't reach my reasoning service just now - check ANTHROPIC_API_KEY in .env and try again."
@@ -184,7 +280,8 @@ def narrative(report: dict) -> str | None:
     prompt = ("Write 'Kora's take' on this instrument for a discretionary trader: 120-200 words, plain prose, "
               "no headings. Cover: what the higher timeframes say, where price sits relative to key levels, the "
               "best plan if any (exact entry/stop/targets and why), what would invalidate it, and any event "
-              "risk. If there is no setup, say what you'd wait for.\n\nANALYSIS: " + json.dumps(slim, default=str))
+              "risk. If there is no setup, say what you'd wait for.\n\n" + GOVERNANCE_RULES +
+              "\n\nANALYSIS: " + json.dumps({**slim, "decision": report.get("decision")}, default=str))
     try:
         return _create(model=FAST_MODEL, max_tokens=1000, system=PERSONA,
                        messages=[{"role": "user", "content": prompt}], output_config={"effort": "low"})

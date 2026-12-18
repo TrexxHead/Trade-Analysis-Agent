@@ -401,8 +401,41 @@ def setups_d(c, p, atr, start=0, end=None):
     return out
 
 
+_WHY = {"stop": "stop", "stop_gap": "stop (gapped)", "gap_through_stop": "gapped through the stop", "target": "target",
+        "stop_breakeven": "stopped at breakeven", "stop_trailed": "trailing stop", "timeout": "time exit"}
+
+
+def simulate_outcome(c, s, exit_style, max_hold, cost=0.0, slip=0.0):
+    """The model's order on the shared simulator (sim-1.0): a limit that must actually trade through its level within
+    the model's window (cancelled if price runs to the target first or closes back through the box), or a market
+    entry at the next bar's open. Returns (net_r, fill_index, bars_held, reason, Outcome) or None (unfilled / open)."""
+    from src.sim import engine as E
+    sign, entry, stop = s["sign"], s["entry"], s["stop"]
+    risk = abs(entry - stop)
+    if risk <= 0:
+        return None
+    tp = s["tp"] if exit_style in ("target", "scale") else entry + sign * 2 * risk
+    placed = s["placed"]
+    it = E.Intent(direction="long" if sign > 0 else "short", entry_type="market" if s.get("market") else "limit",
+                  entry=entry, stop=stop, tp=tp, known_at=c[placed]["time"],
+                  fill_bars=max(1, int(s.get("expire", placed + 1)) - placed), max_hold=int(max_hold),
+                  scale_frac=0.5 if exit_style == "scale" else 0.0, tp2=s.get("tp2") if exit_style == "scale" else None,
+                  cancel_through=s.get("cancel_through"))
+    o = E.simulate(c[placed + 1:], it, E.Costs(spread=cost or 0.0, slip=slip, scenario="as given" if cost else "no spread"))
+    if not o.final or o.status == "unfilled" or o.fill_index is None:
+        return None
+    return o.net_r, placed + 1 + o.fill_index, o.bars_held, _WHY.get(o.exit_reason, o.exit_reason), o
+
+
 def simulate(c, s, exit_style, max_hold, cost=0.0, slip=0.0):
-    """Limit order -> fill -> exit. Returns (r, fill_index, bars_held, reason) or None if never filled.
+    """Limit order -> fill -> exit on the shared simulator. Returns (r, fill_index, bars_held, reason) or None."""
+    res = simulate_outcome(c, s, exit_style, max_hold, cost, slip)
+    return None if res is None else res[:4]
+
+
+def simulate_legacy(c, s, exit_style, max_hold, cost=0.0, slip=0.0):
+    """LEGACY (pre sim-1.0) fill model, kept for comparison only - not evidence under policy P1.
+    Limit order -> fill -> exit. Returns (r, fill_index, bars_held, reason) or None if never filled.
     `slip` is the price distance a triggered stop fills worse than its level."""
     sign, entry, stop = s["sign"], s["entry"], s["stop"]
     risk = abs(entry - stop)
@@ -467,9 +500,10 @@ def _gold_ok(s, c, extra, p):
     return e is None or s["sign"] * (g[idx]["close"] - e) > 0
 
 
-def run(candles, params, meta, exits=None, cost=0.0, start=0, end=None, extra=None, slip_atr=0.05):
-    """Same grid format as rules.run."""
-    from src.analyst.rules import stats
+def run(candles, params, meta, exits=None, cost=0.0, start=0, end=None, extra=None, slip_atr=0.05, engine=None):
+    """Same grid format as rules.run. engine='legacy' uses the old fill model (comparison only)."""
+    from src.analyst.rules import stats, dataset_hash
+    from src.sim.engine import ENGINE_VERSION
     p = params_for(params)
     atr = ta.atr(candles, 14)
     setups = SETUPS[p["model"]](candles, p, atr, start, end)
@@ -488,15 +522,19 @@ def run(candles, params, meta, exits=None, cost=0.0, start=0, end=None, extra=No
             if ex != "fixed_2r" and rr < float(p["min_rr"]):
                 continue
             a = atr[s["placed"]] if s["placed"] < len(atr) else None
-            res = simulate(candles, s, ex, p["max_hold"], cost, slip_atr * (a or 0.0))
+            fn = simulate_legacy if engine == "legacy" else simulate_outcome
+            res = fn(candles, s, ex, p["max_hold"], cost, slip_atr * (a or 0.0))
             if res is None:
                 continue
-            r, fi, bars, why = res
+            r, fi, bars, why = res[:4]
+            extra_f = {"gross_r": res[4].gross_r, "ambiguous": res[4].ambiguous} if len(res) > 4 else {}
             busy = fi + bars
             trades.append({"time": candles[fi]["time"], "i": fi, "direction": "long" if s["sign"] > 0 else "short",
-                           "entry": s["entry"], "stop": s["stop"], "r": r, "bars": bars, "exit": why, "why": s["why"]})
+                           "entry": s["entry"], "stop": s["stop"], "r": r, "bars": bars, "exit": why, "why": s["why"], **extra_f})
         rs = [t["r"] for t in trades]
         grid.append({"htf": "none", "exit": ex, "exit_name": EXITS[ex], "all": stats(rs),
+                     "engine_version": "legacy" if engine == "legacy" else ENGINE_VERSION,
+                     "cost": {"spread": cost, "slip_atr": slip_atr}, "dataset": dataset_hash(candles),
                      "long": stats([t["r"] for t in trades if t["direction"] == "long"]),
                      "short": stats([t["r"] for t in trades if t["direction"] == "short"]), "trades": trades})
     return grid

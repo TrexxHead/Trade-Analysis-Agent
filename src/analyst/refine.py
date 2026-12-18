@@ -31,6 +31,15 @@ def retrain_due(conn) -> bool:
     return not last or _now() - datetime.fromisoformat(last) > timedelta(days=7)
 
 
+def _typical_spread(conn, code: str) -> float:
+    """Median logged spread for the market (0 until Kora has logged some): charged as bid/ask in calibration."""
+    try:
+        from src.analyst import spreads
+        return float(spreads.typical(conn, code) or 0.0)
+    except Exception:
+        return 0.0
+
+
 def retrain(conn, history_fn, days: int = 180) -> str:
     """history_fn(meta, days) -> H1 candles from the live source."""
     cat = by_code()
@@ -45,7 +54,7 @@ def retrain(conn, history_fn, days: int = 180) -> str:
             if len(h1) < 400:
                 notes.append(f"{code}: only {len(h1)} candles, skipped")
                 continue
-            rows = train_instrument(h1, meta, collect=samples)
+            rows = train_instrument(h1, meta, collect=samples, spread=_typical_spread(conn, code))
             rows += _strategy_rows(conn, meta, notes)
             save_setup_stats(conn, code, rows, "H1", days)
             best = max(rows, key=lambda r: r["expectancy"] if r["n"] >= 15 else -9, default=None)
@@ -54,12 +63,17 @@ def retrain(conn, history_fn, days: int = 180) -> str:
             notes.append(f"{code}: failed ({e})")
     try:
         from src.analyst import context_model as CM
-        model = CM.train(samples + CM.forward_samples(conn))
+        all_samples = samples + CM.forward_samples(conn)
+        model = CM.train(all_samples)
         kv_set(conn, CM.KEY, model)
+        from src.analyst.context_reports import regime_report
+        kv_set(conn, "regime_report", regime_report(all_samples))     # K10-b
         notes.append(model["note"])
     except Exception as e:
         notes.append(f"context filter: failed ({e})")
     kv_set(conn, "trained_at", _now().isoformat())
+    from src.sim.engine import ENGINE_VERSION
+    kv_set(conn, "trained_engine", ENGINE_VERSION)
     conn.execute("DELETE FROM kv WHERE key = 'retrain_now'")
     conn.commit()
     summary = "; ".join(notes)
@@ -111,6 +125,11 @@ def run_research(conn, history_fn, source: str | None = None) -> dict:
     prev = {(r["code"], r["preset"]) for r in research.promoted(kv_get(conn, "research"))}
     out = research.run_all(codes, history_fn, lambda c: research.spread_for(c, quotes), settings=get_settings(conn),
                            bars=research.bars_for(source))
+    try:
+        from src.governance import experiments as EX
+        EX.record_research(conn, out)          # K07-a/b: every preset tested, rejects included
+    except Exception as e:
+        print(f"experiment registry skipped: {e}")
     kv_set(conn, "research", out)
     conn.execute("DELETE FROM kv WHERE key = 'research_now'")
     conn.commit()

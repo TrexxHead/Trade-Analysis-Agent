@@ -19,8 +19,8 @@ A stage can have finished code and still be waiting for forward data. When a pro
 <!-- tracker:start -->
 ```
 Tasks: 95 · requirements: 87 · excluded (separate): 0
-By state: OPEN 37 · BLOCKED 2 · AWAITING EVIDENCE 2 · VERIFIED 54
-Verified (effective, stale proofs excluded): 54/95 (56.8%)
+By state: OPEN 28 · BLOCKED 2 · AWAITING EVIDENCE 2 · VERIFIED 63
+Verified (effective, stale proofs excluded): 63/95 (66.3%)
 Structure OK: no missing IDs, cycles, false completions or stale proofs.
 ```
 <!-- tracker:end -->
@@ -126,3 +126,4 @@ Pricing date: 19 Dec 2026 (USD). "Existing" means something you already have; fi
 | 2026-12-19 | 39f1ed9 + S2 work | S2.01–S2.10 verified; 392 tests. Fixed a real leak: `closed_bars()` dropped only the last bar, so a replay given future bars could see them | none new | old candles (no `available_at`) replay only under a stated arrival assumption, or are excluded in strict mode | none | S3.01 |
 | 2026-12-19 | c0c2189 + S3 work | S3.01–S3.11 verified; 411 tests. Execution ledger per leg from read-only deals, signed adverse error, delay split, report on Data health, investigations, versioned recalibration, ambiguity bounds. Quote-sampled paper and the scripts-only backtester labelled as not evidence | S3.12 awaits your PC's deal history | deal `reason` (SL/TP) assumed present in MT5 history; manual closes have no expected price | none | S4.01 |
 | 2026-12-19 | da490d3 + S4 work | S4.01–S4.13 verified; 437 tests. Preregistration, fingerprint vs run ID, near-duplicates, reserved windows with evaluator identity (found and fixed a race: a schema call inside the lock committed early), metrics, aligned-block bootstrap, Holm/BH/interim plan, TSLA fixtures, Incubator view; "earned live status" and the progress bars removed; the lab flags for review only on P1 evidence | none new | reserved windows protected in code, not a separate store (stated in `isolation_limits()`) | none | S5.01 |
+| 2026-12-19 | b1a6d86 + S5 work | S5.01–S5.09 verified; 449 tests. XAUUSD 4H/1H/15m study run on a year of Deriv data: B0 −0.173R over 145 trades, no component survives Holm (chandelier trail +0.25R paired, p 0.005, needed ≤ 0.0045); Model D −0.054R over 69. Polite resumable backfill script added (X3) | none | results are development evidence only: prior access to this history is unknown | free (Deriv public feed) | S6.01 |

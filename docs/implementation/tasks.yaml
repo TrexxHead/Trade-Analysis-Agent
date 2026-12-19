@@ -1687,37 +1687,117 @@ tasks:
   needs:
   - S4.01
   - S3.02
-  status: OPEN
+  status: VERIFIED
   acceptance: frozen fingerprint registered
+  evidence:
+  - tests/test_mtf_study.py::test_series_is_bounded_preregistered_and_corrected
+  - docs/research/xau_mtf_study.md
+  paths:
+  - src/analyst/mtf_study.py
+  - docs/research/xau_mtf_study.md
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 5b210ec363aa7fec
+    rev: b1a6d86
+    env: linux container; Deriv public feed for S5.07; full suite 449 passed
+    date: '2026-12-19'
 - id: S5.02
   stage: S5
   title: Trend-pullback family definition
   needs:
   - S5.01
-  status: OPEN
+  status: VERIFIED
   acceptance: code + tests
+  evidence:
+  - tests/test_mtf_study.py::test_htf_state_neutral_conflict_and_closed_bars_only
+  paths:
+  - src/analyst/mtf_study.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 7a901ca8c2f0ce3a
+    rev: b1a6d86
+    env: linux container; Deriv public feed for S5.07; full suite 449 passed
+    date: '2026-12-19'
 - id: S5.03
   stage: S5
   title: 15m definitions; RSI and activity features individually; VWAP gating
   needs:
   - S5.02
-  status: OPEN
+  status: VERIFIED
   acceptance: tests
+  evidence:
+  - tests/test_mtf_study.py::test_parents_have_explicit_fates_and_triggered_ones_have_plans
+  - tests/test_mtf_study.py::test_parents_never_see_the_future
+  - tests/test_mtf_study.py::test_vwap_is_explicitly_disabled_and_proxies_are_labelled
+  paths:
+  - src/analyst/mtf_study.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 7a901ca8c2f0ce3a
+    rev: b1a6d86
+    env: linux container; Deriv public feed for S5.07; full suite 449 passed
+    date: '2026-12-19'
 - id: S5.04
   stage: S5
   title: Paired control vs 5m confirmation per parent
   needs:
   - S5.03
   - S2.08
-  status: OPEN
+  status: VERIFIED
   acceptance: tests
+  evidence:
+  - tests/test_mtf_study.py::test_five_minute_variant_is_paired_and_records_no_fills
+  paths:
+  - src/analyst/mtf_study.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 7a901ca8c2f0ce3a
+    rev: b1a6d86
+    env: linux container; Deriv public feed for S5.07; full suite 449 passed
+    date: '2026-12-19'
 - id: S5.05
   stage: S5
   title: Exit comparisons after frozen entries
   needs:
   - S5.03
-  status: OPEN
+  status: VERIFIED
   acceptance: tests
+  evidence:
+  - tests/test_mtf_study.py::test_exit_variants_use_frozen_entries_and_their_own_risk
+  - tests/test_mtf_study.py::test_trail_never_protects_the_bar_it_was_computed_on
+  paths:
+  - src/analyst/mtf_study.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 7a901ca8c2f0ce3a
+    rev: b1a6d86
+    env: linux container; Deriv public feed for S5.07; full suite 449 passed
+    date: '2026-12-19'
 - id: S5.06
   stage: S5
   title: Bounded preregistered comparison series
@@ -1725,29 +1805,98 @@ tasks:
   - S5.04
   - S5.05
   - S4.10
-  status: OPEN
+  status: VERIFIED
   acceptance: runner + registry rows
+  evidence:
+  - tests/test_mtf_study.py::test_series_is_bounded_preregistered_and_corrected
+  - tests/test_mtf_study.py::test_filters_count_skipped_opportunities_as_zero
+  paths:
+  - src/analyst/mtf_study.py
+  - scripts/xau_mtf_study.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 13eb93e97bd1ace5
+    rev: b1a6d86
+    env: linux container; Deriv public feed for S5.07; full suite 449 passed
+    date: '2026-12-19'
 - id: S5.07
   stage: S5
   title: Run the study on available data and report honestly
   needs:
   - S5.06
-  status: OPEN
+  status: VERIFIED
   acceptance: docs/research/xau_mtf_study.md
+  evidence:
+  - docs/research/xau_mtf_study.md
+  - docs/research/xau_mtf_study.json
+  paths:
+  - docs/research/xau_mtf_study.md
+  - docs/research/xau_mtf_study.json
+  - scripts/backfill_history.py
+  claims:
+    code: true
+    tests: true
+    integration: true
+    evidence: true
+    release: n/a
+  cost: free (Deriv public feed)
+  note: Ran on Deriv data 19 Dec 2025-18 Dec 2026; B0 -0.173R over 145 trades; no component survives Holm; development evidence
+    only (prior access unknown).
+  proof:
+    hash: 1db95b2fdce75bbb
+    rev: b1a6d86
+    env: linux container; Deriv public feed for S5.07; full suite 449 passed
+    date: '2026-12-19'
 - id: S5.08
   stage: S5
   title: Gold/silver linked stress; synthetics separate with controls
   needs:
   - S5.06
-  status: OPEN
+  status: VERIFIED
   acceptance: tests
+  evidence:
+  - tests/test_mtf_study.py::test_gold_and_silver_exposure_is_linked
+  - tests/test_mtf_study.py::test_synthetics_refuse_spike_countdowns_and_get_matched_controls
+  paths:
+  - src/analyst/mtf_study.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 7a901ca8c2f0ce3a
+    rev: b1a6d86
+    env: linux container; Deriv public feed for S5.07; full suite 449 passed
+    date: '2026-12-19'
 - id: S5.09
   stage: S5
   title: No automatic adoption of new universes or venues
   needs:
   - S0.06
-  status: OPEN
+  status: VERIFIED
   acceptance: test
+  evidence:
+  - tests/test_mtf_study.py::test_no_automatic_adoption_of_new_universes_or_venues
+  paths:
+  - src/analyst/mtf_study.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 7a901ca8c2f0ce3a
+    rev: b1a6d86
+    env: linux container; Deriv public feed for S5.07; full suite 449 passed
+    date: '2026-12-19'
 - id: S6.01
   stage: S6
   title: Kora-only baseline logged before Atlas critique

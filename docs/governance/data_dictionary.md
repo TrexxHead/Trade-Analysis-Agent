@@ -60,7 +60,7 @@ re-derived from their reason codes, labelled as derived.
 
 | Table | What it holds | Notes |
 |---|---|---|
-| `fb_items` | Each piece of feedback: category, severity, rating, note, what it was about (decision, chart, alert…), market, page, status, linked experiment | Append-only. Status changes go through `fb_revisions`. |
+| `fb_items` | Each piece of feedback: category, severity, rating, note, what it was about (decision, chart, alert…), market, page, status, linked experiment; S6 links (candidate, rule version, decision, incident, reviewer, hypothesis, resolution) and the note's correction version | Append-only. The raw note never changes: corrections are `note@vN` rows in `fb_revisions`; links and status changes go through `fb_revisions` too. Notes may be captured unlinked and linked later. |
 | `fb_revisions` | Every change to a feedback item: field, old, new, who, why | Append-only. |
 | `fb_outbox` | Messages waiting to mirror to Notion or Sheets, with attempts and errors | Mirrors are **off** until you approve a workspace and the data scope. |
 | `fb_inbox` | Replies pulled back from a mirror | Append-only. |
@@ -74,6 +74,11 @@ re-derived from their reason codes, labelled as derived.
 | `agent_reviews` | One row per reviewed signal: the decision at the time, shadow or veto mode, the field-by-field agreement, the consolidated reasons, and whether Atlas would have vetoed | Append-only, one per signal. Scored later against `kora_plans` outcomes. |
 | `agent_notes` | Atlas's daily review, weekly council, research critiques, and every change of Atlas's mode (with your reason) | Append-only. |
 | `agent_snapshots` | The exact redacted market packet both agents assessed for a signal (its id is the content hash), with the redaction version | Append-only. Never holds account data: a packet that fails the redaction check is not stored or sent. |
+| `agent_selection` | S6.02: one row per signal - stratum (eligible / reject), inclusion probability, the keyed-hash draw, whether it was selected and whether Atlas actually reviewed it | The preselection (stratum, p, draw, selected) can't be edited or deleted; only the reviewed flag and a skip note are set later. |
+| `agent_adjudications` | S6.03: a person's blind verdict on a review: findings (reviewer A/B mapped back to Kora/Atlas after writing, error class, critical, caught by the other), whether the outcome was known, unresolved | Append-only. Never written by an agent. The latest verdict on a case counts; earlier ones stay. |
+| `agent_causes` | S6.09: why a reviewed setup turned out as it did (data problem, ordinary variability, changed conditions, cost mismatch, user deviation, unresolved) with the evidence used | Append-only. |
+| `agent_routing_proposals` | S6.05: proposals to narrow what is routed to Atlas, and a person's accept/reject (a new row that supersedes the proposal) | Append-only. Nothing here changes routing by itself. |
+| `retrain_requests` | S6.10: every retraining request and the gate's five checks (recurring failure, simpler baseline, independent plan, benefit after costs, rollback) | Append-only. |
 
 New columns (Dec 2026, additive): `agent_assessments` gains `snapshot_id`, `prompt_version`, `model`, `evidence_json`,
 `missing_json`, `expires_at` and `latency_ms`. `agent_reviews` gains `snapshot_id`, `independent`, `conflict`, `routing_json`,

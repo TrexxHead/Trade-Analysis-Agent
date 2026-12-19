@@ -37,7 +37,8 @@ DEFAULT_SETTINGS = {
     # mode "shadow" changes nothing; "veto" (your switch, with a reason) can only downgrade an eligible setup to Watch.
     "atlas": {"enabled": True, "mode": "shadow", "required": False, "model": None, "monthly_usd": 1.0, "daily_usd": 0.10,
               "review_setups": True, "sample_per_day": 6, "daily_review": True, "daily_time": "21:30",
-              "weekly_council": True, "weekly_time": "19:30", "research_critique": True},
+              "weekly_council": True, "weekly_time": "19:30", "research_critique": True,
+              "reject_sample_rate": 0.10, "reject_max_day": 4},
     # markets Kora researches beyond your watchlist (more data = better learning; they don't alert unless you watch them)
     "research_universe": ["EURUSD", "GBPUSD", "USDJPY", "XPTUSD", "US30", "NAS100", "BTCUSD"],
     "autopilot": {"enabled": True, "auto_promote": False, "budget_minutes": 12, "every_hours": 24},      # Kora's habit learning includes your demo account's trades           # bold | balanced | careful - how hard Kora pushes on strong setups

@@ -577,6 +577,10 @@ fieldset:disabled .bx,fieldset:disabled [data-add]{display:none}
 .ag-more{margin-top:8px;font-size:12.5px}.ag-more summary{cursor:pointer;color:#9aa3a0}
 .ag-mode{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}.ag-mode .field{flex:1 1 180px;min-width:0}
 .ag-exp{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;margin-top:8px;font-size:12.5px;border-top:1px solid rgba(255,255,255,.06);padding-top:8px}
+.ag-judge{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.ag-judge .obtn{font-size:12px}
+.aj-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media (max-width:760px){.aj-grid{grid-template-columns:1fr}}
+.aj-find{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}.aj-find .field{min-width:0;flex:1 1 160px}
+.aj-snap{white-space:pre-wrap;font-size:12px;max-height:280px;overflow:auto;background:rgba(255,255,255,.03);padding:8px;border-radius:8px;overflow-wrap:anywhere}
 .ag-set{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;font-size:12.5px}
 .ag-set label{display:flex;gap:6px;align-items:center}.ag-set .field{width:90px}
 @media (max-width:900px){.ag-grid{grid-template-columns:minmax(0,1fr)}}

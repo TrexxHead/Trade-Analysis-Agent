@@ -644,8 +644,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 68bc24fe5cd05bea
-    rev: b7d1ef3
+    hash: 57ae49b17c115e16
+    rev: '4333876'
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S1.04
@@ -783,9 +783,9 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 0d50d9e6df3d71c8
-    rev: da490d3
-    env: re-verified after S4 edits; full suite 437 passed
+    hash: 9043d2ad6de26e93
+    rev: '4333876'
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S1.10
   stage: S1
@@ -878,9 +878,9 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 6c42356dfcd3374a
-    rev: da490d3
-    env: re-verified after S4 edits; full suite 437 passed
+    hash: 560022e3e3ec3668
+    rev: '4333876'
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S2.02
   stage: S2
@@ -1902,51 +1902,185 @@ tasks:
   title: Kora-only baseline logged before Atlas critique
   needs:
   - S1.03
-  status: OPEN
+  status: VERIFIED
   acceptance: timestamp order test
+  evidence:
+  - tests/test_atlas_eval.py::test_kora_baseline_is_logged_before_atlas_is_asked
+  - docs/implementation/atlas_evaluation.md
+  paths:
+  - src/agents/orchestrator.py
+  - src/agents/ledger.py
+  - docs/implementation/atlas_evaluation.md
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 19a5be2e8684087c
+    rev: '4333876'
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S6.02
   stage: S6
   title: Preselected random sample of rejects
   needs:
   - S6.01
-  status: OPEN
+  status: VERIFIED
   acceptance: deterministic sampling test
+  evidence:
+  - tests/test_atlas_eval.py::test_reject_sample_is_deterministic_preselected_and_fixed
+  - tests/test_atlas_eval.py::test_pick_reviews_sampled_rejects_with_their_probability_and_cap
+  - docs/implementation/atlas_evaluation.md
+  paths:
+  - src/agents/evaluation.py
+  - src/agents/orchestrator.py
+  - docs/implementation/atlas_evaluation.md
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: c406ccfecd893361
+    rev: '4333876'
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S6.03
   stage: S6
   title: Blinded adjudication and error classes
   needs:
   - S6.01
-  status: OPEN
+  status: VERIFIED
   acceptance: tests
+  evidence:
+  - tests/test_atlas_eval.py::test_adjudication_is_blind_and_mapped_back_afterwards
+  - tests/test_atlas_eval.py::test_case_values_count_catches_false_objections_and_missed_critical
+  - tests/test_atlas_eval.py::test_agents_page_shows_blind_checks_and_the_judge_page_saves_one
+  - docs/implementation/atlas_evaluation.md
+  paths:
+  - src/agents/evaluation.py
+  - src/dashboard/templates/agents_judge.html
+  - docs/implementation/atlas_evaluation.md
+  claims:
+    code: true
+    tests: true
+    integration: true
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 4c14f276b7d4974a
+    rev: '4333876'
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S6.04
   stage: S6
   title: Atlas metrics with paired uncertainty and selection weighting
   needs:
   - S6.03
   - S4.09
-  status: OPEN
+  status: VERIFIED
   acceptance: tests
+  evidence:
+  - tests/test_atlas_eval.py::test_metrics_weight_random_rejects_by_inverse_probability
+  - tests/test_atlas_eval.py::test_metrics_give_a_paired_day_clustered_range_with_enough_cases
+  - docs/implementation/atlas_evaluation.md
+  paths:
+  - src/agents/evaluation.py
+  - src/dashboard/templates/agents.html
+  - docs/implementation/atlas_evaluation.md
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: df61552b458a5e86
+    rev: '4333876'
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S6.05
   stage: S6
   title: Routing-narrowing proposals; no agreement boost
   needs:
   - S6.04
-  status: OPEN
+  status: VERIFIED
   acceptance: tests
+  evidence:
+  - tests/test_atlas_eval.py::test_routing_proposals_narrow_where_atlas_adds_nothing_and_a_person_decides
+  - tests/test_atlas_eval.py::test_agreement_never_boosts_a_decision_score_or_confidence
+  - docs/implementation/atlas_evaluation.md
+  paths:
+  - src/agents/evaluation.py
+  - src/agents/review.py
+  - docs/implementation/atlas_evaluation.md
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: cb2339a0752b848d
+    rev: '4333876'
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S6.06
   stage: S6
   title: Feedback link fields; immutable raw; versioned corrections
   needs:
   - S0.06
-  status: OPEN
+  status: VERIFIED
   acceptance: tests
+  evidence:
+  - tests/test_atlas_eval.py::test_feedback_links_are_optional_versioned_and_the_raw_note_never_changes
+  - docs/implementation/atlas_evaluation.md
+  paths:
+  - src/feedback/store.py
+  - docs/implementation/atlas_evaluation.md
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 0a97c43ad069861d
+    rev: '4333876'
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S6.07
   stage: S6
   title: Mirror adapters carry links; idempotency/reconnect/conflict/restore (mock)
   needs:
   - S6.06
-  status: OPEN
+  status: VERIFIED
   acceptance: tests
+  evidence:
+  - tests/test_atlas_eval.py::test_mirror_rows_carry_links_and_never_secrets_broker_ids_or_held_out_results
+  - tests/test_atlas_eval.py::test_mirror_reconnect_idempotency_conflict_and_restore
+  - tests/test_atlas_eval.py::test_mirror_edits_only_touch_triage_fields_never_decisions
+  - docs/implementation/atlas_evaluation.md
+  paths:
+  - src/feedback/store.py
+  - src/feedback/outbox.py
+  - src/feedback/adapters.py
+  - src/feedback/provision.py
+  - docs/implementation/atlas_evaluation.md
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: b92d236577f4ca5a
+    rev: '4333876'
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S6.08
   stage: S6
   title: Connect your real Notion workspace and Google Sheet
@@ -1961,15 +2095,51 @@ tasks:
   title: Cause classification per review
   needs:
   - S6.03
-  status: OPEN
+  status: VERIFIED
   acceptance: tests
+  evidence:
+  - tests/test_atlas_eval.py::test_cause_classification
+  - tests/test_atlas_eval.py::test_cause_is_recorded_for_a_review_and_kept
+  - tests/test_atlas_eval.py::test_every_resolved_review_gets_a_cause_once_without_atlas
+  - docs/implementation/atlas_evaluation.md
+  paths:
+  - src/agents/evaluation.py
+  - docs/implementation/atlas_evaluation.md
+  claims:
+    code: true
+    tests: true
+    integration: true
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 59f2147fa50fc7e7
+    rev: '4333876'
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S6.10
   stage: S6
   title: Retraining gate
   needs:
   - S6.09
-  status: OPEN
+  status: VERIFIED
   acceptance: tests
+  evidence:
+  - tests/test_atlas_eval.py::test_retraining_gate_needs_all_five_and_never_a_loss_alone
+  - docs/implementation/atlas_evaluation.md
+  paths:
+  - src/agents/evaluation.py
+  - docs/implementation/atlas_evaluation.md
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 59f2147fa50fc7e7
+    rev: '4333876'
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S6.11
   stage: S6
   title: Real paired evidence on Atlas

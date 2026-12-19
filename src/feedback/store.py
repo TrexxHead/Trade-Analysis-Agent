@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import secrets
 from datetime import datetime, timezone
 
@@ -21,6 +22,12 @@ SEVERITIES = ("low", "medium", "high")
 TARGETS = ("decision", "signal", "alert", "chart", "position", "journal", "brief", "page", "general")
 ORIGINS = ("hub", "telegram", "notion", "sheets")
 MUTABLE = ("status", "severity", "experiment_id", "category")
+# S6.06: links that tie a note to the thing it is about. All optional: a note typed while the hub or a feed is down
+# is captured unlinked and linked later (each link is a revision, so who linked what, and when, is kept).
+LINKS = ("candidate_id", "rule_version", "decision_id", "incident_id", "reviewer", "hypothesis", "experiment_id",
+         "resolution")
+LINK_COLUMNS = {k: "TEXT" for k in LINKS if k != "experiment_id"} | {"note_version": "INTEGER NOT NULL DEFAULT 0"}
+RESOLUTIONS = ("fixed", "no_change", "experiment", "duplicate", "not_reproducible", "wont_fix")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS fb_items (
@@ -76,6 +83,10 @@ def ensure(conn) -> None:
     if k in _READY and not k.startswith("mem:"):
         return
     conn.executescript(SCHEMA)
+    have = {r[1] for r in conn.execute("PRAGMA table_info(fb_items)")}
+    for col, typ in LINK_COLUMNS.items():
+        if col not in have:
+            conn.execute(f"ALTER TABLE fb_items ADD COLUMN {col} {typ}")
     conn.commit()
     _READY.add(k)
 
@@ -95,8 +106,10 @@ class FeedbackError(ValueError):
 
 def capture(conn, category: str, note: str = "", *, origin: str = "hub", target_kind: str = "general",
             target_id: str | None = None, code: str | None = None, signal_id: str | None = None, page: str | None = None,
-            severity: str | None = None, rating: int | None = None, capture_id: str | None = None, now=None) -> dict:
-    """Record one piece of feedback. Idempotent on capture_id (a retried tap never makes a duplicate)."""
+            severity: str | None = None, rating: int | None = None, capture_id: str | None = None, now=None,
+            links: dict | None = None) -> dict:
+    """Record one piece of feedback. Idempotent on capture_id (a retried tap never makes a duplicate).
+    `links` (S6.06) are optional; unlinked notes are always accepted."""
     ensure(conn)
     if category not in CATEGORIES:
         raise FeedbackError(f"unknown category {category!r}")
@@ -115,6 +128,11 @@ def capture(conn, category: str, note: str = "", *, origin: str = "hub", target_
     conn.execute("INSERT INTO fb_items (capture_id, created_at, origin, category, severity, rating, note, target_kind, target_id, "
                  "code, signal_id, page, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                  (cid, t, origin, category, sev, rating, note, target_kind, target_id, code, signal_id, page, t))
+    links = {k: str(v).strip()[:200] for k, v in (links or {}).items() if k in LINKS and v not in (None, "")}
+    if links.get("resolution") and links["resolution"] not in RESOLUTIONS:
+        raise FeedbackError("unknown resolution")
+    if links:
+        conn.execute(f"UPDATE fb_items SET {', '.join(k + ' = ?' for k in links)} WHERE capture_id = ?", [*links.values(), cid])
     conn.commit()
     item = get(conn, cid)
     try:
@@ -137,7 +155,7 @@ def revise(conn, capture_id: str, changes: dict, why: str, actor: str = "you", o
     item = get(conn, capture_id)
     if not item:
         raise FeedbackError("no such feedback")
-    bad = set(changes) - set(MUTABLE)
+    bad = set(changes) - set(MUTABLE) - set(LINKS)
     if bad:
         raise FeedbackError(f"can't change {', '.join(sorted(bad))}")
     if "status" in changes and changes["status"] not in STATUSES:
@@ -146,6 +164,10 @@ def revise(conn, capture_id: str, changes: dict, why: str, actor: str = "you", o
         raise FeedbackError("unknown severity")
     if "category" in changes and changes["category"] not in CATEGORIES:
         raise FeedbackError("unknown category")
+    if changes.get("resolution") not in (None, *RESOLUTIONS):
+        raise FeedbackError("unknown resolution")
+    changes = {k: (None if v in (None, "") else (v if k in MUTABLE and k != "experiment_id" else str(v).strip()[:200]))
+               for k, v in changes.items()}
     t = _now(now)
     changed = {k: v for k, v in changes.items() if item.get(k) != v}
     if not changed:
@@ -165,6 +187,48 @@ def revise(conn, capture_id: str, changes: dict, why: str, actor: str = "you", o
         except Exception:
             pass
     return item
+
+
+def link(conn, capture_id: str, links: dict, why: str = "linked", actor: str = "you", origin: str = "hub", now=None) -> dict:
+    """Attach (or correct) links later - the usual path for a note captured unlinked during downtime."""
+    bad = set(links) - set(LINKS)
+    if bad:
+        raise FeedbackError(f"unknown link {', '.join(sorted(bad))}")
+    return revise(conn, capture_id, links, why, actor=actor, origin=origin, now=now)
+
+
+def correct(conn, capture_id: str, text: str, why: str, actor: str = "you", now=None) -> dict:
+    """A versioned correction of the note. The raw note in fb_items never changes; each correction is a revision
+    (field 'note', version n) and current_note() shows the latest. Corrections need a reason."""
+    ensure(conn)
+    item = get(conn, capture_id)
+    if not item:
+        raise FeedbackError("no such feedback")
+    text = (text or "").strip()[:4000]
+    if not text or len((why or "").strip()) < 5:
+        raise FeedbackError("a correction needs the new text and a reason")
+    ver = int(item.get("note_version") or 0) + 1
+    t = _now(now)
+    conn.execute("INSERT INTO fb_revisions (capture_id, at, actor, origin, field, old, new, why) VALUES (?, ?, ?, 'hub', ?, ?, ?, ?)",
+                 (capture_id, t, actor, f"note@v{ver}", current_note(conn, item), text, why.strip()[:500]))
+    conn.execute("UPDATE fb_items SET note_version = ?, updated_at = ? WHERE capture_id = ?", (ver, t, capture_id))
+    conn.commit()
+    item = get(conn, capture_id)
+    try:
+        from src.feedback import outbox
+        outbox.enqueue_item(conn, item, "corrected", now=now)
+    except Exception:
+        pass
+    return item
+
+
+def current_note(conn, item: dict) -> str:
+    """The latest corrected text (or the raw note when it was never corrected)."""
+    if not int(item.get("note_version") or 0):
+        return item.get("note") or ""
+    r = conn.execute("SELECT new FROM fb_revisions WHERE capture_id = ? AND field LIKE 'note@v%' ORDER BY rev_id DESC LIMIT 1",
+                     (item["capture_id"],)).fetchone()
+    return r[0] if r else (item.get("note") or "")
 
 
 def revisions(conn, capture_id: str) -> list[dict]:
@@ -209,10 +273,44 @@ def export_row(item: dict, opt_in: dict | None = None) -> dict:
            "market": item.get("code"), "signal_id": item.get("signal_id") if opt_in.get("signal_ids", True) else None,
            "status": STATUSES.get(item["status"], item["status"]), "experiment_id": item.get("experiment_id"),
            "updated_at": item["updated_at"]}
+    for k in LINKS:
+        row.setdefault(k, item.get(k))
+    row["note_version"] = int(item.get("note_version") or 0)
+    if item.get("_current_note") is not None:
+        row["note"] = item["_current_note"]
+    # S6.07: never mirror secrets, broker/account identifiers or results from a reserved (held-out) window
+    for k in ("note", "hypothesis", "resolution", "candidate_id", "reviewer"):
+        if row.get(k):
+            row[k] = scrub(row[k])
+    for k in LINKS:                                    # reserved-window ids ("win-...") stay local
+        if str(row.get(k) or "").startswith("win-"):
+            row[k] = None
     return row
+
+
+_SECRET_RX = [
+    (re.compile(r"\b(?:sk|pk|rk)-[A-Za-z0-9_\-]{12,}"), "[secret removed]"),
+    (re.compile(r"\b(?:xox[abp]|ghp|gho|ntn|secret)_[A-Za-z0-9_\-]{10,}", re.I), "[secret removed]"),
+    (re.compile(r"\b\d{7,}:[A-Za-z0-9_\-]{20,}"), "[secret removed]"),                    # bot tokens
+    (re.compile(r"\b[A-Fa-f0-9]{32,}\b"), "[secret removed]"),
+    (re.compile(r"(?i)\b(account|acct|login|ticket|deal|order|position)\s*(?:no\.?|number|#|id)?\s*[:#]?\s*\d{5,}"),
+     r"\1 [id removed]"),
+    (re.compile(r"\b\d{7,}\b"), "[number removed]"),                                       # bare broker-sized ids
+    (re.compile(r"(?i)\b(held[- ]?out|holdout|reserved window)\b[^.\n]*?[-+]?\d+(?:\.\d+)?\s*R\b"),
+     r"\1 [held-out result removed]"),
+]
+
+
+def scrub(text: str) -> str:
+    """Remove things a mirror must never see: API keys/tokens, account/ticket/deal numbers, held-out results."""
+    out = str(text)
+    for rx, rep in _SECRET_RX:
+        out = rx.sub(rep, out)
+    return out
 
 
 def sync_version(item: dict) -> str:
     """A fingerprint of the fields a mirror can change. Used for echo protection on the way back in."""
-    return hashlib.sha256(json.dumps({k: item.get(k) for k in ("status", "severity", "experiment_id", "category")},
+    return hashlib.sha256(json.dumps({k: item.get(k) for k in ("status", "severity", "experiment_id", "category")
+                                      + tuple(k for k in LINKS if k != "experiment_id" and item.get(k) is not None)},
                                      sort_keys=True).encode()).hexdigest()[:12]

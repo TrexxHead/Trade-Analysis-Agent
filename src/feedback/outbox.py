@@ -49,7 +49,8 @@ def enqueue_item(conn, item: dict, event: str, destinations: list[str] | None = 
         return 0
     from src.analyst.config import get_settings
     opt = (get_settings(conn).get("feedback_sync") or {}).get("share") or {}
-    payload = {"event": event, "row": S.export_row(item, opt), "sync_version": S.sync_version(item)}
+    payload = {"event": event, "row": S.export_row({**item, "_current_note": S.current_note(conn, item)}, opt),
+               "sync_version": S.sync_version(item)}
     key = f"{item['capture_id']}:{event}:{item['updated_at']}"
     t = _t(now).isoformat()
     n = 0
@@ -117,6 +118,19 @@ def replay(conn, row_id: int | None = None, destination: str | None = None, now=
         a.append(destination)
     n = conn.execute(q, a).rowcount
     conn.commit()
+    return n
+
+
+def restore(conn, destination: str, now=None) -> int:
+    """S6.07: rebuild a mirror from the local ledger (after it was wiped, or a new sheet/database was connected).
+    Every item's current state is queued once for that destination; upserts are keyed on the capture ID, so running it
+    twice never makes duplicate rows. The local ledger stays the source of truth."""
+    S.ensure(conn)
+    t = _t(now).isoformat()
+    n = 0
+    for r in conn.execute("SELECT * FROM fb_items ORDER BY created_at").fetchall():
+        item = dict(r)
+        n += enqueue_item(conn, item, f"restore@{t}", destinations=[destination], now=now)
     return n
 
 

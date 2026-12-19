@@ -20,7 +20,10 @@ NOTION_API = "https://api.notion.com/v1"
 SHEETS_API = "https://sheets.googleapis.com/v4/spreadsheets"
 
 COLUMNS = ["capture_id", "created_at", "updated_at", "origin", "category", "severity", "rating", "status", "market",
-           "target", "signal_id", "experiment_id", "note", "sync_version"]
+           "target", "signal_id", "experiment_id", "note", "sync_version",
+           # S6.07 links (appended, so an existing sheet keeps its first columns)
+           "candidate_id", "rule_version", "decision_id", "incident_id", "reviewer", "hypothesis", "resolution",
+           "note_version"]
 
 
 def urllib_http(method: str, url: str, headers: dict, body: dict | None, timeout: float = 20):
@@ -86,6 +89,10 @@ class NotionAdapter:
             "Experiment": rt(row.get("experiment_id")), "Origin": rt(row.get("origin")),
             "Created": {"date": {"start": row["created_at"]}}, "Updated": {"date": {"start": row["updated_at"]}},
             "Kora sync version": rt(sync_version),
+            "Candidate": rt(row.get("candidate_id")), "Rule version": rt(row.get("rule_version")),
+            "Decision": rt(row.get("decision_id")), "Incident": rt(row.get("incident_id")),
+            "Reviewer": rt(row.get("reviewer")), "Hypothesis": rt(row.get("hypothesis")),
+            "Resolution": rt(row.get("resolution")), "Note version": {"number": int(row.get("note_version") or 0)},
         }
         if row.get("rating") is not None:
             props["Rating"] = {"number": row["rating"]}

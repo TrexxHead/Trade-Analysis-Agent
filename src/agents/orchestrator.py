@@ -21,7 +21,9 @@ from src.governance import policy as P
 
 DEFAULTS = {"enabled": True, "mode": "shadow", "required": False, "model": None, "monthly_usd": 1.0, "daily_usd": 0.10,
             "review_setups": True, "sample_per_day": 6, "daily_review": True, "daily_time": "21:30",
-            "weekly_council": True, "weekly_time": "19:30", "research_critique": True}
+            "weekly_council": True, "weekly_time": "19:30", "research_critique": True,
+            # S6.02: a preselected random share of the setups Kora turned down is reviewed too (capped per day)
+            "reject_sample_rate": 0.10, "reject_max_day": 4}
 SKIP_STATUSES = {P.DATA_UNAVAILABLE, P.EXPIRED, P.INVALIDATED}
 SKIP_REASONS = {"MARKET_CLOSED", "KILL_SWITCH", "DATA_SIMULATED"}
 
@@ -40,8 +42,15 @@ def ready(settings: dict, provider=None) -> bool:
 def _reviews_today(conn, now: datetime, sample_only: bool) -> int:
     AL.ensure(conn)
     day0 = now.astimezone(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
-    q = "SELECT COUNT(*) FROM agent_reviews WHERE at >= ?" + (" AND decision_status != ?" if sample_only else "")
+    q = "SELECT COUNT(*) FROM agent_reviews WHERE at >= ?" + \
+        (" AND decision_status != ? AND COALESCE(selection, '') != 'random_reject'" if sample_only else "")
     return conn.execute(q, (day0, P.ELIGIBLE_FOR_REVIEW) if sample_only else (day0,)).fetchone()[0]
+
+
+def _random_rejects_today(conn, now: datetime) -> int:
+    AL.ensure(conn)
+    day0 = now.astimezone(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+    return conn.execute("SELECT COUNT(*) FROM agent_reviews WHERE at >= ? AND selection = 'random_reject'", (day0,)).fetchone()[0]
 
 
 def pick(conn, settings: dict, rep: dict, watchlist: list[str], now: datetime) -> list[dict]:
@@ -60,8 +69,17 @@ def pick(conn, settings: dict, rep: dict, watchlist: list[str], now: datetime) -
             if c["mode"] == "veto" and d.get("status") == P.ELIGIBLE_FOR_REVIEW:
                 out.append(cand)
             continue
+        from src.agents import evaluation as EV
+        sel = EV.preselect(conn, rep["code"], d, float(c.get("reject_sample_rate") or 0), now)   # decided before any review
         if d.get("status") == P.ELIGIBLE_FOR_REVIEW:
+            cand["_selection"], cand["_selection_p"] = "eligible", 1.0
             out.append(cand)
+        elif sel and sel["stratum"] == "reject" and sel["selected"]:
+            if _random_rejects_today(conn, now) < int(c.get("reject_max_day") or 0):
+                cand["_selection"], cand["_selection_p"] = "random_reject", sel["p"]
+                out.append(cand)
+            else:
+                EV.mark_skipped(conn, sid, "daily cap for random rejects reached")
         elif (rep["code"] in watchlist and (cand.get("score") or cand.get("confidence") or 0) >= 55
               and _reviews_today(conn, now, sample_only=True) < int(c["sample_per_day"])):
             out.append(cand)
@@ -149,6 +167,14 @@ def review_candidate(conn, settings: dict, env, rep: dict, meta: dict, cand: dic
            "atlas_done_at": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
            "latency_ms": int((t2 - t0) * 1000)}
     AL.record_review(conn, row, now=now)
+    try:
+        from src.agents import evaluation as EV
+        if atlas_v is not None:
+            EV.mark_reviewed(conn, sid)
+        else:
+            EV.mark_skipped(conn, sid, f"Atlas unavailable: {kind}")
+    except Exception:
+        pass
     if c["mode"] == "veto" and atlas_v and RV.would_veto(atlas_v) and d.get("status") == P.ELIGIBLE_FOR_REVIEW:
         RV.apply_veto(conn, cand, atlas_v)
     return AL.review_for(conn, sid)
@@ -255,6 +281,12 @@ def run_scheduled(conn, settings: dict, now: datetime | None = None, provider=No
     """Called every minute by the service. Returns the jobs it ran."""
     now = now or datetime.now(timezone.utc)
     c, ran = cfg(settings), []
+    try:                                  # S6.09: free, so it runs whether or not Atlas has a key
+        from src.agents import evaluation as EV
+        if EV.classify_resolved(conn, now=now):
+            ran.append("causes")
+    except Exception:
+        pass
     if not ready(settings, provider):
         return ran
     day = _local(now).date().isoformat()

@@ -699,11 +699,51 @@ def agents_page():
         labs = AP.active(conn)
     except Exception:
         labs = []
+    from src.agents import evaluation as EV
+    ev = EV.metrics(conn)
+    done = {r[0] for r in conn.execute("SELECT DISTINCT review_id FROM agent_adjudications")}
+    to_judge = [dict(r) for r in conn.execute("SELECT review_id, at, code, setup, selection FROM agent_reviews "
+                                               "WHERE atlas_available = 1 ORDER BY at DESC LIMIT 60") if r[0] not in done][:6]
     return render_template("agents.html", active="agents", cfg=c, status=status, paused=paused, st=st, model=atlas_model(s),
+                           ev=ev, to_judge=to_judge, causes=EV.causes(conn, 8), CAUSES=EV.CAUSES,
                            use={**BU.usage(conn), **BU.caps(s)}, sc=SC.scorecard(conn), reviews=AL.reviews(conn, 25),
                            daily=AL.notes(conn, "daily", 7), weekly=AL.notes(conn, "weekly", 4),
                            research=AL.notes(conn, "research", 10), modes=AL.notes(conn, "mode", 10), runs=AL.runs(conn, 20),
                            labs=labs, DIMS=DIMENSIONS)
+
+
+@app.route("/agents/judge/<review_id>")
+def agents_judge(review_id):
+    """S6.03: blind adjudication of one review. Two anonymous reviews in a shuffled order; no names, no outcome."""
+    from src.agents import evaluation as EV
+    conn = _conn()
+    try:
+        case = EV.blind_case(conn, review_id, "you")
+    except EV.EvaluationError as e:
+        return render_template("agents_judge.html", active="agents", case=None, error=str(e), CLASSES=EV.ERROR_CLASSES)
+    return render_template("agents_judge.html", active="agents", case=case, error=None, CLASSES=EV.ERROR_CLASSES)
+
+
+@app.route("/api/atlas/adjudicate", methods=["POST"])
+def api_atlas_adjudicate():
+    from src.agents import evaluation as EV
+    if not request.is_json:
+        return jsonify({"ok": False, "message": "JSON required"}), 415
+    b = request.get_json() or {}
+    try:
+        out = EV.adjudicate(_conn(), str(b.get("review_id") or ""), "you", b.get("findings") or [],
+                            saw_outcome=bool(b.get("saw_outcome")), unresolved=bool(b.get("unresolved")),
+                            note=str(b.get("note") or ""))
+    except EV.EvaluationError as e:
+        return jsonify({"ok": False, "message": str(e)}), 400
+    return jsonify({"ok": True, "adj_id": out["adj_id"], "n": len(out["findings"])})
+
+
+@app.route("/api/atlas/evaluation")
+def api_atlas_evaluation():
+    from src.agents import evaluation as EV
+    by = request.args.get("by")
+    return jsonify(EV.metrics(_conn(), segment_by=by if by in ("setup", "code", "selection", "decision_status") else None))
 
 
 @app.route("/api/atlas/mode", methods=["POST"])
@@ -2328,6 +2368,10 @@ def api_settings():
                 at["daily_usd"] = round(max(0.0, min(at["monthly_usd"], float(v["daily_usd"]))), 3)
             if "sample_per_day" in v:
                 at["sample_per_day"] = max(0, min(20, int(v["sample_per_day"])))
+            if "reject_sample_rate" in v:
+                at["reject_sample_rate"] = round(max(0.0, min(0.5, float(v["reject_sample_rate"]))), 3)
+            if "reject_max_day" in v:
+                at["reject_max_day"] = max(0, min(20, int(v["reject_max_day"])))
             for kk in ("daily_time", "weekly_time"):
                 if kk in v and _re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(v[kk])):
                     at[kk] = str(v[kk])

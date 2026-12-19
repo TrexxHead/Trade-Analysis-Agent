@@ -123,11 +123,13 @@ He pastes errors back verbatim, so read them carefully.
 
 ```bash
 pip install -r requirements.txt           # requirements-optional.txt has extras
-python3 -m pytest -q                      # 520 tests after the Dec 2026 brief (338 after Atlas), about 55 s
+python3 -m pytest -q                      # 522 tests after the Dec 2026 brief (338 after Atlas), about 55 s
 python3 scripts/run_dashboard.py --port 5000
 KORA_DATA_SOURCE=sim python3 scripts/run_kora.py   # sandbox: no MT5 here, use sim or the Deriv feed
 ```
 - MetaTrader5 is Windows-only. Code must import it lazily and degrade gracefully.
+- The PC is Windows: never import Unix-only modules (`resource`, `fcntl`, `pwd`...) at the top of a file
+  (`tests/test_bench.py` fails if one appears), and close SQLite connections before deleting temp folders.
 - Test any MT5 logic against stand-ins.
 - Playwright and Chromium are available for dashboard screenshots. Check desktop and mobile widths for overflow and JS errors.
 - Use `db.get_connection(path)`. There is no `db.connect`.
@@ -627,7 +629,7 @@ The user's `.env` once had duplicate `MT5_PATH` lines, and the later, wrong one 
   id reuse broke a test once.
 
 ## 12. Testing conventions
-- Tests live in `tests/`: 520 passing after the Dec 2026 brief. The original 21 files (134 at d804147) were:
+- Tests live in `tests/`: 522 passing after the Dec 2026 brief. The original 21 files (134 at d804147) were:
   - test_accounts, test_analyst, test_autopilot, test_brief_extras, test_briefs, test_context_model
   - test_growth, test_journal_sheet, test_knowledge, test_model_d, test_notify, test_playbook
   - test_positions_bot, test_refinements, test_rules, test_small_account, test_source_switch

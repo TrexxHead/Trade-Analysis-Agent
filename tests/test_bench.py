@@ -33,3 +33,29 @@ def test_verdict_prefers_cheap_remedies_and_never_names_a_migration():
     text = " ".join(ok + bad).lower()
     for word in ("ubuntu", "redis", "postgres", "fastapi", "cloud host"):
         assert word not in text
+
+
+def test_benchmark_loads_and_measures_on_windows_without_resource(monkeypatch):
+    """The PC is Windows, where the `resource` module doesn't exist: the script must still load and run, reading peak
+    memory from the OS instead (or reporting it as not measured, never crashing)."""
+    import sys
+    monkeypatch.setitem(sys.modules, "resource", None)        # import resource -> ImportError, as on Windows
+    monkeypatch.setattr(sys, "platform", "win32")
+    spec = importlib.util.spec_from_file_location("bench_load_win", Path("scripts/bench_load.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    v = mod.rss_mb()                                           # no kernel32 here: must degrade to None, not raise
+    assert v is None or v > 0
+
+
+def test_no_unix_only_module_is_imported_at_the_top_of_any_script_or_module():
+    """Kora runs on Windows: a top-level import of a Unix-only module crashes the script before it starts."""
+    import re
+    unix_only = ("resource", "fcntl", "pwd", "grp", "termios", "posix", "crypt", "readline")
+    pat = re.compile(r"^(?:import|from)\s+(" + "|".join(unix_only) + r")\b", re.M)
+    bad = []
+    for root in ("scripts", "src"):
+        for f in Path(root).rglob("*.py"):
+            for m in pat.finditer(f.read_text(encoding="utf-8")):
+                bad.append(f"{f}: {m.group(0)}")
+    assert not bad, bad

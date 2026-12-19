@@ -18,6 +18,7 @@
       <span style="font-family:var(--font-display);font-weight:600;font-size:10px;letter-spacing:.06em;border-radius:999px;padding:3px 0;text-align:center;{% if e.impact == 'High' %}color:var(--r);background:rgba(255,107,97,.13){% elif e.impact == 'Medium' %}color:var(--a);background:rgba(255,195,77,.12){% else %}color:var(--muted);background:rgba(255,255,255,.06){% endif %}">{{ e.impact }}</span>
       <span class="mono" style="font-size:11.5px;color:var(--muted)">Fcst {{ e.forecast or '—' }}</span>
       <span class="mono" style="font-size:11.5px;color:var(--muted)">Prev {{ e.previous or '—' }}</span>
+      {% if e.actual and e.actual.text %}<span class="mono" style="font-size:11.5px" title="From {{ e.actual.source }}; Kora first saw it {{ (e.actual.lag_s / 60)|round|int }} min after the scheduled time">Actual <b style="color:#fff">{{ e.actual.text }}</b> <span class="faint">({{ e.actual.period }}, seen <span data-localtime="{{ e.actual.first_seen_at }}" data-fmt="time"></span>)</span></span>{% endif %}
       <span class="mono c-a" style="font-size:11px;text-align:right" data-countdown="{{ e.time }}"></span>
     </div>
     {% endfor %}

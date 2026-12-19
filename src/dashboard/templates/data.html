@@ -129,6 +129,24 @@
     {% else %}<div class="empty">No trades matched to a signal yet. When you take a setup Kora showed you, it appears here with what you did differently.</div>{% endif %}
   </div>
 
+  <div class="panel" id="reviews">
+    <div class="ph"><h3 class="h3 lg">Reviews</h3><span class="r">daily · weekly · monthly · quarterly · report only</span></div>
+    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Cadence</th><th>Owner</th><th>Last run</th><th>Last all-clear</th><th>Next due</th><th>On failure</th></tr></thead><tbody>
+    {% for r in reviews.rows %}<tr><td><b>{{ r.cadence|title }}</b> {% if r.ok is none %}<span class="tint m">not run yet</span>{% elif r.ok %}<span class="tint g">clear</span>{% else %}<span class="tint a">needs attention</span>{% endif %}{% if r.overdue %} <span class="c-a">overdue</span>{% endif %}</td>
+      <td style="font-size:12px">{{ r.owner }}</td>
+      <td>{% if r.last_run %}<span data-localtime="{{ r.last_run }}" data-fmt="datetime"></span>{% else %}—{% endif %}</td>
+      <td>{% if r.last_ok %}<span data-localtime="{{ r.last_ok }}" data-fmt="date"></span>{% else %}—{% endif %}</td>
+      <td>{% if r.next_due %}<span data-localtime="{{ r.next_due }}" data-fmt="date"></span>{% else %}at the next scan{% endif %}</td>
+      <td class="faint" style="font-size:12px">{{ r.on_failure }}</td></tr>
+      {% set bad = r.results|selectattr('ok', 'equalto', false)|list %}{% set unk = r.results|selectattr('ok', 'none')|list %}
+      {% if bad or unk %}<tr><td></td><td colspan="5" style="font-size:12px">
+        {% for x in bad %}<div><span class="c-a">{{ x.check|replace('_', ' ') }}</span>: {{ x.detail }}{% if x.action %} · <span class="faint">{{ x.action }}</span>{% endif %}{% if not x.auto %} <span class="tag">needs you</span>{% endif %}</div>{% endfor %}
+        {% for x in unk %}<div class="faint">{{ x.check|replace('_', ' ') }}: {{ x.detail }}</div>{% endfor %}</td></tr>{% endif %}
+    {% endfor %}
+    </tbody></table></div>
+    <div class="faint" style="font-size:12px;margin-top:8px">Not automated: {% for x in reviews.unconfigured %}{{ x }} {% endfor %}</div>
+  </div>
+
   <div class="panel flush" id="execution">
     <div class="ph" style="padding:18px 22px 6px"><h3 class="h3 lg">Execution quality</h3><span class="r">Your broker's fills vs what Kora expected · last {{ ex.days }} days · {{ ex.source }}</span></div>
     {% if ex.legs %}

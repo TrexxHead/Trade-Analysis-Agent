@@ -461,6 +461,7 @@ def _kaizen_card(conn, trades):
 
 
 from src.governance.policy import SEVERITY as P_SEV  # noqa: E402  (used by the chart workspace)
+from src.governance import policy as P  # noqa: E402
 
 
 @app.route("/today")
@@ -500,8 +501,53 @@ def charts_mtf():
     rep = latest_analyses(conn).get(code) or {}
     cands = rep.get("candidates") or []
     best = max(cands, key=lambda c: (P_SEV.get((c.get("decision") or {}).get("status"), 0), c.get("confidence") or 0), default=None)
+    m5 = request.args.get("m5") == "1"           # S7.02: optional 5m detail under the 15m
     return render_template("charts_mtf.html", active="charts", rows=rows, code=code, meta=by_code().get(code), rep=rep, best=best,
-                           tfs=["H4", "H1", "M15"])
+                           tfs=["H4", "H1", "M15"] + (["M5"] if m5 else []), m5=m5, ws=workspace_facts(rep, best))
+
+
+def workspace_facts(rep: dict, cand: dict | None, now: datetime | None = None) -> dict:
+    """S7.02: confirmation, expiry and distance from the trigger for the plan on screen (all hypothetical)."""
+    if not cand or not rep:
+        return {}
+    now = now or datetime.now(timezone.utc)
+    d = cand.get("decision") or {}
+    codes = {r.get("code") for r in d.get("reasons") or []}
+    confirmed = "CONFIRMATION_INCOMPLETE" not in codes and d.get("status") != P.WAIT_FOR_CONFIRMATION
+    price, entry, stop, atr = rep.get("price"), cand.get("entry"), cand.get("stop"), rep.get("atr")
+    dist = None
+    if price is not None and entry is not None:
+        gap = float(price) - float(entry)
+        risk = abs(float(entry) - float(stop)) if stop is not None else None
+        dist = {"price": round(gap, 6), "atr": round(gap / float(atr), 2) if atr else None,
+                "risk": round(abs(gap) / risk, 2) if risk else None,
+                "side": "at the trigger" if abs(gap) < 1e-12 else ("above" if gap > 0 else "below")}
+    exp, left = d.get("expires_at"), None
+    if exp:
+        try:
+            left = int((datetime.fromisoformat(exp) - now).total_seconds())
+        except ValueError:
+            left = None
+    return {"trigger": cand.get("trigger"), "invalidation": cand.get("invalidation"), "confirmed": confirmed,
+            "expires_at": exp, "seconds_left": left, "expired": left is not None and left <= 0, "distance": dist}
+
+
+def decision_at(conn, code: str, t: datetime) -> dict | None:
+    """The newest decision Kora had recorded for this market at time t, with its signal's levels."""
+    try:
+        r = conn.execute("SELECT d.decision_id, d.status, d.reasons_json, d.evaluated_at, d.expires_at, s.direction, s.entry, "
+                         "s.stop, s.tp1, s.timeframe, s.scope FROM gov_decisions d LEFT JOIN gov_signals s ON s.signal_id = d.signal_id "
+                         "WHERE d.code = ? AND d.evaluated_at <= ? ORDER BY d.evaluated_at DESC LIMIT 1",
+                         (code, t.isoformat())).fetchone()
+    except Exception:
+        return None
+    if not r:
+        return None
+    d = dict(r)
+    d["reasons"] = [x.get("message") for x in json.loads(d.pop("reasons_json") or "[]")][:4]
+    d["label"] = P.LABEL.get(d["status"], d["status"])
+    d["expired_then"] = bool(d.get("expires_at") and d["expires_at"] <= t.isoformat())
+    return d
 
 
 @app.route("/kora")
@@ -628,7 +674,15 @@ def data_page():
     return render_template("data.html", active="data", health=HL.health(conn), cov=cov, incidents=RG.incidents(conn, limit=60),
                            spreads={c: s for c, s in spreads.items() if s.get("n")}, versions=RG.versions(conn, limit=60),
                            links=RG.plan_vs_actual(conn, 40), insts=RG.instruments(conn), up=_uptime(conn),
-                           markets=_markets_now(conn, hours), ex=ex, ex_inv=ex_inv)
+                           markets=_markets_now(conn, hours), ex=ex, ex_inv=ex_inv, reviews=_reviews(conn))
+
+
+def _reviews(conn) -> dict:
+    from src.ops import reviews as RVW
+    try:
+        return {"rows": RVW.summary(conn), "unconfigured": RVW.NOT_CONFIGURED}
+    except Exception as e:
+        return {"rows": [], "unconfigured": RVW.NOT_CONFIGURED, "error": str(e)}
 
 
 def _execution(conn):
@@ -932,16 +986,26 @@ def knowledge_page():
     conn = _conn()
     st, cat, code = request.args.get("status") or None, request.args.get("category") or None, request.args.get("code") or None
     rows = FB.items(conn, st, cat, code, limit=200)
+    from src.governance import ledger as GL
+    from src.governance import policy as GP
+    from src.agents import ledger as AGL
     for r in rows:
         r["revisions"] = FB.revisions(conn, r["capture_id"])
-        if r.get("signal_id"):
-            from src.governance import ledger as GL
-            from src.governance import policy as GP
+        r["current_note"] = FB.current_note(conn, r)
+        d = None
+        if r.get("decision_id"):         # S7.05: the exact decision the note is about, when it was linked
+            row = conn.execute("SELECT * FROM gov_decisions WHERE decision_id = ?", (r["decision_id"],)).fetchone()
+            d = dict(row) if row else None
+        if d is None and r.get("signal_id"):
             d = GL.latest_decision(conn, r["signal_id"], r.get("code") or "")
-            if d:
-                d["reasons"] = json.loads(d.pop("reasons_json") or "[]")
-                d["tone"] = GP.TONE.get(d["status"], "m")
-            r["decision"] = d
+        if d:
+            d["reasons"] = json.loads(d.pop("reasons_json") or "[]")
+            d["tone"] = GP.TONE.get(d["status"], "m")
+        r["decision"] = d
+        sid = r.get("signal_id") or (d or {}).get("signal_id")
+        rv = AGL.review_for(conn, sid) if sid else None
+        r["critique"] = ({"verdict": (rv.get("atlas") or {}).get("verdict"), "summary": (rv.get("atlas") or {}).get("summary"),
+                          "available": bool(rv.get("atlas_available")), "review_id": rv.get("review_id")} if rv else None)
     return render_template("knowledge.html", active="knowledge", rows=rows, counts=FB.counts(conn), FB=FB,
                            f={"status": st, "category": cat, "code": code}, sync=outbox.health(conn),
                            conflicts=inbound.conflicts(conn))
@@ -1166,9 +1230,14 @@ def research_page():
     regime = kv_get(conn, "regime_report") or {}
     model = CM.load(conn) or {}
     calib = (model.get("global") or model).get("calibration") if model else None
+    try:
+        from src.governance import protect as PR
+        frozen = PR.candidates_view(conn)
+    except Exception:
+        frozen = []
     return render_template("research.html", active="research", store=store, insts=insts, job=_RESEARCH_JOB,
                            method=RS, n_presets=len(L.PRESETS), live=get_settings(conn).get("research_live", True),
-                           exp=exp, regime=regime, calib=calib)
+                           exp=exp, regime=regime, calib=calib, frozen=frozen)
 
 
 @app.route("/api/sources", methods=["POST"])
@@ -1498,7 +1567,11 @@ def positions():
     sym_rows.sort(key=lambda r: -((r["net"] or 0) + r["open_pl"]))
     a = acct["account"]
     margin_level = (acct["equity"] / acct["margin"] * 100) if acct.get("margin") and acct.get("equity") else None
-    return render_template("positions.html", active="positions", acct=acct, pos=pos, risk=risk, tab=tab, **rk, hist=hist[:300],
+    pf = None
+    if tab == "costs":           # S7.04: costs, coverage, exposure groups, adherence; actual/demo/paper/shadow apart
+        from src.dashboard import portfolio as PF
+        pf = PF.view(conn, trades, pos)
+    return render_template("positions.html", active="positions", acct=acct, pos=pos, risk=risk, tab=tab, **rk, hist=hist[:300], pf=pf,
                            hist_stats=D.quant_stats(list(reversed(hist)), None) if hist else {}, hsym=hsym, hdays=hdays,
                            symbols=sorted({t["symbol"] for t in trades}), sym_rows=sym_rows, margin_level=margin_level,
                            sync=kv_get(conn, "history_sync"), a=a, orders=kv_get(conn, "orders", []) or [],
@@ -1634,7 +1707,12 @@ def econ_calendar():
         if imp == "all" and e["impact"] in ("Low", "Non-Economic", "Holiday") and e["currency"] not in watched:
             continue
         affects = [m["code"] for m in instruments() if e["currency"] in m.get("currencies", [])]
-        days[t.date().isoformat()].append({**e, "t": t, "affects": affects})
+        try:                     # X1: the actual figure, when Kora has seen it (BLS, with when it was first seen)
+            from src.ingest import releases as RL
+            act = RL.actual_for(conn, e)
+        except Exception:
+            act = None
+        days[t.date().isoformat()].append({**e, "t": t, "affects": affects, "actual": act})
     groups = []
     for d, evs in sorted(days.items()):
         dd = date.fromisoformat(d)
@@ -1903,12 +1981,33 @@ def api_chart(code):
     tf = request.args.get("tf", "M15").upper()
     conn = _conn()
     feed = D.feed_status(conn)
+    asof = None
+    if request.args.get("asof"):
+        try:
+            raw = request.args["asof"].strip().replace(" ", "+")      # an unencoded "+00:00" arrives as a space
+            asof = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+            asof = asof if asof.tzinfo else asof.replace(tzinfo=timezone.utc)
+        except ValueError:
+            return jsonify({"error": "asof must be an ISO date and time"}), 400
     try:
         count = max(60, min(request.args.get("count", 500, type=int), 5000))
-        candles = _chart_candles(conn, meta, tf, count)
+        candles = _chart_candles(conn, meta, tf, 5000 if asof else count)
     except Exception as e:
         print(f"chart candles failed for {code}: {e}", file=sys.stderr)
         return jsonify({"error": f"Couldn't fetch candles: {e}"}), 502
+    if asof:                        # S7.02: only what was known then - finished, available bars; no positions, no plan of today
+        from src.ingest import asof as AO
+        known, prov = AO.as_of(candles, tf, asof)
+        dec = decision_at(conn, code, asof)
+        ov = []
+        if dec and dec.get("entry") is not None:
+            for v, lab, col in ((dec["entry"], "Kora plan then: entry", "#29abe2"), (dec["stop"], "Kora plan then: SL", "#e0655f"),
+                                (dec["tp1"], "Kora plan then: TP1", "#93c93f")):
+                if v is not None:
+                    ov.append({"price": v, "label": lab, "color": col, "dash": True, "kora": True, "kind": "plan"})
+        return jsonify({"code": code, "name": meta["name"], "digits": meta["digits"], "tf": tf, "trades": [],
+                        "candles": known[-count:], "overlays": ov, "levels": [], "plan": None, "bias": None,
+                        "asof": {**prov, "decision": dec, "too_early": not known}})
     overlays = position_overlays(conn, code)
     rep = latest_analyses(conn).get(code)
     plan, levels = None, []

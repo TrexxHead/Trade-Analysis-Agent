@@ -19,8 +19,8 @@ A stage can have finished code and still be waiting for forward data. When a pro
 <!-- tracker:start -->
 ```
 Tasks: 95 · requirements: 87 · excluded (separate): 0
-By state: OPEN 19 · BLOCKED 2 · AWAITING EVIDENCE 2 · VERIFIED 72
-Verified (effective, stale proofs excluded): 72/95 (75.8%)
+By state: OPEN 5 · BLOCKED 2 · AWAITING EVIDENCE 2 · VERIFIED 86
+Verified (effective, stale proofs excluded): 86/95 (90.5%)
 Structure OK: no missing IDs, cycles, false completions or stale proofs.
 ```
 <!-- tracker:end -->
@@ -111,11 +111,32 @@ Pricing date: 19 Dec 2026 (USD). "Existing" means something you already have; fi
 | Claude (chat, narratives) | existing; actual spend unknown here (Settings → AI shows it) | $0 | unknown | messages, briefs with narratives (off by default) | $0 incremental by this brief | daily/monthly caps (`llm_budget`) are enforced before each call |
 | OpenAI (Atlas) | $0 so far (no key) | $0 | ≤ $1.00 (cap) | reviews per day | ≤ $12.00 | `gpt-6-luna` $0.10 / $0.50 per 1M tokens (Dec 2026 pricing page); caps checked before every call |
 | Market data | free (Deriv public, MT5 via your broker) | $0 | $0 | – | $0 | – |
-| Hosting | your PC (existing) | $0 | electricity unknown | uptime | $0 incremental | a VPS is only proposed against measured uptime (X2, K14) |
+| Release figures (X1) | BLS public API, free | $0 | $0 | US releases (CPI, jobs, PPI): one request covers every series | $0 | unregistered limit 25 requests/day per IP; Kora caps itself at 12 and stops on BLS's limit message; a free `BLS_API_KEY` raises the limit to 500 |
+| Notion / Google Sheets mirrors | off (B-03) | $0 | $0 on free tiers | feedback notes | $0 | stay off until you approve the workspace, sheet and scope |
+| Hosting | your PC (existing) | $0 | electricity unknown | uptime | $0 incremental | the load benchmark (`docs/implementation/bench_load.md`) found no capacity limit: no lock errors, scans on schedule with everything at once |
+| Windows VPS (option, not bought) | not used | not priced here (provider-specific) | not priced here | uptime only | setup + 12 × monthly, to be filled from a real quote | `docs/vps_setup.md`. Justified only if Data health → Uptime shows laptop-caused downtime; keep it only if missed scans fall materially over 30 days |
 | Remote access | Tailscale free personal plan (existing) | $0 | $0 | – | $0 | – |
-| Backups and storage | local disk (existing) | $0 | $0 | DB growth (unknown until `kora_audit.py`) | $0 | offsite folder is your choice |
-| Monitoring | built-in `/healthz`, optional free heartbeat | $0 | $0 | – | $0 | – |
+| Backups and storage | local disk (existing) | $0 | $0 | DB growth: measured monthly by the Reviews job (Data health → Reviews → storage growth) | $0 | the benchmark wrote about 3.8 MB in 40 s of compressed, everything-at-once load; real growth is far slower; offsite folder is your choice |
+| Monitoring | built-in `/healthz`, optional free heartbeat, review cadences (S7.09) | $0 | $0 | – | $0 | daily/weekly/monthly/quarterly checks run inside Kora; results on Data health → Reviews |
 | Maintenance | developer hours (labour kept separate: no rate supplied) | – | – | – | – | – |
+
+## Review cadences
+
+These run inside Kora (`src/ops/reviews.py`, called each scan). Data health → **Reviews** shows each one's last run,
+last all-clear, next due date and results. A failing automatic check opens a `review` incident; it resolves when the
+check passes. Checks marked "needs you" never raise incidents and are never reported as done on your behalf.
+
+| Cadence | Owner | Checks | On failure |
+|---|---|---|---|
+| Daily | Kora (automatic) | feed and data gaps, scan lag, failed workers, overdue mirror sync, account sync age, backup age, AI spend against caps | incident on Today and Data health |
+| Weekly | you, on the Sunday audit | incidents open over a week, failures repeated 3+ times, open cost investigations, untriaged feedback, Atlas's blind-check verdict, research candidates whose registered review date has arrived | listed in the recap and on Data health |
+| Monthly | you (Kora checks what it can see) | restore drill age and result, storage growth, Atlas cost per real catch, services switched on with no use | incident for an overdue drill; the rest is listed |
+| Quarterly | you | context filter vs the no-filter baseline, dashboard password and devices, recovery procedure, components with measured low value | listed with a proposal; nothing is removed automatically |
+
+Not automated (stated on the page too):
+- The restore drill itself needs your PC: `py -3.13 scripts/backup_kora.py --drill`.
+- Reviewing Tailscale devices is a person's job.
+- Offsite copies are checked only when `KORA_BACKUP_OFFSITE_DIR` is set.
 
 ## Session log
 
@@ -128,3 +149,4 @@ Pricing date: 19 Dec 2026 (USD). "Existing" means something you already have; fi
 | 2026-12-19 | da490d3 + S4 work | S4.01–S4.13 verified; 437 tests. Preregistration, fingerprint vs run ID, near-duplicates, reserved windows with evaluator identity (found and fixed a race: a schema call inside the lock committed early), metrics, aligned-block bootstrap, Holm/BH/interim plan, TSLA fixtures, Incubator view; "earned live status" and the progress bars removed; the lab flags for review only on P1 evidence | none new | reserved windows protected in code, not a separate store (stated in `isolation_limits()`) | none | S5.01 |
 | 2026-12-19 | b1a6d86 + S5 work | S5.01–S5.09 verified; 449 tests. XAUUSD 4H/1H/15m study run on a year of Deriv data: B0 −0.173R over 145 trades, no component survives Holm (chandelier trail +0.25R paired, p 0.005, needed ≤ 0.0045); Model D −0.054R over 69. Polite resumable backfill script added (X3) | none | results are development evidence only: prior access to this history is unknown | free (Deriv public feed) | S6.01 |
 | 2026-12-19 | 4333876 + S6 work | S6.01–S6.07, S6.09, S6.10 verified; 476 tests. Random sample of rejects (keyed hash, fixed before review, weighted 1/p); blind adjudication page with error classes; selection-weighted, day-clustered metrics; routing-narrowing proposals decided by a person; agreement never boosts; feedback links + versioned note corrections; mirror restore, reconnect, idempotency, conflicts; secrets, broker ids and held-out results scrubbed; cause classification for every resolved review; five-check retraining gate | S6.08 (your approval), S6.11 (needs the OpenAI key + your blind checks) | the cause classifier sees regime only when the signal context stored one | none (classification and metrics are free) | S7.01 |
+| 2026-12-19 | 45bdee9 + S7 work | S7.01–S7.10 and X1–X4 verified; 499 tests. Today: top position warning, pause, feed age, first blocker (a quiet day is valid). Workspace: optional 5M, "Known at" view of what was known then (current decision hidden), confirmation/expiry/distance, hypothetical vs actual lines. Research: frozen candidates, failed checks, history, prior failures, sample and range instead of a bare percentage. Positions → Costs and process: actual/demo/paper/shadow kept apart. Knowledge: note → decision → critique → experiment → resolution. Review cadences. Load benchmark (no infrastructure change justified). X1 BLS actual figures with first-seen time; X2 VPS guide; X3 backfill test found and fixed a rate-limit wait that used up a page; X4 UI audit at 1280/390/320 found and fixed missing focus rings, no offline notice, an empty note bar and a sparse 320 px time axis | none new | BLS live polling not exercised here (the sandbox IP had hit BLS's daily limit); benchmark ran on the build container, not the PC | BLS free; optional free BLS key | S8.01 |

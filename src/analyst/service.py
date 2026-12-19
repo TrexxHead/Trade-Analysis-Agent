@@ -375,6 +375,22 @@ class KoraService:
         from src.analyst.config import watchlist_codes
         return watchlist_codes(settings)
 
+    def _releases_bg(self):
+        """X1: actual US release figures from BLS, fetched only after a scheduled release (cheap check otherwise)."""
+        conn = None
+        try:
+            from src.ingest import releases as RL
+            conn = kora_connection()
+            r = RL.poll(conn, kv_get(conn, "calendar", []) or [])
+            if r.get("new"):
+                print(f"Releases: {r['new']} new figure(s) from BLS")
+        except Exception:
+            traceback.print_exc()
+        finally:
+            if conn is not None:
+                conn.close()
+            self._releases_running = False
+
     def _agents_bg(self):
         """Atlas's scheduled jobs (daily review, weekly council, critiques of new lab births), off the scan loop."""
         conn = None
@@ -443,6 +459,11 @@ class KoraService:
         candles = await self.fetch_all(active)
         self.last_candles = candles   # reused for the brief's chart snapshot
         self.refresh_trading_hours(active)
+        try:                                   # S7.09: daily/weekly/monthly/quarterly review checks (report only)
+            from src.ops import reviews as RVW
+            RVW.run_due(self.conn)
+        except Exception:
+            traceback.print_exc()
         quotes = get_quotes(self.conn)
         stats = get_setup_stats(self.conn)
         exec_tf = self.wl.get("execution_timeframe", "H1")
@@ -1286,6 +1307,9 @@ class KoraService:
                     if tick % 150 == 90 and not getattr(self, "_syncing_fb", False):   # ~every 5 min: feedback mirrors (off by default)
                         self._syncing_fb = True
                         asyncio.get_running_loop().run_in_executor(None, self._feedback_bg)
+                    if tick % 30 == 15 and not getattr(self, "_releases_running", False):   # ~every minute: a US release out?
+                        self._releases_running = True
+                        asyncio.get_running_loop().run_in_executor(None, self._releases_bg)
                     if tick % 300 == 120 and not getattr(self, "_agents_running", False):   # ~every 10 min: Atlas's jobs due?
                         self._agents_running = True
                         asyncio.get_running_loop().run_in_executor(None, self._agents_bg)

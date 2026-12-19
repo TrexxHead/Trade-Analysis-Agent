@@ -471,3 +471,37 @@ def isolation_limits() -> list[str]:
         "Candles fetched straight from MT5 or Deriv by a script that bypasses exclude_reserved() are not filtered.",
         "Results computed before a window was reserved can't be un-seen: that history stays development data.",
     ]
+
+
+# ------------------------------------------------------------------ S7.03: what the Research page shows
+def candidates_view(conn, now=None, limit: int = 30) -> list[dict]:
+    """Every frozen, preregistered candidate: its test plan, evidence history (trials), failed checks, next review and
+    prior similar failures. Sample and uncertainty come from the trial's own figures when it recorded them; there is
+    no single confidence percentage here."""
+    ensure(conn)
+    t = (now or datetime.now(timezone.utc)).isoformat()
+    latest = {}
+    for r in conn.execute("SELECT * FROM exp_prereg ORDER BY created_at, rowid"):
+        latest[r["fp"]] = dict(r)
+    out = []
+    for fp, pre in sorted(latest.items(), key=lambda kv: kv[1]["created_at"], reverse=True)[:limit]:
+        st = strategy(conn, fp) or {}
+        fields = json.loads(pre.get("fields_json") or "{}")
+        names = [r[0] for r in conn.execute("SELECT name FROM exp_names WHERE fp = ? ORDER BY at", (fp,))]
+        hist = []
+        for tr in trials(conn, fp, lineage_wide=False):
+            feat = json.loads(tr.get("features_json") or "null") or {}
+            hist.append({"at": tr["at"], "status": tr["status"], "note": tr.get("note") or "",
+                         "n": feat.get("n"), "mean": feat.get("mean"), "lo": feat.get("lo"), "hi": feat.get("hi")})
+        failed_checks = [h for h in hist if h["status"] in ("failed", "abandoned")]
+        spec = st.get("spec") or {}
+        prior = [d for d in (find_duplicates(conn, spec).get("near") if spec else []) if d["failed"]][:3]
+        review = fields.get("review_date")
+        out.append({"fp": fp, "name": names[-1] if names else fp[:10], "frozen_at": st.get("frozen_at"),
+                    "author": pre.get("author"), "hypothesis": fields.get("hypothesis"), "metric": fields.get("metric"),
+                    "min_effect": fields.get("min_effect"), "failure_criteria": fields.get("failure_criteria"),
+                    "stopping": fields.get("stopping"), "review_date": review,
+                    "review_due": bool(review and str(review) <= t), "history": hist[-8:], "trials": len(hist),
+                    "failed_checks": failed_checks[-3:], "prior_failures": prior,
+                    "state": "failed" if failed_checks else ("tested" if hist else "waiting for its first test")})
+    return out

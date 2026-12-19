@@ -34,11 +34,13 @@ async def backfill(meta: dict, tf: str, pages: int, pause: float, log=print) -> 
     src.instruments = []
     await src._connect()
     try:
-        for _ in range(pages):
+        done = waits = 0
+        while done < pages:            # a rate-limit wait does not use up a page
             try:
                 chunk = await src.candles(meta["symbol"], tf, 2000, end)
             except RuntimeError as e:
-                if "rate limit" in str(e).lower():
+                if "rate limit" in str(e).lower() and waits < 5:
+                    waits += 1
                     log(f"  {meta['code']} {tf}: rate limited, waiting 65 s")
                     await asyncio.sleep(65)
                     continue
@@ -51,6 +53,7 @@ async def backfill(meta: dict, tf: str, pages: int, pause: float, log=print) -> 
             CS.save("deriv", meta["code"], tf, chunk)
             added += len(chunk)
             end = datetime.fromisoformat(chunk[0]["time"]).astimezone(timezone.utc) - timedelta(seconds=1)
+            done += 1
             log(f"  {meta['code']} {tf}: +{len(chunk)} back to {chunk[0]['time'][:16]}")
             await asyncio.sleep(pause)
     finally:

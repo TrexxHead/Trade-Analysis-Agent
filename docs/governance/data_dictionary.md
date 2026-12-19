@@ -79,6 +79,7 @@ re-derived from their reason codes, labelled as derived.
 | `agent_causes` | S6.09: why a reviewed setup turned out as it did (data problem, ordinary variability, changed conditions, cost mismatch, user deviation, unresolved) with the evidence used | Append-only. |
 | `agent_routing_proposals` | S6.05: proposals to narrow what is routed to Atlas, and a person's accept/reject (a new row that supersedes the proposal) | Append-only. Nothing here changes routing by itself. |
 | `retrain_requests` | S6.10: every retraining request and the gate's five checks (recurring failure, simpler baseline, independent plan, benefit after costs, rollback) | Append-only. |
+| `release_actuals` | X1: actual US release figures from BLS (CPI, core CPI, payrolls, unemployment, hourly earnings, PPI): series, month, level, the figure the calendar quotes, and when Kora first saw it | Append-only. A revised value is a new row; the first one seen after the scheduled time is the "actual". |
 
 New columns (Dec 2026, additive): `agent_assessments` gains `snapshot_id`, `prompt_version`, `model`, `evidence_json`,
 `missing_json`, `expires_at` and `latency_ms`. `agent_reviews` gains `snapshot_id`, `independent`, `conflict`, `routing_json`,
@@ -123,8 +124,8 @@ queued, or blocked by a gate that failed at the moment of sending).
 | Strategies and research | `playbook`, `playbook_backup_pre_p1`, `kora_strategies`, `strategy_backups`, `strategy_bt`, `research`, `best_policy`, `auto_disabled`, `correlations`, `sparklines`, `research_now`, `autopilot_now`, `retrain_now` |
 | Models | `context_model`, `regime_report`, `trained_at`, `trained_engine`, `trained_source` |
 | Kora's memory and growth | `kora_memory`, `kora_interactions`, `kaizen`, `kaizen_kora`, `tg_history` |
-| Ops | `backup_state`, `llm_status`, `llm_usage` (token use per day, kept 62 days), `usage` (page visits), `trading_hours` (each market's learned hours) |
-| Atlas | `agent_usage` (USD and tokens per day, kept 400 days), `atlas_state` (last success, last error, pause) |
+| Ops | `backup_state`, `llm_status`, `llm_usage` (token use per day, kept 62 days), `usage` (page visits), `trading_hours` (each market's learned hours), `ops_reviews` (S7.09: each review cadence's last run, last all-clear, next due, owner and results), `storage_history` (monthly database sizes, last 24), `release_poll` (X1: today's BLS request count and whether the daily limit stopped it) |
+| Atlas | `agent_usage` (USD and tokens per day, kept 400 days), `atlas_state` (last success, last error, pause), `atlas_sample_salt` (S6.02: the key for the random sample of rejects; changing it would re-roll future picks only) |
 | Practice | `replay_practice` (replay-mode practice trades, labelled practice, capped at 500; never in your journal, stats or evidence) |
 | One-time migrations | `fix_*` flags (each guards a migration that ran once, with a backup) |
 | Login | `flask_secret` (the dashboard's session-signing key; never leaves the PC) |

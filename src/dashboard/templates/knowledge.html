@@ -32,8 +32,14 @@
             <span class="faint" style="font-size:12px">on {{ r.target_kind }}{% if r.page %} · {{ r.page }}{% endif %} · <span data-localtime="{{ r.created_at }}" data-fmt="datetime"></span> · {{ r.origin }}</span>
             <span class="mono faint" style="font-size:11px;margin-left:auto">{{ r.capture_id }}</span>
           </div>
-          {% if r.note %}<div class="kn-note">{{ r.note }}</div>{% else %}<div class="kn-note faint">No note.</div>{% endif %}
-          {% if r.decision %}<div class="faint" style="font-size:12px">Kora's decision then: <span class="tint {{ r.decision.tone or 'm' }}">{{ r.decision.status|replace('_', ' ')|title }}</span>{% for rr in (r.decision.reasons or [])[:2] %} · {{ rr.message }}{% endfor %}</div>{% endif %}
+          {% if r.current_note %}<div class="kn-note">{{ r.current_note }}{% if r.note_version %} <span class="faint" style="font-size:11px" title="Original: {{ r.note }}">(corrected, v{{ r.note_version }})</span>{% endif %}</div>{% else %}<div class="kn-note faint">No note.</div>{% endif %}
+          <div class="kn-chain" aria-label="What this note is linked to">
+            <div><span class="faint">Decision</span>{% if r.decision %}<span class="tint {{ r.decision.tone or 'm' }}">{{ r.decision.status|replace('_', ' ')|title }}</span>{% for rr in (r.decision.reasons or [])[:2] %} <span class="faint">· {{ rr.message }}</span>{% endfor %}{% else %}<span class="faint">not linked</span>{% endif %}</div>
+            <div><span class="faint">Independent critique</span>{% if r.critique and r.critique.available %}<a href="/agents"><span class="tint {{ {'support': 'g', 'caution': 'a', 'oppose': 'r'}.get(r.critique.verdict, 'm') }}">Atlas: {{ r.critique.verdict }}</span></a> <span class="faint">{{ r.critique.summary or '' }}</span>{% elif r.critique %}<span class="faint">Atlas didn't review it</span>{% else %}<span class="faint">none</span>{% endif %}</div>
+            <div><span class="faint">Experiment</span>{% if r.experiment_id %}<a href="/research#experiments" class="mono">{{ r.experiment_id }}</a>{% if r.hypothesis %} <span class="faint">· {{ r.hypothesis }}</span>{% endif %}{% else %}<span class="faint">none</span>{% endif %}</div>
+            <div><span class="faint">Resolution</span>{% if r.resolution %}<b>{{ r.resolution|replace('_', ' ') }}</b>{% else %}<span class="faint">{{ 'open' if r.status not in ('done', 'rejected') else FB.STATUSES.get(r.status) }}</span>{% endif %}</div>
+            {% if r.incident_id or r.rule_version or r.candidate_id %}<div><span class="faint">Also</span>{% if r.incident_id %}incident {{ r.incident_id }} {% endif %}{% if r.rule_version %}· rules {{ r.rule_version }} {% endif %}{% if r.candidate_id %}· candidate {{ r.candidate_id }}{% endif %}</div>{% endif %}
+          </div>
           <div class="kn-triage">
             <select class="field kn-status">{% for k, l in FB.STATUSES.items() %}<option value="{{ k }}" {{ 'selected' if r.status == k }}>{{ l }}</option>{% endfor %}</select>
             <select class="field kn-sev">{% for s in FB.SEVERITIES %}<option value="{{ s }}" {{ 'selected' if r.severity == s }}>{{ s|title }}</option>{% endfor %}</select>

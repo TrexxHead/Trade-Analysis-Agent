@@ -783,8 +783,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 9043d2ad6de26e93
-    rev: '4333876'
+    hash: cee8d5a93ccf0a12
+    rev: 45bdee9
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S1.10
@@ -805,9 +805,9 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 4f6a2a38a760565e
-    rev: c0c2189
-    env: re-verified after S3 edits; full suite 411 passed
+    hash: 0db2868a8fee7723
+    rev: 45bdee9
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S1.11
   stage: S1
@@ -827,9 +827,9 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 4f6a2a38a760565e
-    rev: c0c2189
-    env: re-verified after S3 edits; full suite 411 passed
+    hash: 0db2868a8fee7723
+    rev: 45bdee9
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S1.12
   stage: S1
@@ -878,8 +878,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 560022e3e3ec3668
-    rev: '4333876'
+    hash: d000c3efe1a32e58
+    rev: 45bdee9
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S2.02
@@ -1219,9 +1219,9 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: c66a5fa430b06336
-    rev: c0c2189
-    env: linux container, python3, fixtures; full suite 411 passed
+    hash: a8ee932e83b47e00
+    rev: 45bdee9
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S3.06
   stage: S3
@@ -1290,9 +1290,9 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 7ae040c5d835cf4a
-    rev: c0c2189
-    env: linux container, python3, fixtures; full suite 411 passed
+    hash: 8853a39ab8f6986c
+    rev: 45bdee9
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S3.09
   stage: S3
@@ -1393,9 +1393,9 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 6062040ceee50102
-    rev: da490d3
-    env: linux container, python3; full suite 437 passed; pages checked at 1280 and 390 px
+    hash: 8954ec5eefb1d175
+    rev: 45bdee9
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S4.02
   stage: S4
@@ -1415,9 +1415,9 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: bf973b4905865c7d
-    rev: da490d3
-    env: linux container, python3; full suite 437 passed; pages checked at 1280 and 390 px
+    hash: 8c109981ec867d45
+    rev: 45bdee9
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S4.03
   stage: S4
@@ -1437,9 +1437,9 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: bf973b4905865c7d
-    rev: da490d3
-    env: linux container, python3; full suite 437 passed; pages checked at 1280 and 390 px
+    hash: 8c109981ec867d45
+    rev: 45bdee9
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S4.04
   stage: S4
@@ -1459,9 +1459,9 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: bf973b4905865c7d
-    rev: da490d3
-    env: linux container, python3; full suite 437 passed; pages checked at 1280 and 390 px
+    hash: 8c109981ec867d45
+    rev: 45bdee9
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S4.05
   stage: S4
@@ -1508,9 +1508,9 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 72a3a390b8ef328e
-    rev: da490d3
-    env: linux container, python3; full suite 437 passed; pages checked at 1280 and 390 px
+    hash: 2e17881dd0772828
+    rev: 45bdee9
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S4.07
   stage: S4
@@ -1653,9 +1653,9 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: bf973b4905865c7d
-    rev: da490d3
-    env: linux container, python3; full suite 437 passed; pages checked at 1280 and 390 px
+    hash: 8c109981ec867d45
+    rev: 45bdee9
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S4.13
   stage: S4
@@ -1848,9 +1848,9 @@ tasks:
   note: Ran on Deriv data 19 Dec 2025-18 Dec 2026; B0 -0.173R over 145 trades; no component survives Holm; development evidence
     only (prior access unknown).
   proof:
-    hash: 1db95b2fdce75bbb
-    rev: b1a6d86
-    env: linux container; Deriv public feed for S5.07; full suite 449 passed
+    hash: 3a480aac4e0af1d2
+    rev: 45bdee9
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S5.08
   stage: S5
@@ -2155,36 +2155,122 @@ tasks:
   needs:
   - S1.09
   - S1.06
-  status: OPEN
+  status: VERIFIED
   acceptance: page test + screenshots
+  evidence:
+  - tests/test_step7.py::test_today_reads_first_pause_feed_and_first_blocker
+  - tests/test_step7.py::test_today_first_blocker_is_the_gate_reason_and_a_quiet_day_is_valid
+  - tests/test_step7.py::test_today_top_position_warning_ranks_close_above_no_stop
+  - tests/test_step7.py::test_today_page_shows_the_strip
+  - docs/implementation/screens/today-1280.jpg
+  paths:
+  - src/dashboard/today.py
+  - src/dashboard/templates/today.html
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: ae99556778f8684a
+    rev: 45bdee9
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S7.02
   stage: S7
   title: Workspace additions
   needs:
   - S2.05
-  status: OPEN
+  status: VERIFIED
   acceptance: page test
+  evidence:
+  - tests/test_step7.py::test_workspace_facts_confirmation_expiry_and_distance
+  - tests/test_step7.py::test_chart_as_of_shows_only_what_was_known_and_the_decision_then
+  - tests/test_step7.py::test_workspace_hides_the_current_decision_while_showing_a_past_time
+  paths:
+  - src/dashboard/app.py
+  - src/dashboard/templates/charts_mtf.html
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 33b2519c36bba9fe
+    rev: 45bdee9
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S7.03
   stage: S7
   title: Research additions
   needs:
   - S4.07
-  status: OPEN
+  status: VERIFIED
   acceptance: page test
+  evidence:
+  - tests/test_step7.py::test_research_shows_frozen_candidates_with_history_review_and_prior_failures
+  paths:
+  - src/governance/protect.py
+  - src/dashboard/templates/research.html
+  - src/analyst/research.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 9b7fc29e3b0ef123
+    rev: 45bdee9
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S7.04
   stage: S7
   title: Portfolio additions
   needs:
   - S3.08
-  status: OPEN
+  status: VERIFIED
   acceptance: page test
+  evidence:
+  - tests/test_step7.py::test_costs_tab_keeps_actual_demo_paper_and_shadow_apart
+  paths:
+  - src/dashboard/portfolio.py
+  - src/dashboard/templates/positions.html
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 1bd31a6d378d4453
+    rev: 45bdee9
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S7.05
   stage: S7
   title: Knowledge links
   needs:
   - S6.06
-  status: OPEN
+  status: VERIFIED
   acceptance: page test
+  evidence:
+  - tests/test_step7.py::test_knowledge_links_a_note_to_decision_critique_experiment_and_resolution
+  paths:
+  - src/dashboard/templates/knowledge.html
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 58fc5745c633e002
+    rev: 45bdee9
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S7.06
   stage: S7
   title: Mobile, keyboard, axis labels, offline, reachability checks
@@ -2194,64 +2280,220 @@ tasks:
   - S7.03
   - S7.04
   - S7.05
-  status: OPEN
+  status: VERIFIED
   acceptance: Playwright run
+  evidence:
+  - tests/test_step7.py::test_ui_audit_record_passes_every_check
+  - tests/test_step7.py::test_offline_note_and_focus_rings_are_in_the_shared_assets
+  - docs/implementation/ui_audit.md
+  paths:
+  - scripts/ui_audit.js
+  - docs/implementation/ui_audit.json
+  - src/dashboard/static/kora.js
+  - src/dashboard/static/kora.css
+  - src/dashboard/static/chart.js
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 4591ead669e579d7
+    rev: 45bdee9
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S7.07
   stage: S7
   title: Concurrent-load benchmark
   needs:
   - S0.05
-  status: OPEN
+  status: VERIFIED
   acceptance: scripts/bench_load.py results
+  evidence:
+  - tests/test_bench.py::test_committed_benchmark_has_every_measure
+  - tests/test_bench.py::test_verdict_prefers_cheap_remedies_and_never_names_a_migration
+  - docs/implementation/bench_load.md
+  paths:
+  - scripts/bench_load.py
+  - docs/implementation/bench_load.json
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: build container only; re-run on the PC
+    release: n/a
+  proof:
+    hash: 72d11575788f5c8f
+    rev: 45bdee9
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S7.08
   stage: S7
   title: Cost register
   needs:
   - S0.05
-  status: OPEN
+  status: VERIFIED
   acceptance: KORA-IMPLEMENTATION.md cost section
+  evidence:
+  - tests/test_step7.py::test_cost_register_lists_every_service_with_first_year_cost_and_no_secrets
+  paths:
+  - docs/KORA-IMPLEMENTATION.md
+  claims:
+    code: n/a
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 9d1cd618e82424ae
+    rev: 45bdee9
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S7.09
   stage: S7
   title: Review cadences
   needs:
   - S7.08
-  status: OPEN
+  status: VERIFIED
   acceptance: src/ops/reviews.py + tests
+  evidence:
+  - tests/test_step7.py::test_reviews_run_when_due_record_owner_and_raise_incidents
+  - tests/test_step7.py::test_reviews_panel_on_data_health
+  paths:
+  - src/ops/reviews.py
+  - src/dashboard/templates/data.html
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 38849bbbe8d777c5
+    rev: 45bdee9
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S7.10
   stage: S7
   title: Session record kept
   needs:
   - S0.01
-  status: OPEN
+  status: VERIFIED
   acceptance: session log section updated
+  evidence:
+  - docs/KORA-IMPLEMENTATION.md
+  paths:
+  - docs/KORA-IMPLEMENTATION.md
+  claims:
+    code: n/a
+    tests: n/a
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 9d1cd618e82424ae
+    rev: 45bdee9
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: X1
   stage: S7
   title: Actual release figures (free source) with first-available timestamps
   needs:
   - S2.01
-  status: OPEN
+  status: VERIFIED
   acceptance: adapter + tests (mocked)
+  evidence:
+  - tests/test_releases.py::test_parse_derives_the_calendar_figures
+  - tests/test_releases.py::test_polls_only_after_a_release_and_keeps_the_first_seen_time
+  - tests/test_releases.py::test_daily_cap_and_stop_on_the_bls_limit
+  - tests/test_releases.py::test_calendar_page_shows_the_actual
+  paths:
+  - src/ingest/releases.py
+  - src/dashboard/templates/econ_calendar.html
+  claims:
+    code: true
+    tests: true
+    integration: 'mock only: live BLS polling not exercised (sandbox IP over BLS''s daily limit)'
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 6dca927bf1aa96a9
+    rev: 45bdee9
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: X2
   stage: S7
   title: Windows VPS guide
   needs:
   - S7.07
-  status: OPEN
+  status: VERIFIED
   acceptance: docs/vps_setup.md
+  evidence:
+  - docs/vps_setup.md
+  paths:
+  - docs/vps_setup.md
+  claims:
+    code: n/a
+    tests: n/a
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 45192f12b001c79d
+    rev: 45bdee9
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: X3
   stage: S7
   title: 'Deeper M5 history: archive, paging backfill, depth report'
   needs:
   - S2.01
-  status: OPEN
+  status: VERIFIED
   acceptance: tests + depth report
+  evidence:
+  - tests/test_history_depth.py::test_backfill_pages_back_survives_rate_limit_and_resumes
+  - tests/test_history_depth.py::test_depth_report_says_how_far_back_each_series_goes
+  - docs/research.md
+  paths:
+  - scripts/backfill_history.py
+  - src/ingest/quality.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 113bb04b7cf4a0fe
+    rev: 45bdee9
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: X4
   stage: S7
   title: Mobile polish pass
   needs:
   - S7.06
-  status: OPEN
+  status: VERIFIED
   acceptance: no overflow at 320/390
+  evidence:
+  - tests/test_step7.py::test_ui_audit_record_passes_every_check
+  - docs/implementation/ui_audit.md
+  paths:
+  - scripts/ui_audit.js
+  - docs/implementation/ui_audit.json
+  - src/dashboard/static/kora.css
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: ee301531e4f4897b
+    rev: 45bdee9
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S8.01
   stage: S8
   title: Successful and adverse decision traces saved

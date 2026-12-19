@@ -1,0 +1,79 @@
+{
+  "case": "blocked",
+  "synthetic": true,
+  "head_status": "WATCH",
+  "final_status": "WATCH",
+  "steps": [
+    {
+      "step": "fixture",
+      "note": "synthetic DB: fake live account, synthetic forward record, quote 20 s old",
+      "approved_scope": false
+    },
+    {
+      "step": "analysis",
+      "engine_candidates": 1,
+      "bias": "Bullish",
+      "forming_excluded": [],
+      "bar_closed": "2026-12-16T13:00:00+00:00"
+    },
+    {
+      "step": "candidate",
+      "source": "fixture plan (engine format)",
+      "entry": 2650.0,
+      "stop": 2640.0,
+      "tp1": 2670.0,
+      "direction": "long"
+    },
+    {
+      "step": "decision",
+      "status": "WATCH",
+      "label": "Watch only",
+      "blockers": [
+        "SCOPE_NOT_APPROVED"
+      ],
+      "signal_id": "ec4696f615070056",
+      "decision_id": "a815ee7b97e44e3a9acea4bf930a14d5",
+      "policy_version": "P1-2026.12",
+      "engine_version": "sim-1.0",
+      "evaluated_at": "2026-12-16T14:00:00+00:00",
+      "expires_at": "2026-12-16T15:00:00+00:00",
+      "actionable": false,
+      "reasons": [
+        "SCOPE_NOT_APPROVED"
+      ]
+    },
+    {
+      "step": "atlas_review",
+      "mode": "shadow",
+      "atlas_available": true,
+      "would_veto": false,
+      "status_after": "WATCH",
+      "result": null
+    },
+    {
+      "step": "delivery",
+      "channels": [],
+      "would_alert": false,
+      "sent": false,
+      "note": "sandbox has no channels configured"
+    },
+    {
+      "step": "paper_outcome",
+      "engine": "sim-1.0",
+      "status": "won",
+      "net_r": 1.5098,
+      "gross_r": 1.5686,
+      "cost_r": 0.0588
+    },
+    {
+      "step": "feedback",
+      "capture_id": "fb_707337a6492a",
+      "linked_signal": "ec4696f615070056"
+    },
+    {
+      "step": "backup",
+      "verified": true,
+      "tables_checked": 0
+    }
+  ]
+}

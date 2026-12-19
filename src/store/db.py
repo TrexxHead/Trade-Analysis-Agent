@@ -70,7 +70,16 @@ CREATE INDEX IF NOT EXISTS idx_proposals_status ON trade_proposals(status);
 _SCHEMA_DONE: set = set()
 
 
-def get_connection(db_path: Path = DEFAULT_DB_PATH) -> sqlite3.Connection:
+def default_db_path() -> Path:
+    """data/trades.db, unless KORA_DB_PATH points elsewhere (the test suite always points it at a temp folder,
+    so tests can never write into your real database)."""
+    import os
+    env = os.environ.get("KORA_DB_PATH")
+    return Path(env) if env else DEFAULT_DB_PATH
+
+
+def get_connection(db_path: Path | None = None) -> sqlite3.Connection:
+    db_path = Path(db_path) if db_path else default_db_path()
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db_path, timeout=15)
     conn.row_factory = sqlite3.Row
@@ -379,7 +388,7 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def kora_connection(db_path: Path = DEFAULT_DB_PATH) -> sqlite3.Connection:
+def kora_connection(db_path: Path | None = None) -> sqlite3.Connection:
     return get_connection(db_path)
 
 

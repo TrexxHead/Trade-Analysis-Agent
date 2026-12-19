@@ -19,7 +19,8 @@ _READY: set = set()
 
 
 def _conn(path: Path | None = None) -> sqlite3.Connection:
-    path = Path(path or DB)
+    import os
+    path = Path(path or os.environ.get("KORA_CANDLES_DB") or DB)
     path.parent.mkdir(parents=True, exist_ok=True)
     c = sqlite3.connect(path, timeout=20, check_same_thread=False)
     if str(path) not in _READY:

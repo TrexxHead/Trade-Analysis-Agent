@@ -10,7 +10,11 @@ import asyncio
 import os
 from datetime import datetime, timedelta, timezone
 
-from metaapi_cloud_sdk import MetaApi
+
+
+def MetaApi(token):  # noqa: N802 - lazy, so MT5/Deriv users don't need the optional MetaApi SDK installed
+    from metaapi_cloud_sdk import MetaApi as _MetaApi
+    return _MetaApi(token)
 
 OPEN_ENTRY_TYPES = {"DEAL_ENTRY_IN"}
 CLOSE_ENTRY_TYPES = {"DEAL_ENTRY_OUT", "DEAL_ENTRY_OUT_BY"}
@@ -92,12 +96,10 @@ def fetch_trades(date_from: datetime, date_to: datetime) -> list[dict]:
     return group_into_trades(account_id, deals)
 
 
-# --- Everything below here (candles, symbol specs, account info, order
-# placement) was written from MetaApi's documented API shape and has now
-# been cross-checked against the installed SDK's actual source
-# (metaapi_cloud_sdk==29.1.1). Order placement (create_market_buy_order /
-# create_market_sell_order) still hasn't been exercised against a live
-# account - verify before trusting it for real orders.
+# --- Everything below here (candles, symbol specs, account info) was written
+# from MetaApi's documented API shape and cross-checked against the installed
+# SDK's source (metaapi_cloud_sdk==29.1.1). It is read-only: there is no
+# order placement in this module.
 
 # MetaApi uses lowercase timeframe strings ("1h", "4h"), not this project's
 # platform-agnostic "H1"/"H4" convention used elsewhere (config/strategy.yaml,
@@ -118,7 +120,8 @@ async def _fetch_candles_async(symbol: str, timeframe: str, count: int) -> list[
     # guarantee return order.
     candles = await account.get_historical_candles(symbol, mt_timeframe, limit=count)
     result = [
-        {"open": c["open"], "high": c["high"], "low": c["low"], "close": c["close"], "time": _iso(c["time"])}
+        {"open": c["open"], "high": c["high"], "low": c["low"], "close": c["close"], "time": _iso(c["time"]),
+         "volume": c.get("tickVolume")}
         for c in candles
     ]
     result.sort(key=lambda c: c["time"])
@@ -163,7 +166,8 @@ async def _fetch_candle_history_async(symbol: str, timeframe: str, days: int) ->
 
     kept = [c for t, c in by_time.items() if t >= cutoff]
     result = [
-        {"open": c["open"], "high": c["high"], "low": c["low"], "close": c["close"], "time": _iso(c["time"])}
+        {"open": c["open"], "high": c["high"], "low": c["low"], "close": c["close"], "time": _iso(c["time"]),
+         "volume": c.get("tickVolume")}
         for c in kept
     ]
     result.sort(key=lambda c: c["time"])
@@ -258,25 +262,5 @@ def is_demo_account(account_info: dict) -> bool:
     return "DEMO" in value
 
 
-async def _place_order_async(symbol: str, direction: str, volume: float,
-                              stop: float | None, target: float | None, require_demo: bool) -> dict:
-    token = os.environ["METAAPI_TOKEN"]
-    account_id = os.environ["METAAPI_ACCOUNT_ID"]
-    connection = await _connected_rpc(token, account_id)
-
-    if require_demo:
-        info = await connection.get_account_information()
-        if not is_demo_account(info):
-            raise RuntimeError(
-                f"Refusing to place a trade: MetaApi account {account_id} did not report as demo/virtual. "
-                "Pass require_demo=False explicitly once you're ready to trade live."
-            )
-
-    if direction == "long":
-        return await connection.create_market_buy_order(symbol, volume, stop_loss=stop, take_profit=target)
-    return await connection.create_market_sell_order(symbol, volume, stop_loss=stop, take_profit=target)
-
-
-def place_trade(symbol: str, direction: str, volume: float,
-                 stop: float | None = None, target: float | None = None, require_demo: bool = True) -> dict:
-    return asyncio.run(_place_order_async(symbol, direction, volume, stop, target, require_demo))
+# Order placement was removed on purpose: Kora is analysis-only and never sends,
+# modifies or closes a trade (see docs/governance/README.md, ADR-001).

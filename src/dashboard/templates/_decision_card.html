@@ -1,0 +1,51 @@
+{# One decision (K08-b). Expects `d` from dashboard/today.card(). Read-only. #}
+{% set cd = d.cand %}
+{% set dec = d.decision %}
+{% set ev = d.evidence or {} %}
+<div class="dcard {{ d.bucket }}">
+  <div class="dc-head">
+    <span class="tint {{ dec.tone or 'm' }}">{{ dec.label or 'Not evaluated' }}</span>
+    <b class="dc-code">{{ d.code }}</b>
+    <span class="dir {{ cd.direction }}">{{ cd.direction|upper }}</span>
+    <span class="dc-name">{{ cd.setup_name }}</span>
+    <span class="tag">{{ d.tf }} · {{ cd.entry_type }}</span>
+    <span class="faint dc-score" title="Setup score: rule score shrunk toward this setup's replayed hit rate. A ranking aid, not a probability of winning.">score {{ cd.confidence }}</span>
+  </div>
+  <div class="dc-levels mono">Entry {{ D.price(cd.entry, d.digits) }} · Stop {{ D.price(cd.stop, d.digits) }} · TP1 {{ D.price(cd.tp1, d.digits) }} ({{ cd.rr1 }}R){% if cd.tp2 %} · TP2 {{ D.price(cd.tp2, d.digits) }}{% endif %}</div>
+  <div class="dc-meta">
+    <span>Data as of <span data-localtime="{{ d.data_asof }}" data-fmt="time"></span>{% if d.bar_closed is sameas true %} · finished bar{% elif d.bar_closed is sameas false %} · <span class="c-a">bar still forming</span>{% endif %}</span>
+    {% if d.expires_at %}<span>Valid until <span data-localtime="{{ d.expires_at }}" data-fmt="time"></span></span>{% endif %}
+    {% if cd.trigger %}<span>Trigger: {{ cd.trigger }}</span>{% endif %}
+    {% if cd.invalidation %}<span>Invalid if: {{ cd.invalidation }}</span>{% endif %}
+  </div>
+  <div class="dc-meta">
+    <span>Setup state: <b>{{ (ev.state or 'SHADOW')|replace('_', ' ')|title }}</b>{% if ev.version_id %} · version {{ ev.version_id[:10] }}{% endif %}{% if ev.approved_until %} · approved until <span data-localtime="{{ ev.approved_until }}" data-fmt="date"></span>{% endif %}</span>
+    <span>Evidence: {{ ev.label or 'none on the current simulator' }}</span>
+  </div>
+  {% if dec.reasons %}
+  <ul class="dc-reasons">{% for r in dec.reasons[:5] %}<li>{{ r.message }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if d.parts %}
+  <div class="dc-parts">
+    {% for p in d.parts %}<div class="dc-part" title="{{ p.text }}"><div class="l">{{ p.title }}</div><span class="tint {{ p.tone }}">{{ p.value if p.value is not none else 'none' }}</span> <span class="dc-ptext">{{ p.text }}</span></div>{% endfor %}
+  </div>
+  {% endif %}
+  {% if d.second %}{% set so = d.second %}
+  <details class="dc-second" {{ 'open' if so.vetoed }}><summary><b>Second opinion</b> ·
+    {% if so.none %}Atlas hasn't reviewed this setup{% elif not so.available %}Atlas couldn't run; Kora's decision stands{% else %}Atlas: <span class="tint {{ {'support': 'g', 'caution': 'a', 'oppose': 'r'}.get(so.verdict, 'm') }}">{{ (so.verdict or 'unclear')|capitalize }}</span>{% if so.vetoed %} · <span class="c-r">vetoed to Watch</span>{% endif %}{% endif %}</summary>
+    {% if so.rows %}<div class="dc-so">{% for row in so.rows %}<div class="{{ 'c-r' if row.agree == false }}"><span class="faint">{{ row.label }}:</span> Kora {{ row.kora }} · Atlas {{ row.atlas }}</div>{% endfor %}</div>{% endif %}
+    {% if so.reasons %}<ul class="dc-reasons">{% for x in so.reasons[:4] %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+    <a class="dc-link" href="/agents">All reviews</a>
+  </details>
+  {% endif %}
+  {% if d.readiness %}
+  <div class="dc-ready"><div class="l">Before you act</div>
+    {% for q in d.readiness %}<div class="rq {{ 'ok' if q.ok else 'no' }}"><i data-lucide="{{ 'check' if q.ok else 'x' }}"></i> {{ q.label }} <span class="faint">({{ q.why }})</span></div>{% endfor %}
+  </div>
+  {% endif %}
+  <div class="dc-actions">
+    <a class="btn-inv" href="{{ d.chart }}"><i data-lucide="candlestick-chart"></i> Open on chart</a>
+    <a class="dc-link" href="/kora/{{ d.code }}">Full analysis</a>
+    <span data-fb="decision" data-fb-id="{{ dec.decision_id or '' }}" data-fb-code="{{ d.code }}" data-fb-signal="{{ dec.signal_id or '' }}"></span>
+  </div>
+</div>

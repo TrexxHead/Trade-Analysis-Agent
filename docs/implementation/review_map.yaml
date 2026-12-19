@@ -1,0 +1,1326 @@
+# S0.08: the 161 items of the review "Kora and Atlas | Review of the supplied trading-system notes" (18 Dec 2026),
+# each mapped to what Kora actually does. Checked by tests/test_review_map.py.
+#
+# review:  the review's own disposition (adopt, test, adapt, defer, exclude)
+# outcome: covered  = built and tested; evidence names the code or the test that proves it
+#          deferred = not built (or only partly built) in this round; `reason` says why and `trigger` says when to revisit
+#          excluded = supplies no requirement or conflicts with the scope; `reason` says why
+# built:   true when the gap was found during this reconciliation and closed in the same change
+# Evidence is a repo path or path::test_name. The reported returns in the review are third-party anecdotes and are
+# never used as targets or defaults.
+
+source: Kora and Atlas | Review of the supplied trading-system notes (18 Dec 2026), supplied 19 Dec 2026
+items:
+- id: A01
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.01
+  - S4.02
+  evidence:
+  - src/governance/experiments.py
+  - tests/test_research_protect.py::test_failed_abandoned_and_interrupted_trials_are_kept
+  note: every run, preregistration and trial is logged append-only with its time
+- id: A02
+  review: exclude
+  outcome: excluded
+  reason: a P&L figure without starting capital, leverage, deposits, fees and full history is not a benchmark
+- id: A03
+  review: adopt
+  outcome: covered
+  tasks:
+  - S2.08
+  - S3.04
+  - S3.06
+  evidence:
+  - tests/test_timeline.py::test_evidence_counts_parents_not_redetections
+  - tests/test_execution.py::test_vwap_and_intent_totals_count_each_leg_once
+  - src/governance/robust.py
+  note: signals count by parent, deals per leg, intents once; independent exposure is counted as day clusters (effective n)
+- id: A04
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.08
+  - S4.09
+  evidence:
+  - tests/test_research_protect.py::test_aligned_blocks_count_inactive_as_zero_and_exclude_missing
+  - src/governance/evaluate.py
+  note: calendar blocks (1 day = daily results), stored in UTC and shown in New York / Jamaica time
+- id: A05
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.09
+  evidence:
+  - tests/test_research_protect.py::test_aligned_blocks_count_inactive_as_zero_and_exclude_missing
+  note: an open market with no trade is a 0; a missing day is excluded, never 0
+- id: A06
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.08
+  evidence:
+  - tests/test_research_protect.py::test_metrics_keep_no_fills_apart_from_missing_and_report_concentration
+  note: mean without the best trade, the best day and the best cluster
+- id: A07
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.08
+  - S3.03
+  evidence:
+  - src/governance/evaluate.py
+  - src/sim/engine.py
+  note: max drawdown, worst trade, 5th percentile, CVaR 5%; MAE/MFE per trade on the executable side
+- id: A08
+  review: adopt
+  outcome: covered
+  tasks:
+  - S7.01
+  evidence:
+  - tests/test_step7.py::test_today_first_blocker_is_the_gate_reason_and_a_quiet_day_is_valid
+  note: there is no activity quota anywhere; the daily alert number is a cap, and an empty day is valid
+- id: A09
+  review: test
+  outcome: covered
+  tasks:
+  - S5.02
+  evidence:
+  - docs/research/xau_mtf_study.md
+  - src/analyst/library.py
+  note: trend pullback is the MTF study family; reversal is tested separately as mean-reversion presets in research
+- id: A10
+  review: adapt
+  outcome: covered
+  tasks:
+  - S4.08
+  evidence:
+  - src/governance/evaluate.py
+  - tests/test_research_protect.py::test_metrics_keep_no_fills_apart_from_missing_and_report_concentration
+- id: A11
+  review: adopt
+  outcome: covered
+  tasks:
+  - S5.03
+  evidence:
+  - tests/test_mtf_study.py::test_htf_state_neutral_conflict_and_closed_bars_only
+  note: aligned, conflicting and neutral 4H/1H states, finished bars only
+- id: A12
+  review: test
+  outcome: covered
+  tasks:
+  - S5.02
+  - S5.06
+  evidence:
+  - docs/research/xau_mtf_study.md
+  - tests/test_mtf_study.py::test_series_is_bounded_preregistered_and_corrected
+  note: EMA20/50 order and slope define the family; every variant counts in the Holm correction
+- id: A13
+  review: adapt
+  outcome: covered
+  tasks:
+  - S5.03
+  evidence:
+  - docs/research/xau_mtf_study.md
+  note: ADX used as strength only (direction comes from EMAs); one predeclared cutoff, not optimised (+0.061R, not significant)
+- id: A14
+  review: test
+  outcome: covered
+  tasks:
+  - S5.03
+  - S2.08
+  evidence:
+  - tests/test_mtf_study.py::test_parents_have_explicit_fates_and_triggered_ones_have_plans
+  note: objective retracement, 8-bar expiry, parent ID fixed before any 5m bar is read
+- id: A15
+  review: test
+  outcome: covered
+  tasks:
+  - S5.03
+  evidence:
+  - docs/research/xau_mtf_study.md
+  note: RSI tested for incremental value over price-only (+0.153R, did not survive correction)
+- id: A16
+  review: adapt
+  outcome: covered
+  tasks:
+  - S5.03
+  evidence:
+  - tests/test_mtf_study.py::test_vwap_is_explicitly_disabled_and_proxies_are_labelled
+  note: CFD tick volume is labelled an activity proxy, never venue volume
+- id: A17
+  review: adapt
+  outcome: covered
+  tasks:
+  - S5.03
+  evidence:
+  - tests/test_mtf_study.py::test_vwap_is_explicitly_disabled_and_proxies_are_labelled
+  note: no venue VWAP source, so VWAP is disabled rather than faked
+- id: A18
+  review: adopt
+  outcome: deferred
+  tasks:
+  - S1.06
+  - S3.07
+  - S7.02
+  evidence:
+  - tests/test_step7.py::test_workspace_facts_confirmation_expiry_and_distance
+  - tests/test_execution.py::test_delay_is_separated_when_known_and_combined_otherwise
+  reason: built - the LATE_ENTRY gate (distance in stop units), distance from trigger on the workspace, delay split in the
+    execution ledger; missing - the late-versus-on-time outcome comparison, which needs resolved forward cases
+  trigger: 30 resolved candidates flagged late
+- id: A19
+  review: test
+  outcome: covered
+  tasks:
+  - S5.04
+  evidence:
+  - tests/test_mtf_study.py::test_five_minute_variant_is_paired_and_records_no_fills
+  note: paired per parent, missed fills recorded (5m confirmation -0.059R, not better)
+- id: A20
+  review: adopt
+  outcome: covered
+  tasks:
+  - S2.08
+  - S5.03
+  evidence:
+  - tests/test_timeline.py::test_lower_timeframe_redetection_keeps_one_parent
+  - tests/test_mtf_study.py::test_parents_never_see_the_future
+- id: A21
+  review: test
+  outcome: covered
+  tasks:
+  - S5.05
+  evidence:
+  - tests/test_mtf_study.py::test_exit_variants_use_frozen_entries_and_their_own_risk
+  - docs/research/xau_mtf_study.md
+  note: structural, ATR and hybrid stops on the same entries and risk budget; gaps fill at the open
+- id: A22
+  review: adopt
+  outcome: covered
+  tasks:
+  - S5.01
+  evidence:
+  - docs/research/xau_mtf_study.md
+  note: B0 keeps a fixed 2R exit as the baseline
+- id: A23
+  review: test
+  outcome: covered
+  tasks:
+  - S5.05
+  - S3.06
+  evidence:
+  - src/analyst/mtf_study.py
+  - tests/test_execution.py::test_partial_exits_vwap_gap_and_no_invented_fills
+  note: a partial below 2 x minimum lot is reported impossible, never simulated
+- id: A24
+  review: test
+  outcome: covered
+  tasks:
+  - S5.05
+  evidence:
+  - tests/test_mtf_study.py::test_trail_never_protects_the_bar_it_was_computed_on
+- id: A25
+  review: exclude
+  outcome: covered
+  tasks:
+  - S1.07
+  evidence:
+  - src/governance/decision.py
+  - tests/test_small_account.py
+  note: your limits stay as they are; when the broker's minimum size breaks your cap, the setup is blocked (SIZE_MIN_LOT_EXCEEDS_CAP)
+- id: A26
+  review: adapt
+  outcome: covered
+  tasks:
+  - S5.08
+  - S7.04
+  evidence:
+  - tests/test_mtf_study.py::test_gold_and_silver_exposure_is_linked
+  - tests/test_step7.py::test_costs_tab_keeps_actual_demo_paper_and_shadow_apart
+  - src/governance/decision.py
+  note: open-position cap, correlated same-direction block, linked gold/silver/platinum stress
+- id: A27
+  review: adopt
+  outcome: covered
+  built: true
+  tasks:
+  - S0.08
+  evidence:
+  - tests/test_review_gaps.py::test_deposit_does_not_hide_a_loss_and_withdrawal_is_not_a_loss
+  - src/governance/drawdown.py
+  note: account drawdown is time-weighted with deposits and withdrawals removed; position trailing rules are separate
+- id: A28
+  review: adopt
+  outcome: covered
+  built: true
+  tasks:
+  - S0.08
+  evidence:
+  - tests/test_review_gaps.py::test_adding_to_a_losing_position_is_flagged_but_adding_to_a_winner_is_not
+  - src/governance/decision.py
+  note: proposed adds are already suppressed (RISK_EXISTING_POSITION); actual adds to a losing position are now flagged on
+    Mistakes; stacking onto a winner is not flagged
+- id: A29
+  review: adopt
+  outcome: covered
+  built: true
+  tasks:
+  - S0.08
+  - S1.11
+  evidence:
+  - tests/test_review_gaps.py::test_drawdown_pause_is_off_by_default_and_blocks_only_new_setups_when_on
+  - tests/test_governance_s1.py::test_position_warnings_keep_coming_during_a_pause
+  note: opt-in (Approvals page, 0 = off); blocks new setups only; warnings, journal and paper collection continue
+- id: A30
+  review: test
+  outcome: covered
+  tasks:
+  - S1.06
+  evidence:
+  - tests/test_governance.py::test_release_gate_only_the_clean_case_is_eligible
+  - src/ingest/quality.py
+  note: spread share of the stop, quote age and candle gaps gate decisions; market depth is never inferred (unknown stays
+    unknown)
+- id: A31
+  review: adopt
+  outcome: covered
+  built: true
+  tasks:
+  - S0.08
+  evidence:
+  - tests/test_review_gaps.py::test_abnormal_bar_uses_the_markets_own_history_and_turns_the_decision_to_watch
+  - tests/test_review_gaps.py::test_gate_runs_the_abnormal_check_on_finished_bars
+  note: predeclared per-market threshold from past bars only (99.5th percentile and 3x median); impossible bars count as feed
+    faults
+- id: A32
+  review: defer
+  outcome: deferred
+  tasks:
+  - S5.09
+  evidence:
+  - tests/test_mtf_study.py::test_no_automatic_adoption_of_new_universes_or_venues
+  reason: exchange USDT pairs differ from the broker's BTCUSD/ETHUSD CFDs; venue, product, quote currency and fees unverified
+  trigger: you ask for exchange crypto and name a venue
+- id: A33
+  review: defer
+  outcome: deferred
+  tasks:
+  - S5.09
+  evidence:
+  - tests/test_mtf_study.py::test_no_automatic_adoption_of_new_universes_or_venues
+  reason: no research rationale, coverage or diversification case yet
+  trigger: a preregistered hypothesis for one of them
+- id: A34
+  review: adapt
+  outcome: covered
+  tasks:
+  - S8.05
+  evidence:
+  - tests/test_no_order_paths.py
+  note: AI helps with research and reviewed code; automated execution is excluded and guarded by a test
+- id: A35
+  review: adopt
+  outcome: covered
+  tasks:
+  - S0.03
+  evidence:
+  - README.md
+  - requirements.txt
+  note: 64-bit Python 3.13 on the PC because the MT5 package needs it
+- id: A36
+  review: defer
+  outcome: deferred
+  reason: no approved exchange data need; MT5 and Deriv cover current markets
+  trigger: approved exchange data, read-only connector only
+- id: A37
+  review: adapt
+  outcome: covered
+  tasks:
+  - S2.06
+  evidence:
+  - tests/test_timeline.py::test_missing_bars_are_not_filled_and_weekend_gaps_are_expected
+  note: Kora stays pure Python by design; alignment and missing values are tested
+- id: A38
+  review: test
+  outcome: deferred
+  reason: not installed (no free Windows wheel for the user's setup); existing indicators are tested directly
+  trigger: an indicator value disagrees with the charting platform
+- id: A39
+  review: exclude
+  outcome: excluded
+  evidence:
+  - docs/implementation/bench_load.md
+  reason: the load benchmark found no limit that a framework change would fix; Flask stays
+- id: A40
+  review: defer
+  outcome: deferred
+  evidence:
+  - docs/implementation/bench_load.md
+  reason: 0 database lock errors under combined load; one writer process
+  trigger: lock errors on the PC benchmark or a second concurrent writer
+- id: A41
+  review: defer
+  outcome: deferred
+  evidence:
+  - docs/implementation/bench_load.md
+  reason: no coordination or cache bottleneck observed
+  trigger: measured queue age or cache miss cost
+- id: A42
+  review: defer
+  outcome: deferred
+  evidence:
+  - docs/vps_setup.md
+  reason: the MT5 reader needs Windows; any VPS stays Windows
+  trigger: a split-host design you approve
+- id: A43
+  review: adopt
+  outcome: covered
+  tasks:
+  - S7.07
+  evidence:
+  - docs/implementation/bench_load.md
+  - tests/test_bench.py::test_committed_benchmark_has_every_measure
+  note: measured on the build container; re-run on the PC for numbers that count
+- id: A44
+  review: adopt
+  outcome: covered
+  tasks:
+  - S0.05
+  evidence:
+  - tests/test_backup.py::test_encrypted_backups_and_offsite_only_when_encrypted
+  - tests/test_backup.py::test_restore_drill_times_itself_and_checks_rows
+  note: the drill has not been run on the PC yet
+- id: A45
+  review: adopt
+  outcome: covered
+  tasks:
+  - S1.10
+  evidence:
+  - tests/test_positions_bot.py::test_focused_mode_sends_one_setup_per_scan_and_no_repeats
+  - tests/test_governance_s1.py::test_expired_queued_alert_stays_expired_after_a_resume
+- id: A46
+  review: defer
+  outcome: deferred
+  evidence:
+  - docs/vps_setup.md
+  reason: no provider chosen; the guide is provider-neutral
+  trigger: Data health uptime shows laptop-caused downtime
+- id: B01
+  review: adopt
+  outcome: covered
+  tasks:
+  - S7.07
+  - S7.04
+  evidence:
+  - docs/implementation/bench_load.md
+  - tests/test_step7.py::test_costs_tab_keeps_actual_demo_paper_and_shadow_apart
+  - src/analyst/autopilot.py
+  note: the lab has its own time budget; paper and shadow results are kept apart; scan lag is a daily review check
+- id: B02
+  review: adapt
+  outcome: covered
+  tasks:
+  - S4.07
+  - S4.11
+  evidence:
+  - tests/test_research_protect.py::test_incubator_routes_by_evidence_and_shows_unknown_checks
+  - tests/test_research_protect.py::test_playbook_and_lab_never_promote_on_counts
+- id: B03
+  review: adapt
+  outcome: covered
+  tasks:
+  - S1.01
+  evidence:
+  - docs/implementation/roles.md
+  note: the 14 functions map onto existing modules and two agents
+- id: B04
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.09
+  evidence:
+  - tests/test_research_science.py::test_t_tail_and_conservative_p
+  - docs/implementation/research_protection.md
+- id: B05
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.01
+  evidence:
+  - tests/test_research_protect.py::test_preregistration_is_required_and_complete
+- id: B06
+  review: adopt
+  outcome: covered
+  tasks:
+  - S2.01
+  - S2.02
+  evidence:
+  - tests/test_timeline.py::test_forming_updates_are_not_revisions_but_finished_changes_are
+  - src/ingest/quality.py
+- id: B07
+  review: adopt
+  outcome: covered
+  tasks:
+  - S5.03
+  evidence:
+  - tests/test_mtf_study.py::test_filters_count_skipped_opportunities_as_zero
+  - tests/test_context_model.py
+  note: the context model stays in shadow until it beats the no-filter baseline on the same stream
+- id: B08
+  review: adopt
+  outcome: covered
+  tasks:
+  - S1.03
+  evidence:
+  - tests/test_governance_s1.py::test_both_agents_assess_the_same_immutable_snapshot_with_metadata
+  - src/ingest/sessions.py
+- id: B09
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.04
+  - S8.05
+  evidence:
+  - tests/test_research_protect.py::test_renaming_and_reordering_keep_the_fingerprint_but_edits_do_not
+  - tests/test_final_boundary.py::test_no_new_strategy_becomes_eligible_by_itself
+- id: B10
+  review: adopt
+  outcome: covered
+  tasks:
+  - S7.04
+  evidence:
+  - tests/test_step7.py::test_costs_tab_keeps_actual_demo_paper_and_shadow_apart
+  note: exposure groups shown; capital is never moved
+- id: B11
+  review: adopt
+  outcome: covered
+  tasks:
+  - S1.07
+  evidence:
+  - tests/test_governance_s1.py::test_random_combinations_never_bypass_a_blocker
+- id: B12
+  review: adopt
+  outcome: covered
+  tasks:
+  - S3.04
+  - S3.05
+  - S3.06
+  evidence:
+  - tests/test_execution.py
+- id: B13
+  review: adopt
+  outcome: covered
+  tasks:
+  - S1.06
+  evidence:
+  - tests/test_small_account.py
+  - src/analyst/sizing.py
+  note: display only; contract size and conversion checked
+- id: B14
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.06
+  evidence:
+  - tests/test_research_protect.py::test_only_the_evaluator_can_open_a_window_and_only_with_a_prereg
+  - tests/test_research_protect.py::test_reserved_observations_never_reach_research
+- id: B15
+  review: adopt
+  outcome: covered
+  tasks:
+  - S6.09
+  evidence:
+  - tests/test_atlas_eval.py::test_cause_classification
+  - tests/test_trace.py::test_adverse_trace_is_reproducible_and_never_guesses_a_cause
+  note: unknown causes stay unresolved
+- id: B16
+  review: adopt
+  outcome: covered
+  tasks:
+  - S1.06
+  evidence:
+  - src/governance/lifecycle.py
+  - tests/test_governance.py
+  note: approvals expire, are version-bound, can be revoked or quarantined
+- id: B17
+  review: adopt
+  outcome: covered
+  tasks:
+  - S3.01
+  - S3.11
+  - S5.08
+  evidence:
+  - tests/test_sim_engine.py
+  - tests/test_sim_consumers.py
+- id: B18
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.06
+  - S6.07
+  evidence:
+  - tests/test_research_protect.py::test_reserved_observations_never_reach_research
+  - tests/test_atlas_eval.py::test_mirror_rows_carry_links_and_never_secrets_broker_ids_or_held_out_results
+- id: B19
+  review: adopt
+  outcome: covered
+  tasks:
+  - S3.09
+  evidence:
+  - tests/test_execution.py::test_report_support_warnings_then_investigation_then_versioned_recalibration
+- id: B20
+  review: adopt
+  outcome: covered
+  tasks:
+  - S6.10
+  - S4.01
+  evidence:
+  - tests/test_atlas_eval.py::test_retraining_gate_needs_all_five_and_never_a_loss_alone
+- id: B21
+  review: adopt
+  outcome: covered
+  tasks:
+  - S8.05
+  evidence:
+  - tests/test_final_boundary.py::test_no_new_strategy_becomes_eligible_by_itself
+  - tests/test_final_boundary.py::test_no_order_capable_path_exists
+- id: B22
+  review: exclude
+  outcome: excluded
+  reason: delivery estimates from someone else's project; the plan follows verified gaps
+- id: B23
+  review: adopt
+  outcome: covered
+  tasks:
+  - S7.09
+  evidence:
+  - tests/test_step7.py::test_reviews_run_when_due_record_owner_and_raise_incidents
+  - tests/test_backup.py::test_restore_drill_times_itself_and_checks_rows
+  note: storage growth measured monthly; restore time measured by the drill
+- id: B24
+  review: adapt
+  outcome: covered
+  tasks:
+  - S4.01
+  - S7.09
+  evidence:
+  - src/ops/reviews.py
+  - tests/test_research_protect.py::test_preregistration_is_required_and_complete
+  note: review dates, never calendar-based qualification
+- id: B25
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.02
+  - S5.07
+  evidence:
+  - tests/test_research_protect.py::test_failed_abandoned_and_interrupted_trials_are_kept
+  - docs/research/xau_mtf_study.md
+- id: B26
+  review: adopt
+  outcome: covered
+  tasks:
+  - S1.01
+  evidence:
+  - docs/implementation/roles.md
+  note: covered by B04-B17; no second implementation and no extra paid agents
+- id: B27
+  review: exclude
+  outcome: excluded
+  reason: biographies and prestige comparisons are not requirements
+- id: B28
+  review: adopt
+  outcome: covered
+  tasks:
+  - S3.03
+  evidence:
+  - docs/implementation/execution.md
+  - tests/test_sim_engine.py::test_limit_needs_the_ask_to_trade_through
+  note: bid/ask from the broker drive fills and spread observations; exchange depth is never inferred from candles
+- id: B29
+  review: defer
+  outcome: deferred
+  tasks:
+  - X1
+  evidence:
+  - src/ingest/releases.py
+  reason: built - US macro release figures with their first-seen time (a vintage); missing - options, alternative and other
+    countries' data
+  trigger: a licensed, timestamped source for a specific hypothesis
+- id: B30
+  review: test
+  outcome: covered
+  tasks:
+  - S2.02
+  - S3.04
+  evidence:
+  - src/ingest/asof.py
+  - tests/test_execution.py
+  note: cross-asset inputs (USD basket) go through the as-of loader; actual executions are kept in their own ledger
+- id: B31
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.09
+  evidence:
+  - tests/test_research_science.py::test_regime_report_shrinks_small_cells_and_flags_support
+  - tests/test_research_science.py::test_calibration_report_needs_skill_over_base_rate
+  - tests/test_research_science.py::test_clustered_trades_have_fewer_effective_observations
+- id: B32
+  review: defer
+  outcome: deferred
+  reason: no specified failure that needs them
+  trigger: a documented failure with a simpler baseline to beat
+- id: B33
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.03
+  evidence:
+  - tests/test_research_protect.py::test_identical_and_near_duplicates_of_a_failure_need_a_reason_to_reopen
+- id: C01
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.05
+  evidence:
+  - tests/test_research_science.py::test_walk_forward_purge_and_embargo
+  - docs/implementation/research_protection.md
+- id: C02
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.05
+  evidence:
+  - tests/test_research_science.py::test_walk_forward_purge_and_embargo
+  - docs/implementation/research_protection.md
+  note: fixed-rule window reports are labelled apart from scheduled refits
+- id: C03
+  review: adopt
+  outcome: covered
+  tasks:
+  - S2.05
+  evidence:
+  - tests/test_timeline.py::test_earlier_decisions_are_byte_identical_whatever_happens_later
+- id: C04
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.06
+  evidence:
+  - tests/test_research_protect.py::test_only_the_evaluator_can_open_a_window_and_only_with_a_prereg
+- id: C05
+  review: adopt
+  outcome: covered
+  tasks:
+  - S3.06
+  - S3.08
+  evidence:
+  - tests/test_execution.py
+  note: needs your real deals for numbers (S3.12)
+- id: C06
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.08
+  evidence:
+  - tests/test_research_science.py::test_regime_report_shrinks_small_cells_and_flags_support
+- id: C07
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.10
+  evidence:
+  - tests/test_research_science.py::test_registry_is_append_only_and_counts_holdout_reuse
+  - tests/test_research_science.py::test_noise_that_slipped_a_per_search_haircut_is_caught_run_wide
+- id: C08
+  review: adopt
+  outcome: covered
+  tasks:
+  - S6.09
+  evidence:
+  - tests/test_atlas_eval.py::test_cause_classification
+- id: C09
+  review: adopt
+  outcome: covered
+  tasks:
+  - S6.04
+  - S5.04
+  evidence:
+  - tests/test_atlas_eval.py::test_metrics_give_a_paired_day_clustered_range_with_enough_cases
+  - tests/test_mtf_study.py::test_five_minute_variant_is_paired_and_records_no_fills
+- id: C10
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.02
+  - S4.03
+  evidence:
+  - tests/test_research_protect.py::test_identical_and_near_duplicates_of_a_failure_need_a_reason_to_reopen
+- id: C11
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.04
+  - S4.07
+  evidence:
+  - tests/test_research_protect.py::test_frozen_strategy_cannot_be_mutated
+- id: C12
+  review: adopt
+  outcome: covered
+  tasks:
+  - S6.10
+  - S1.09
+  evidence:
+  - tests/test_atlas_eval.py::test_retraining_gate_needs_all_five_and_never_a_loss_alone
+  - tests/test_governance_s1.py::test_pause_persists_across_restart_and_emergency_needs_the_hub
+- id: C13
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.12
+  evidence:
+  - tests/test_research_protect.py::test_repeat_access_renamed_trial_and_new_hash_are_never_fresh
+- id: C14
+  review: exclude
+  outcome: excluded
+  reason: a feature-count target is not a requirement; features are versioned with a schema (context model) and kept only
+    on measured lift
+- id: C15
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.08
+  - S5.07
+  evidence:
+  - src/governance/evaluate.py
+  - docs/research/xau_mtf_study.md
+  note: long and short reported apart; symmetry is not required
+- id: C16
+  review: adopt
+  outcome: covered
+  tasks:
+  - S7.04
+  evidence:
+  - tests/test_step7.py::test_costs_tab_keeps_actual_demo_paper_and_shadow_apart
+  - tests/test_governance.py::test_legacy_outcomes_never_count
+- id: C17
+  review: adopt
+  outcome: covered
+  tasks:
+  - S7.07
+  - S7.09
+  evidence:
+  - docs/implementation/bench_load.md
+  - src/ops/reviews.py
+- id: C18
+  review: adopt
+  outcome: covered
+  tasks:
+  - S6.10
+  evidence:
+  - tests/test_atlas_eval.py::test_retraining_gate_needs_all_five_and_never_a_loss_alone
+- id: C19
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.04
+  evidence:
+  - src/governance/experiments.py
+  - tests/test_research_protect.py::test_renaming_and_reordering_keep_the_fingerprint_but_edits_do_not
+  note: searchable on Research; versions linked by fingerprint
+- id: C20
+  review: exclude
+  outcome: excluded
+  reason: named firms and requests for discussion are not requirements
+- id: C21
+  review: adopt
+  outcome: covered
+  tasks:
+  - S1.09
+  - S3.04
+  evidence:
+  - tests/test_governance_s1.py::test_pause_persists_across_restart_and_emergency_needs_the_hub
+  - tests/test_execution.py::test_quote_sampled_paper_is_practice_not_evidence
+- id: D01
+  review: adopt
+  outcome: covered
+  tasks:
+  - S8.05
+  evidence:
+  - tests/test_final_boundary.py::test_no_order_capable_path_exists
+  note: graduation ends at your approval of informational alerts
+- id: D02
+  review: adapt
+  outcome: deferred
+  tasks:
+  - S3.02
+  evidence:
+  - tests/test_execution.py::test_ambiguous_bar_reports_both_bounds
+  reason: M1 history is not stored; ambiguous bars report both bounds instead
+  trigger: the execution report shows ambiguous bars move results materially
+- id: D03
+  review: adopt
+  outcome: covered
+  tasks:
+  - S2.02
+  evidence:
+  - tests/test_timeline.py::test_late_bar_is_unavailable_before_it_arrives
+  - tests/test_timeline.py::test_a_swing_is_not_known_until_its_confirming_bars_close
+- id: D04
+  review: adapt
+  outcome: covered
+  tasks:
+  - S3.03
+  evidence:
+  - docs/implementation/execution.md
+  - tests/test_sim_engine.py::test_spread_charged_on_both_sides_once
+  - tests/test_execution.py::test_tick_value_conversion_and_missing_risk
+  note: the realism inventory lists what is and isn't modelled (financing and latency are listed as not modelled); spread
+    is charged once
+- id: D05
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.05
+  - S4.06
+  evidence:
+  - docs/implementation/research_protection.md
+- id: D06
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.12
+  evidence:
+  - tests/test_research_protect.py::test_window_reserved_after_discovery_is_not_unseen
+  - tests/test_research_protect.py::test_future_contamination_overlapping_windows_share_inspection
+- id: D07
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.04
+  - S1.06
+  evidence:
+  - tests/test_research_protect.py::test_frozen_strategy_cannot_be_mutated
+  - src/governance/policy.py
+  note: decisions carry policy and simulator versions; a rules or engine change voids an approval
+- id: D08
+  review: adapt
+  outcome: covered
+  tasks:
+  - S4.11
+  evidence:
+  - tests/test_research_protect.py::test_no_summary_ever_qualifies
+- id: D09
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.08
+  evidence:
+  - tests/test_research_science.py::test_regime_report_shrinks_small_cells_and_flags_support
+- id: D10
+  review: adopt
+  outcome: deferred
+  tasks:
+  - S4.01
+  evidence:
+  - src/analyst/autopilot.py
+  reason: built - the lab's robustness stage checks nearby settings; missing - a predeclared grid, bounds and tolerance as
+    required preregistration fields, with neighbours counted as trials
+  trigger: before any first approval of a lab-born strategy
+- id: D11
+  review: adapt
+  outcome: covered
+  tasks:
+  - S4.09
+  evidence:
+  - tests/test_research_protect.py::test_block_bootstrap_documents_itself
+- id: D12
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.08
+  evidence:
+  - tests/test_research_protect.py::test_metrics_keep_no_fills_apart_from_missing_and_report_concentration
+  - src/governance/robust.py
+- id: D13
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.08
+  evidence:
+  - tests/test_research_protect.py::test_metrics_keep_no_fills_apart_from_missing_and_report_concentration
+- id: D14
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.08
+  evidence:
+  - src/governance/evaluate.py
+  note: by_direction and by_regime are separate splits
+- id: D15
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.07
+  evidence:
+  - tests/test_research_protect.py::test_incubator_routes_by_evidence_and_shows_unknown_checks
+- id: D16
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.03
+  - S4.10
+  evidence:
+  - tests/test_research_protect.py::test_identical_and_near_duplicates_of_a_failure_need_a_reason_to_reopen
+  - tests/test_research_science.py::test_noise_that_slipped_a_per_search_haircut_is_caught_run_wide
+- id: D17
+  review: adopt
+  outcome: covered
+  tasks:
+  - S1.06
+  evidence:
+  - src/governance/lifecycle.py
+  note: evidence and approval are per setup-on-market scope
+- id: D18
+  review: adopt
+  outcome: covered
+  tasks:
+  - S8.01
+  evidence:
+  - tests/test_trace.py::test_trace_eligible_and_blocked
+  note: shadow decisions and sim-1.0 paper outcomes come from the same frozen signals
+- id: D19
+  review: adapt
+  outcome: covered
+  tasks:
+  - S4.11
+  evidence:
+  - tests/test_research_protect.py::test_tsla_fixture_shows_small_sample_and_failed_robustness
+- id: D20
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.11
+  evidence:
+  - tests/test_research_protect.py::test_no_summary_ever_qualifies
+- id: D21
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.08
+  evidence:
+  - src/governance/evidence.py
+  note: the gate uses the worse lower bound and a severe-cost scenario
+- id: D22
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.08
+  evidence:
+  - src/governance/evaluate.py
+  - tests/test_research_protect.py::test_no_summary_ever_qualifies
+- id: D23
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.01
+  - S4.04
+  evidence:
+  - tests/test_research_protect.py::test_preregistration_is_required_and_complete
+  - tests/test_research_protect.py::test_renaming_and_reordering_keep_the_fingerprint_but_edits_do_not
+  note: a post-hoc exclusion changes the fingerprint, so it is a new version that needs fresh data
+- id: D24
+  review: adopt
+  outcome: deferred
+  tasks:
+  - S4.01
+  reason: same as D10 - neighbour fraction, median and worst region need a predeclared grid first
+  trigger: before any first approval of a lab-born strategy
+- id: D25
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.04
+  - S4.12
+  evidence:
+  - tests/test_research_protect.py::test_frozen_strategy_cannot_be_mutated
+  - tests/test_research_protect.py::test_repeat_access_renamed_trial_and_new_hash_are_never_fresh
+- id: D26
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.07
+  - S5.07
+  evidence:
+  - tests/test_research_protect.py::test_incubator_routes_by_evidence_and_shows_unknown_checks
+  - docs/research/xau_mtf_study.md
+- id: D27
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.11
+  evidence:
+  - tests/test_research_protect.py::test_tsla_fixture_shows_small_sample_and_failed_robustness
+- id: D28
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.11
+  evidence:
+  - tests/test_research_protect.py::test_tsla_fixture_shows_small_sample_and_failed_robustness
+- id: D29
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.11
+  evidence:
+  - tests/test_research_protect.py::test_no_summary_ever_qualifies
+- id: D30
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.11
+  evidence:
+  - tests/test_research_protect.py::test_tsla_fixture_shows_small_sample_and_failed_robustness
+- id: D31
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.11
+  evidence:
+  - tests/test_research_protect.py::test_no_summary_ever_qualifies
+  note: missing gate details give unresolved, never a pass
+- id: D32
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.04
+  - S4.07
+  evidence:
+  - tests/test_research_protect.py::test_incubator_routes_by_evidence_and_shows_unknown_checks
+  - tests/test_research_protect.py::test_frozen_strategy_cannot_be_mutated
+- id: D33
+  review: adopt
+  outcome: covered
+  tasks:
+  - S7.03
+  evidence:
+  - tests/test_step7.py::test_research_shows_frozen_candidates_with_history_review_and_prior_failures
+- id: D34
+  review: adopt
+  outcome: covered
+  tasks:
+  - S3.08
+  - S7.04
+  evidence:
+  - tests/test_execution.py::test_quote_sampled_paper_is_practice_not_evidence
+  - tests/test_step7.py::test_costs_tab_keeps_actual_demo_paper_and_shadow_apart
+  note: only matched broker deals count as actual fills
+- id: D35
+  review: adopt
+  outcome: covered
+  tasks:
+  - S1.06
+  evidence:
+  - src/governance/lifecycle.py
+  - tests/test_governance.py
+  note: quarantine is review, not proof; evidence is append-only
+- id: D36
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.06
+  evidence:
+  - tests/test_research_protect.py::test_simultaneous_workers_get_one_fresh_access
+- id: D37
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.07
+  evidence:
+  - src/governance/incubator.py
+  note: no fixed duration; the evidence gate decides
+- id: D38
+  review: adopt
+  outcome: covered
+  tasks:
+  - S8.05
+  evidence:
+  - tests/test_final_boundary.py::test_no_new_strategy_becomes_eligible_by_itself
+  note: sizing is display-only; no suggested initial size is applied
+- id: D39
+  review: adopt
+  outcome: covered
+  tasks:
+  - S1.11
+  evidence:
+  - tests/test_governance_s1.py::test_position_warnings_keep_coming_during_a_pause
+- id: D40
+  review: adopt
+  outcome: covered
+  tasks:
+  - S3.09
+  evidence:
+  - tests/test_execution.py::test_report_support_warnings_then_investigation_then_versioned_recalibration
+  note: nothing scales or allocates capital
+- id: D41
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.01
+  evidence:
+  - tests/test_research_protect.py::test_preregistration_is_required_and_complete
+  note: review date and minimum effect are required fields
+- id: D42
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.06
+  evidence:
+  - tests/test_research_protect.py::test_only_the_evaluator_can_open_a_window_and_only_with_a_prereg
+  - tests/test_research_protect.py::test_reserved_observations_never_reach_research
+- id: D43
+  review: adopt
+  outcome: covered
+  tasks:
+  - S4.09
+  evidence:
+  - tests/test_research_protect.py::test_block_bootstrap_documents_itself
+  - tests/test_research_protect.py::test_aligned_blocks_count_inactive_as_zero_and_exclude_missing
+- id: D44
+  review: adopt
+  outcome: covered
+  tasks:
+  - S3.03
+  - S4.08
+  evidence:
+  - docs/implementation/execution.md
+  - docs/implementation/research_protection.md
+  note: see D04, D10, D24 and D37
+- id: D45
+  review: adopt
+  outcome: deferred
+  tasks:
+  - S2.05
+  - S4.08
+  evidence:
+  - tests/test_timeline.py::test_earlier_decisions_are_byte_identical_whatever_happens_later
+  - tests/test_research_science.py::test_null_battery_births_nothing_and_registers_everything
+  - tests/test_sim_engine.py::test_random_walk_null_shows_no_edge_after_costs
+  reason: built - future perturbation, null pipelines, cost shocks, best-cluster removal; missing - time-shift tests, full
+    leave-one-cluster-out and neighbour variation (D10)
+  trigger: before any first approval of a lab-born strategy
+- id: D46
+  review: adopt
+  outcome: covered
+  tasks:
+  - S2.03
+  evidence:
+  - tests/test_timeline.py::test_at_1035_the_forming_h1_and_todays_daily_bar_are_invisible
+- id: E01
+  review: exclude
+  outcome: excluded
+  reason: biography and private sources are not evidence
+- id: E02
+  review: adopt
+  outcome: covered
+  tasks:
+  - S1.08
+  - S1.12
+  evidence:
+  - tests/test_governance_s1.py::test_hub_telegram_and_brief_read_the_same_attached_decision
+  - tests/test_governance_s1.py::test_chat_and_tutor_label_unapproved_levels
+- id: E03
+  review: defer
+  outcome: deferred
+  reason: equities are out of scope; a study would need point-in-time index membership and delisted names
+  trigger: you ask for equities
+- id: E04
+  review: test
+  outcome: covered
+  tasks:
+  - S4.01
+  evidence:
+  - tests/test_research_science.py::test_source_registry_is_untrusted_and_append_only
+  note: outside ideas are recorded separately and never promote
+- id: E05
+  review: exclude
+  outcome: excluded
+  reason: insider and political trading data don't apply to metals and synthetics
+- id: E06
+  review: defer
+  outcome: deferred
+  reason: equity-only factors; time-valid macro and regime context is already reused
+  trigger: an equity study
+- id: E07
+  review: adopt
+  outcome: covered
+  tasks:
+  - S7.01
+  evidence:
+  - tests/test_positions_bot.py::test_position_watch_messages_on_change_only
+  - tests/test_step7.py::test_today_top_position_warning_ranks_close_above_no_stop
+- id: E08
+  review: adopt
+  outcome: covered
+  tasks:
+  - S6.02
+  evidence:
+  - tests/test_atlas_eval.py::test_reject_sample_is_deterministic_preselected_and_fixed
+- id: E09
+  review: adopt
+  outcome: covered
+  tasks:
+  - S1.03
+  evidence:
+  - tests/test_research_science.py::test_confidence_parts_never_invent_a_probability
+  - src/agents/schema.py
+  note: label-only reviews with objections and missing evidence; invented probabilities are scrubbed
+- id: E10
+  review: adopt
+  outcome: covered
+  tasks:
+  - S7.01
+  - S6.05
+  evidence:
+  - tests/test_step7.py::test_today_first_blocker_is_the_gate_reason_and_a_quiet_day_is_valid
+  - tests/test_atlas_eval.py::test_agreement_never_boosts_a_decision_score_or_confidence
+- id: E11
+  review: adopt
+  outcome: covered
+  tasks:
+  - S1.08
+  - S1.03
+  evidence:
+  - tests/test_governance_s1.py::test_recheck_at_send_time_blocks_when_a_gate_now_fails
+  - tests/test_governance_s1.py::test_redaction_failure_means_nothing_is_sent
+- id: E12
+  review: adopt
+  outcome: covered
+  tasks:
+  - S8.05
+  evidence:
+  - tests/test_no_order_paths.py
+  - src/analyst/position_watch.py
+  note: hold / protect / partial / close are advice only
+- id: E13
+  review: exclude
+  outcome: excluded
+  evidence:
+  - tests/test_no_order_paths.py
+  reason: automatic real-money execution conflicts with the analysis-only scope
+- id: E14
+  review: test
+  outcome: covered
+  tasks:
+  - S5.05
+  evidence:
+  - tests/test_mtf_study.py::test_exit_variants_use_frozen_entries_and_their_own_risk
+  note: time, trailing, partial and fixed exits on identical entries, timeouts included
+- id: E15
+  review: exclude
+  outcome: excluded
+  reason: deposits mixed with returns are not evidence

@@ -1,5 +1,8 @@
 """Simulates the baseline strategy against historical candles.
 
+LEGACY (S3.01): this is the original scripts-only backtester. It does not use the shared simulator (sim-1.0), so its
+results are never evidence under policy P1 and are labelled "legacy engine" in every report it writes.
+
 Scoped to mt4_mt5-style instruments only: MT4/5 history exports are plain
 price data, which maps directly onto price-based stop-loss/take-profit
 simulation. Deriv Multipliers (monetary stop/take-profit) and Options
@@ -11,6 +14,8 @@ including the one it's evaluated on, and the resulting trade "opens" at the
 NEXT candle's open, since the signal candle's own close wouldn't have been
 known as final until that candle finished.
 """
+ENGINE_LABEL = "legacy engine (not sim-1.0; not P1 evidence)"
+
 from src.strategy.order_spec import build_order_spec
 from src.strategy.signals import generate_idea
 

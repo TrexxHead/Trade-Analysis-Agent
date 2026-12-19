@@ -1,0 +1,264 @@
+{
+ "family": "xau-mtf-1",
+ "params": {
+  "ema_fast": 20,
+  "ema_slow": 50,
+  "slope_bars": 3,
+  "flat_atr": 0.02,
+  "adx_strong": 25.0,
+  "touch_atr": 0.25,
+  "away_atr": 0.5,
+  "away_lookback": 8,
+  "expiry": 8,
+  "late_atr": 0.6,
+  "swing_lookback": 10,
+  "stop_buf_atr": 0.1,
+  "tp_r": 2.0,
+  "max_hold": 32,
+  "rsi_len": 14,
+  "rsi_long": 45.0,
+  "rsi_short": 55.0,
+  "activity_min": 1.0,
+  "m5_wait": 6
+ },
+ "spread": 0.35,
+ "parents": 852,
+ "fates": {
+  "invalidated": 378,
+  "triggered": 145,
+  "expired": 28,
+  "late": 271,
+  "state_lost": 30
+ },
+ "baseline": {
+  "metrics": {
+   "opportunities": 145,
+   "filled": 145,
+   "no_fill": 0,
+   "unresolved_or_missing": 0,
+   "expectancy_per_opportunity": -0.17268137931034483,
+   "expectancy_per_fill": -0.17268137931034483,
+   "coverage": 1.0,
+   "fill_rate": 1.0,
+   "turnover_per_day": 0.7795698924731183,
+   "win_rate": 0.31724137931034485,
+   "avg_win_r": 1.7251021739130434,
+   "avg_loss_r": -1.054479797979798,
+   "worst_r": -2.7151,
+   "p5_r": -1.1075199999999998,
+   "cvar5_r": -1.3455857142857144,
+   "max_drawdown_r": 37.7273,
+   "mean_ex_best_trade": -0.1878298611111111,
+   "mean_ex_best_day": -0.20287342657342658,
+   "mean_ex_best_cluster": -0.20287342657342658,
+   "severe_cost_mean_r": -0.2888379310344828,
+   "by_direction": {
+    "long": {
+     "n": 59,
+     "mean_r": -0.3091559322033899
+    },
+    "short": {
+     "n": 86,
+     "mean_r": -0.07905348837209301
+    }
+   },
+   "by_regime": {
+    "strong": {
+     "n": 90,
+     "mean_r": -0.17939444444444444
+    },
+    "weak": {
+     "n": 55,
+     "mean_r": -0.16169636363636364
+    }
+   },
+   "cash_total": null,
+   "small_sample": false
+  },
+  "n": 145,
+  "first_half": -0.23613194444444444,
+  "second_half": -0.1101
+ },
+ "components": {
+  "adx_strong": {
+   "label": "ADX(14) on 1H >= 25 (strength filter)",
+   "kept": 90,
+   "removed_winners": 19,
+   "removed_losers": 36,
+   "n": 145,
+   "mean_diff": 0.06133310344827586,
+   "lo": -0.07200370117319874,
+   "hi": 0.19466990806975046,
+   "n_eff": 145.0,
+   "days": 119,
+   "p_better": 0.18213590733264862,
+   "holm_significant": false
+  },
+  "rsi_touch": {
+   "label": "RSI(14) at the touch <= 45 long / >= 55 short",
+   "kept": 16,
+   "removed_winners": 40,
+   "removed_losers": 89,
+   "n": 145,
+   "mean_diff": 0.15250620689655173,
+   "lo": -0.057028999525249896,
+   "hi": 0.3620414133183534,
+   "n_eff": 145.0,
+   "days": 119,
+   "p_better": 0.0761016794549037,
+   "holm_significant": false
+  },
+  "activity_proxy": {
+   "label": "range-activity PROXY (true range / ATR >= 1.0 at the trigger); not volume",
+   "kept": 50,
+   "removed_winners": 24,
+   "removed_losers": 71,
+   "n": 145,
+   "mean_diff": 0.20584206896551724,
+   "lo": 0.03888678606838436,
+   "hi": 0.3727973518626501,
+   "n_eff": 145.0,
+   "days": 119,
+   "p_better": 0.01249375312343828,
+   "holm_significant": false
+  },
+  "m5_confirm": {
+   "label": "5m confirmation (paired with the 15m control, same stop)",
+   "avoided_losses": 6,
+   "missed_winners": 3,
+   "no_fill": 9,
+   "no_data": 94,
+   "filled": 42,
+   "latency_min": 10.952380952380953,
+   "cost_change_r": -0.00886904761904762,
+   "mfe_change": -0.2737928571428571,
+   "mae_change": 0.06040476190476189,
+   "n": 51,
+   "mean_diff": -0.05935490196078433,
+   "lo": -0.3154582691534398,
+   "hi": 0.1967484652318711,
+   "n_eff": 51.0,
+   "days": 42,
+   "p_better": 0.6911544227886057,
+   "holm_significant": false
+  },
+  "atr_2r": {
+   "label": "exit variant atr_2r on the frozen B0 entries",
+   "unfinished": 0,
+   "partial_note": null,
+   "n": 145,
+   "mean_diff": -0.0015889655172413877,
+   "lo": -0.1298631306594492,
+   "hi": 0.12668519962496644,
+   "n_eff": 131.9,
+   "days": 119,
+   "p_better": 0.5112443778110944,
+   "holm_significant": false
+  },
+  "hybrid_2r": {
+   "label": "exit variant hybrid_2r on the frozen B0 entries",
+   "unfinished": 0,
+   "partial_note": null,
+   "n": 145,
+   "mean_diff": -0.04977241379310346,
+   "lo": -0.12265343201524857,
+   "hi": 0.023108604429041654,
+   "n_eff": 145.0,
+   "days": 119,
+   "p_better": 0.9190404797601199,
+   "holm_significant": false
+  },
+  "structural_1_5r": {
+   "label": "exit variant structural_1_5r on the frozen B0 entries",
+   "unfinished": 0,
+   "partial_note": null,
+   "n": 145,
+   "mean_diff": -0.0010441379310344888,
+   "lo": -0.10198425050266319,
+   "hi": 0.09989597464059422,
+   "n_eff": 145.0,
+   "days": 119,
+   "p_better": 0.5487256371814093,
+   "holm_significant": false
+  },
+  "structural_3r": {
+   "label": "exit variant structural_3r on the frozen B0 entries",
+   "unfinished": 0,
+   "partial_note": null,
+   "n": 145,
+   "mean_diff": 0.027430344827586196,
+   "lo": -0.09837020381622677,
+   "hi": 0.15323089347139915,
+   "n_eff": 145.0,
+   "days": 119,
+   "p_better": 0.3333621255157917,
+   "holm_significant": false
+  },
+  "time_16": {
+   "label": "exit variant time_16 on the frozen B0 entries",
+   "unfinished": 0,
+   "partial_note": null,
+   "n": 145,
+   "mean_diff": 0.10554275862068965,
+   "lo": 0.008708372046715027,
+   "hi": 0.20237714519466427,
+   "n_eff": 145.0,
+   "days": 119,
+   "p_better": 0.017491254372813594,
+   "holm_significant": false
+  },
+  "partial_1r_be": {
+   "label": "exit variant partial_1r_be on the frozen B0 entries",
+   "unfinished": 0,
+   "partial_note": "needs >= 0.02 lots; impossible at a 0.01-lot position",
+   "n": 145,
+   "mean_diff": 0.07344413793103448,
+   "lo": -0.05859536049385951,
+   "hi": 0.20548363635592848,
+   "n_eff": 145.0,
+   "days": 119,
+   "p_better": 0.13649670148046178,
+   "holm_significant": false
+  },
+  "chandelier_2atr": {
+   "label": "exit variant chandelier_2atr on the frozen B0 entries",
+   "unfinished": 0,
+   "partial_note": null,
+   "n": 145,
+   "mean_diff": 0.24770068965517242,
+   "lo": 0.06194556450461583,
+   "hi": 0.43345581480572903,
+   "n_eff": 142.2,
+   "days": 119,
+   "p_better": 0.004701913176599023,
+   "holm_significant": false
+  }
+ },
+ "unsupported": {
+  "vwap": "disabled: the Deriv feed has no comparable volume, so a standard VWAP can't be computed; a tick-count or range proxy would not be VWAP"
+ },
+ "range": {
+  "from": "2025-12-19T03:39:46+00:00",
+  "to": "2026-12-18T20:45:00+00:00"
+ },
+ "comparators_frozen": {
+  "trend_pullback": "fp-40a8ad9764dff03f",
+  "model_d": "fp-5d07fba6c91a2755"
+ },
+ "comparisons_run": 11,
+ "source": "deriv",
+ "bars": {
+  "H4": 1538,
+  "H1": 5789,
+  "M15": 23150,
+  "M5": 25295
+ },
+ "ran_at": "2026-12-19T03:48:37+00:00",
+ "model_d": {
+  "version": "xau_daily_5am (unchanged)",
+  "n": 69,
+  "expectancy": -0.054,
+  "win_rate": 37.7,
+  "engine": "sim-1.0"
+ }
+}

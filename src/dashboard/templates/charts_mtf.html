@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block content %}
+{% set dec = (best or {}).get('decision') or rep.get('decision') or {} %}
+<div class="screen mtf">
+  <div class="mtf-bar">
+    <select id="mtf-code" aria-label="Market">{% for r in rows %}<option value="{{ r.code }}" {{ 'selected' if r.code == code }}>{{ r.code }}</option>{% endfor %}</select>
+    <div class="seg" id="mtf-seg" role="tablist">{% for tf in tfs %}<button data-tf="{{ tf }}" class="{{ 'on' if loop.index == 2 }}">{{ {'H4': '4H', 'H1': '1H', 'M15': '15M', 'M5': '5M'}[tf] }}</button>{% endfor %}</div>
+    <span class="faint mtf-hint">Read top-down: 4H for the story, 1H for the area, 15M for the entry. Crosshair and scrolling are linked in time.</span>
+    <a class="mtf-full" href="/charts?code={{ code }}&tf=M15">Full chart</a>
+  </div>
+  <div class="mtf-bar mtf-bar2">
+    <label class="faint" for="mtf-asof">Known at</label>
+    <input type="datetime-local" id="mtf-asof" class="field" aria-label="Show what was known at this time">
+    <button class="obtn" id="mtf-now">Now</button>
+    <a class="obtn" href="/charts/mtf?code={{ code }}{{ '' if m5 else '&m5=1' }}">{{ 'Hide 5M' if m5 else 'Add 5M detail' }}</a>
+    <span class="mtf-legend"><span class="lg-plan"></span>Kora plan (hypothetical) <span class="lg-pos"></span>Your position (actual)</span>
+  </div>
+  <div class="info warn" id="mtf-asof-note" hidden><i data-lucide="history"></i><span></span></div>
+  <div class="mtf-grid{{ ' has-m5' if m5 }}">
+    {% for tf in tfs %}
+    <div class="panel flush mtf-cell {{ 'on' if loop.index == 2 }}" data-tf="{{ tf }}">
+      <div class="mtf-head"><b>{{ {'H4': '4H', 'H1': '1H', 'M15': '15M', 'M5': '5M'}[tf] }}</b> <span class="faint" data-ohlc="{{ tf }}"></span></div>
+      <canvas data-chart="{{ tf }}" style="width:100%;height:360px;display:block"></canvas>
+    </div>
+    {% endfor %}
+    <aside class="panel mtf-dec" id="mtf-dec">
+      <div id="mtf-then" hidden></div>
+      <button class="mtf-grip" id="mtf-grip" aria-label="Show the decision"><span></span></button>
+      <div id="mtf-now">
+      <div class="ph"><h3 class="h3">{{ code }} decision now</h3>{% if dec %}<span class="tint {{ dec.tone or 'm' }}">{{ dec.label }}</span>{% endif %}</div>
+      {% if best %}
+        <div class="mtf-plan"><span class="dir {{ best.direction }}">{{ best.direction|upper }}</span> <b>{{ best.setup_name }}</b> <span class="tag">{{ best.timeframe }}</span> <span class="faint" title="Setup score, not a probability">score {{ best.confidence }}</span></div>
+        <div class="mono" style="font-size:12.5px;margin-top:6px">Entry {{ D.price(best.entry, meta.digits if meta else 2) }} · SL {{ D.price(best.stop, meta.digits if meta else 2) }} · TP1 {{ D.price(best.tp1, meta.digits if meta else 2) }} ({{ best.rr1 }}R)</div>
+        <div class="faint" style="font-size:11.5px;margin-top:4px">Dashed, faint lines on the charts are this hypothetical plan. Solid lines are your real positions.</div>
+        {% if ws %}
+        <table class="tbl ws-facts"><tbody>
+          <tr><td class="faint">Confirmation</td><td>{% if ws.confirmed %}<span class="c-g">complete</span>{% else %}<span class="c-a">not yet</span>{% endif %}{% if ws.trigger %} · {{ ws.trigger }}{% endif %}</td></tr>
+          <tr><td class="faint">Expires</td><td>{% if ws.expires_at %}{% if ws.expired %}<span class="c-r">expired</span>{% else %}<span data-localtime="{{ ws.expires_at }}" data-fmt="datetime"></span> ({{ (ws.seconds_left / 3600)|round(1) }} h){% endif %}{% else %}—{% endif %}</td></tr>
+          <tr><td class="faint">From trigger</td><td>{% set ds = ws.distance %}{% if ds %}{% if ds.side == 'at the trigger' %}at the trigger{% else %}{{ D.price(ds.price|abs, meta.digits if meta else 2) }} {{ ds.side }}{% if ds.atr is not none %} · {{ '%.2f'|format(ds.atr|abs) }} ATR{% endif %}{% if ds.risk is not none %} · {{ '%.2f'|format(ds.risk) }}× the stop distance{% endif %}{% endif %}{% else %}—{% endif %}</td></tr>
+          {% if ws.invalidation %}<tr><td class="faint">Invalid if</td><td>{{ ws.invalidation }}</td></tr>{% endif %}
+        </tbody></table>
+        {% endif %}
+        {% if dec.reasons %}<ul class="dc-reasons">{% for r in dec.reasons[:4] %}<li>{{ r.message }}</li>{% endfor %}</ul>{% endif %}
+        {% set parts = (best.confidence_parts or {}).get('parts') or [] %}
+        {% if parts %}<div class="dc-parts">{% for p in parts %}<div class="dc-part"><div class="l">{{ p.title }}</div><span class="tint {{ p.tone }}">{{ p.value if p.value is not none else 'none' }}</span> {{ p.text }}</div>{% endfor %}</div>{% endif %}
+      {% elif rep %}
+        <div class="note">{{ rep.verdict or 'No setup on this market right now.' }}</div>
+      {% else %}
+        <div class="empty">No analysis for {{ code }} yet.</div>
+      {% endif %}
+      </div>
+      <div class="dc-actions"><a class="dc-link" href="/kora/{{ code }}">Full analysis</a><a class="dc-link" href="/today">Today</a>
+        <span data-fb="chart" data-fb-code="{{ code }}" data-fb-id="{{ (dec or {}).get('decision_id') or '' }}"></span></div>
+    </aside>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='chart.js') }}"></script>
+<script>
+(function(){
+  const K = window.KORA, code = {{ code|tojson }}, TFS = {{ tfs|tojson }};
+  const linked = { t: null, src: null }, charts = {};
+  const mobile = () => window.innerWidth < 760;
+  function fmtK(c, k) { if (!c.data || !k) return ''; const d = c.data.digits > 4 ? 5 : c.data.digits; return `O ${K.fm(k.open, d)} H ${K.fm(k.high, d)} L ${K.fm(k.low, d)} C ${K.fm(k.close, d)}`; }
+  TFS.forEach((tf) => {
+    const cv = document.querySelector(`[data-chart="${tf}"]`), out = document.querySelector(`[data-ohlc="${tf}"]`);
+    const c = new K.Chart(cv, { height: mobile() ? 420 : 360, onHover: (k) => { out.textContent = fmtK(c, k); } });
+    c.show.drawings = false;
+    c.addLayer({ over(x, api) {          // the other charts' crosshair time, as a vertical line on this one
+      if (linked.t == null || linked.src === c || !c.data) return;
+      const i = c.timeToIdx(linked.t), X = api.X(i); if (X < 0 || X > api.plotW) return;
+      x.strokeStyle = 'rgba(90,200,250,.55)'; x.setLineDash([4, 4]); x.beginPath(); x.moveTo(X, 0); x.lineTo(X, api.mainH); x.stroke(); } });
+    cv.addEventListener('pointermove', () => { if (!c.data || !c.mouse) return; linked.t = c.idxToTime(Math.round(c.xToIdx(c.mouse.x))); linked.src = c; others(c).forEach((o) => o.req()); });
+    cv.addEventListener('pointerleave', () => { linked.t = null; Object.values(charts).forEach((o) => o.req()); });
+    let syncT = null; const sync = () => { clearTimeout(syncT); syncT = setTimeout(() => align(c), 120); };
+    cv.addEventListener('pointerup', sync); cv.addEventListener('wheel', sync, { passive: true });
+    charts[tf] = c;
+  });
+  function others(c) { return Object.values(charts).filter((o) => o !== c && o.data); }
+  function align(src) {             // linked time: the other charts end where this one ends
+    if (!src.data || !src.view) return; const endT = src.idxToTime(Math.min(src.view.end, src.data.candles.length + 5));
+    others(src).forEach((o) => { o.view.end = o.timeToIdx(endT) + 0.5; o.clampView(); o.req(); });
+  }
+  let asof = null;
+  async function load(tf) {
+    const q = asof ? '&asof=' + encodeURIComponent(asof) : '';
+    const r = await fetch(`/api/chart/${code}?tf=${tf}&count=${tf === 'H4' ? 300 : 400}${q}`); const d = await r.json();
+    if (d.error) { document.querySelector(`[data-ohlc="${tf}"]`).textContent = d.error; return d; }
+    charts[tf].set(d);
+    return d;
+  }
+  function esc(x) { return String(x == null ? '' : x).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch])); }
+  async function loadAll() {
+    const res = await Promise.all(TFS.map(load)).catch(() => []);
+    const note = document.getElementById('mtf-asof-note'), then = document.getElementById('mtf-then');
+    const now = document.getElementById('mtf-now');
+    if (!asof) { note.hidden = true; then.hidden = true; if (now) now.hidden = false; return; }
+    if (now) now.hidden = true;   // the current decision is not part of what was known then
+    const a = (res.find((d) => d && d.asof) || {}).asof || {};
+    note.hidden = false;
+    note.querySelector('span').textContent = a.too_early ? 'No finished bars were known at that time.'
+      : 'Showing only what was known at ' + new Date(asof).toLocaleString() + ': finished bars, no live price and no positions.'
+        + (a.reconstructed ? ' Bars without a recorded arrival time are assumed known at their close (a reconstruction).' : '');
+    const d = a.decision; then.hidden = false;
+    then.innerHTML = d ? `<div class="ph"><h3 class="h3">Decision then</h3><span class="tint m">${esc(d.label)}</span></div>
+      <div class="faint" style="font-size:12px">${esc(d.direction || '')} ${d.entry != null ? '· entry ' + esc(d.entry) : ''} ${d.expired_then ? '· <span class="c-r">already expired</span>' : ''}</div>
+      <ul class="dc-reasons">${(d.reasons || []).map((x) => '<li>' + esc(x) + '</li>').join('')}</ul>`
+      : '<div class="note">No decision had been recorded for this market by then.</div>';
+  }
+  loadAll();
+  const ai = document.getElementById('mtf-asof');
+  ai.onchange = () => { asof = ai.value ? new Date(ai.value).toISOString() : null; loadAll(); };
+  document.getElementById('mtf-now').onclick = () => { ai.value = ''; asof = null; loadAll(); };
+  document.getElementById('mtf-code').onchange = (e) => { location.href = '/charts/mtf?code=' + e.target.value; };
+  // phones: one chart at a time
+  K.$$('#mtf-seg button').forEach((b) => b.onclick = () => {
+    K.$$('#mtf-seg button').forEach((x) => x.classList.toggle('on', x === b));
+    K.$$('.mtf-cell').forEach((cell) => cell.classList.toggle('on', cell.dataset.tf === b.dataset.tf));
+    const c = charts[b.dataset.tf]; if (c) { c.req(); }
+  });
+  // phones: the decision is a bottom sheet
+  const sheet = document.getElementById('mtf-dec');
+  if (mobile()) document.body.appendChild(sheet);      // a fixed sheet can't live inside a transformed parent
+  document.getElementById('mtf-grip').onclick = () => sheet.classList.toggle('open');
+  if (K.fbInit) K.fbInit(document);
+})();
+</script>
+{% endblock %}

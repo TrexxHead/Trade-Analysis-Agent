@@ -40,7 +40,9 @@ def run_and_report(candles: list[dict], strategy_cfg: dict, instrument_cfg: dict
     OUT_DIR.mkdir(exist_ok=True)
     safe_symbol = symbol.replace(" ", "_")
     out_path = OUT_DIR / f"{safe_symbol}_{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S')}.json"
+    from src.backtest.engine import ENGINE_LABEL
     out_path.write_text(json.dumps({
+        "engine": ENGINE_LABEL,
         "symbol": symbol,
         "candle_range": {"start": candles[0]["time"], "end": candles[-1]["time"], "count": len(candles)},
         "starting_balance": starting_balance,

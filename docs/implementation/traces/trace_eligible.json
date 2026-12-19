@@ -30,12 +30,38 @@
       "label": "Eligible for review",
       "blockers": [],
       "signal_id": "ec4696f615070056",
-      "decision_id": "9dd9373fd90846398f28f9200dc79699",
+      "decision_id": "9055e382ad09468f8ab0553ac0d47d62",
       "policy_version": "P1-2026.12",
       "engine_version": "sim-1.0",
       "evaluated_at": "2026-12-16T14:00:00+00:00",
       "expires_at": "2026-12-16T15:00:00+00:00",
       "actionable": true,
+      "dimensions": {
+        "control": {
+          "state": "OK",
+          "codes": []
+        },
+        "feed": {
+          "state": "OK",
+          "codes": []
+        },
+        "maturity": {
+          "state": "OK",
+          "codes": []
+        },
+        "trigger": {
+          "state": "OK",
+          "codes": []
+        },
+        "account": {
+          "state": "OK",
+          "codes": []
+        },
+        "review": {
+          "state": "OK",
+          "codes": []
+        }
+      },
       "reasons": []
     },
     {
@@ -63,13 +89,21 @@
     },
     {
       "step": "feedback",
-      "capture_id": "fb_ceb0e4026871",
+      "capture_id": "fb_09263cedb380",
       "linked_signal": "ec4696f615070056"
     },
     {
       "step": "backup",
       "verified": true,
-      "tables_checked": 0
+      "checks": {
+        "trades": {
+          "sha256": true,
+          "integrity": true,
+          "counts": true,
+          "chain": true,
+          "ok": true
+        }
+      }
     }
   ]
 }

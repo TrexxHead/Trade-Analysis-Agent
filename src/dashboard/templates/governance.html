@@ -29,6 +29,16 @@
         <div class="note">Optional. For this many hours after a live trade closes at a loss, nothing is eligible. 0 = off.</div></div>
       <div style="display:flex;gap:8px;align-items:center"><input class="field" id="gov-lc" type="number" min="0" max="72" step="1" style="width:84px" value="{{ (gov_settings.loss_cooldown_h or 0)|int }}"><span class="faint">h</span><button class="obtn" id="gov-lc-save">Save</button></div>
     </div>
+    <div class="gov-lim-row">
+      <div><div style="font-weight:600;font-size:13.5px">Pause new setup alerts</div>
+        <div class="note">Holds new setup alerts until you resume. Kora keeps scanning, recording and reviewing in shadow, and warnings about your open positions keep coming. An <b>emergency</b> pause can only be lifted here, with a reason.</div>
+        {% for p in pauses %}<div class="gov-pause"><span class="chip a">{{ PZ.describe(p) }}</span>
+          <button class="obtn gov-resume" data-scope="{{ p.scope }}" data-kind="{{ p.kind }}">Resume</button></div>{% endfor %}
+        {% if held %}<div class="note" style="margin-top:6px">Held recently: {% for h in held %}{{ h.code }} {{ h.direction }} ({{ h.why }}){{ ' · ' if not loop.last }}{% endfor %}</div>{% endif %}
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end"><button class="obtn" id="gov-pause">Pause</button><button class="obtn" id="gov-epause" style="color:var(--red)">Emergency pause</button></div>
+    </div>
+    {% if pause_hist %}<details class="note"><summary>Pause history</summary>{% for e in pause_hist %}<div>{{ e.at[:16]|replace('T', ' ') }} · {{ e.action }} · {{ 'everything' if e.scope == '*' else e.scope }} · {{ e.kind }} · by {{ e.actor }} · {{ e.cause }}</div>{% endfor %}</details>{% endif %}
     <div class="note">Daily limit and per-market cooldown follow Settings → Alerts: at most {{ limits.day }} live-account reviews a day, {{ limits.cool }} h apart per market and direction (policy keeps them between 1–12 a day and 1–48 h).</div>
   </div>
 
@@ -123,6 +133,9 @@
 .gov-why{flex-basis:100%;font-size:12.5px;color:var(--muted)}
 .gov-lim-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--line)}
 .gov-lim-row:last-of-type{border-bottom:0}
+.gov-pause{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}
+.gov-pause .chip{white-space:normal;text-align:left}
+@media (max-width:520px){.gov-lim-row{flex-direction:column;align-items:stretch}}
 @media (max-width:760px){
   .gov-tbl thead{display:none}
   .gov-tbl,.gov-tbl tbody,.gov-tbl tr,.gov-tbl td{display:block;width:100%;max-width:none!important;min-width:0!important}
@@ -156,6 +169,16 @@
     const on = !kill.classList.contains('on');
     if (await policy({ kill_switch: on }, on ? 'Turn the kill switch ON? Reason:' : 'Turn the kill switch OFF? Reason:')) location.reload();
   };
+  const pz = async (action, kind, scope) => {
+    const why = prompt(action === 'pause' ? (kind === 'emergency' ? 'Emergency pause: why?' : 'Pause new setup alerts: why?')
+                                          : (kind === 'emergency' ? 'Lift the emergency pause: reason (10+ characters)?' : 'Resume: reason?'));
+    if (why === null) return;
+    const r = await K.post('/api/pause', { action, kind, scope: scope || '*', reason: why.trim() });
+    if (r.ok) location.reload(); else K.toast(r.message || 'Not saved');
+  };
+  const pb = document.getElementById('gov-pause'); if (pb) pb.onclick = () => pz('pause', 'manual');
+  const eb = document.getElementById('gov-epause'); if (eb) eb.onclick = () => pz('pause', 'emergency');
+  for (const b of document.querySelectorAll('.gov-resume')) b.onclick = () => pz('resume', b.dataset.kind, b.dataset.scope);
   const lcs = document.getElementById('gov-lc-save');
   if (lcs) lcs.onclick = async () => {
     const h = Number(document.getElementById('gov-lc').value || 0);

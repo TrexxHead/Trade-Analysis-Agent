@@ -84,7 +84,13 @@ class OpenAIProvider:
                 return json.loads(r.read().decode())
         except urllib.error.HTTPError as e:
             raise _http_error(e) from None
-        except (urllib.error.URLError, TimeoutError, OSError) as e:
+        except TimeoutError:
+            raise ProviderError("timeout", f"OpenAI didn't answer within {TIMEOUT_S} s.") from None
+        except urllib.error.URLError as e:
+            if isinstance(getattr(e, "reason", None), TimeoutError):
+                raise ProviderError("timeout", f"OpenAI didn't answer within {TIMEOUT_S} s.") from None
+            raise ProviderError("network", f"Couldn't reach OpenAI ({e.__class__.__name__}).") from None
+        except OSError as e:
             raise ProviderError("network", f"Couldn't reach OpenAI ({e.__class__.__name__}).") from None
 
 

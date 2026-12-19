@@ -141,6 +141,8 @@
           <label>Sample plans a day <input class="field" id="as-sample" type="number" min="0" max="20" value="{{ cfg.sample_per_day }}"></label>
           <label>Model <input class="field" id="as-model" placeholder="{{ model }}" value="{{ cfg.model or '' }}"></label>
         </div>
+        <div class="ag-set" style="margin-top:8px"><label><input type="checkbox" id="as-required" {{ 'checked' if cfg.required }}> Require an independent review before anything is eligible</label></div>
+        <div class="faint" style="font-size:12px">With this on, a setup with no Atlas review (Atlas off, out of budget, timed out, or the review expired) is watch only, and a review by an agent that helped design the setup needs your separate look. A missing review never counts as agreement. Off by default.</div>
         <div class="ag-mode"><button class="obtn b" id="as-save">Save</button><button class="obtn" id="as-test">Test Atlas</button><span class="faint" id="as-msg" style="font-size:12px"></span></div>
         <div class="faint" style="font-size:12px;margin-top:6px">A setup review costs about $0.001 on {{ model }}. Calls stop at either cap. Atlas sees prices, Kora's plan and the evidence, never your account number, balance or journal notes.</div>
       </div>
@@ -183,6 +185,14 @@
   };
   K.$('#as-save').onclick = async () => {
     const v = (id) => K.$(id).value;
+    const req = K.$('#as-required');
+    if (req && req.checked !== {{ 'true' if cfg.required else 'false' }}) {
+      const why = prompt(req.checked ? 'Require an independent review before anything is eligible? Reason (10+ characters):'
+                                     : 'Stop requiring an independent review? Reason (10+ characters):');
+      if (why === null) { req.checked = !req.checked; return; }
+      const rr = await K.post('/api/atlas/required', { required: req.checked, reason: why.trim() });
+      if (!rr.ok) { K.toast(rr.message || 'Not saved'); req.checked = !req.checked; return; }
+    }
     const r = await K.post('/api/settings', { atlas: { enabled: K.$('#as-enabled').checked, review_setups: K.$('#as-review').checked,
       daily_review: K.$('#as-daily').checked, weekly_council: K.$('#as-weekly').checked, research_critique: K.$('#as-research').checked,
       monthly_usd: +v('#as-month'), daily_usd: +v('#as-day'), sample_per_day: +v('#as-sample'), model: v('#as-model').trim() } });

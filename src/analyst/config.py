@@ -19,7 +19,7 @@ DEFAULT_SETTINGS = {
     "alert_threshold": 65,        # min confidence (%) for a setup to trigger a notification
     "notify": {"setups": True, "snapshots": True, "mt5_snapshots": True, "watch": False, "news": True, "risk": True, "structure": False,
                "positions": True, "my_strategies": True, "focused": True, "quiet": True, "quiet_start": "22:00", "quiet_end": "07:00",
-               "max_setups_day": 4, "cooldown_hours": 6},
+               "max_setups_day": 4, "cooldown_hours": 6, "unapproved_levels": False},
     "brief": {"enabled": True, "times": ["07:00", "13:00"], "weekdays_only": False},  # local time on the PC
     "evening": {"enabled": True, "time": "20:00"},   # night brief Mon-Fri, weekly recap on Saturday
     "rest_days": [6],             # no briefs at all on these weekdays (0 = Monday ... 6 = Sunday)
@@ -35,7 +35,7 @@ DEFAULT_SETTINGS = {
     "llm_budget": {"daily_tokens": 250000, "monthly_tokens": 4000000, "daily_calls": 300},   # K12-b caps; over them Kora falls back to rule-based text
     # Atlas, the independent reviewer on the OpenAI API (src/agents/). Runs only when OPENAI_API_KEY is in .env.
     # mode "shadow" changes nothing; "veto" (your switch, with a reason) can only downgrade an eligible setup to Watch.
-    "atlas": {"enabled": True, "mode": "shadow", "model": None, "monthly_usd": 1.0, "daily_usd": 0.10,
+    "atlas": {"enabled": True, "mode": "shadow", "required": False, "model": None, "monthly_usd": 1.0, "daily_usd": 0.10,
               "review_setups": True, "sample_per_day": 6, "daily_review": True, "daily_time": "21:30",
               "weekly_council": True, "weekly_time": "19:30", "research_critique": True},
     # markets Kora researches beyond your watchlist (more data = better learning; they don't alert unless you watch them)

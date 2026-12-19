@@ -79,6 +79,36 @@ R = {
     "NEWS_IMMINENT": (NOT_ELIGIBLE, "High-impact news for this market is due soon."),
     # Atlas (veto mode only, which you switch on): a downgrade to Watch, never an upgrade
     "AGENT_OBJECTION": (WATCH, "Atlas, the independent reviewer, objects: watch only."),
+    # independent review policy (S1): only when you require reviews, or in veto mode for conflicts
+    "REVIEW_UNAVAILABLE": (WATCH, "A required independent review is missing, timed out or expired: watch only. "
+                                  "A missing review is never counted as agreement."),
+    "REVIEW_CONFLICT": (WATCH, "Kora and Atlas disagree on something critical that isn't resolved: watch only until it's checked."),
+    "REVIEW_NOT_INDEPENDENT": (WATCH, "The reviewer helped design this setup, so its review isn't independent: it needs your "
+                                      "separate review."),
+}
+
+# S1: every reason belongs to one dimension. The visible decision is derived from the dimensions (the most
+# restrictive state wins), so no score, vote or return can bypass a blocker in any one of them.
+DIMENSIONS = ("control", "feed", "maturity", "trigger", "account", "review")
+DIMENSION_LABEL = {"control": "Controls", "feed": "Feed health", "maturity": "Strategy maturity", "trigger": "Current trigger",
+                   "account": "Account feasibility", "review": "Independent review"}
+DIMENSION_OF = {
+    "KILL_SWITCH": "control",
+    "DATA_SIMULATED": "feed", "DATA_FALLBACK_FEED": "feed", "DATA_NO_QUOTE": "feed", "DATA_STALE_QUOTE": "feed",
+    "DATA_STALE_BARS": "feed", "DATA_SERVICE_STALE": "feed", "MARKET_CLOSED": "feed", "CALENDAR_STALE": "feed",
+    "MODEL_STALE": "feed",
+    "SCOPE_OFF": "maturity", "SCOPE_QUARANTINED": "maturity", "SCOPE_RETIRED": "maturity", "SCOPE_NOT_APPROVED": "maturity",
+    "APPROVAL_EXPIRED": "maturity", "APPROVAL_VERSION_CHANGED": "maturity", "APPROVAL_ENGINE_CHANGED": "maturity",
+    "EXCEPTION_WATCH_ONLY": "maturity", "VARIANT_UNVALIDATED": "maturity",
+    "SIGNAL_EXPIRED": "trigger", "PRICE_THROUGH_STOP": "trigger", "GEOMETRY_INVALID": "trigger", "LATE_ENTRY": "trigger",
+    "CONFIRMATION_INCOMPLETE": "trigger", "NEWS_IMMINENT": "trigger",
+    "COST_UNKNOWN": "account", "COST_SPREAD_HIGH": "account", "COST_RR_TOO_LOW": "account", "SIZE_UNKNOWN": "account",
+    "SIZE_MIN_LOT_EXCEEDS_CAP": "account", "MARGIN_INSUFFICIENT": "account", "ACCOUNT_UNKNOWN": "account",
+    "ACCOUNT_STALE": "account", "ACCOUNT_DEMO_ONLY": "account", "RISK_EXISTING_POSITION": "account",
+    "RISK_CORRELATED": "account", "RISK_TOO_MANY_OPEN": "account", "RISK_DAILY_LIMIT": "account", "RISK_COOLDOWN": "account",
+    "RISK_LOSS_COOLDOWN": "account", "CONTRACT_UNKNOWN": "account",
+    "AGENT_OBJECTION": "review", "REVIEW_UNAVAILABLE": "review", "REVIEW_CONFLICT": "review",
+    "REVIEW_NOT_INDEPENDENT": "review",
 }
 
 HARD_FLOORS = {          # settings can tighten these, never loosen past them

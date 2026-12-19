@@ -19,8 +19,8 @@ A stage can have finished code and still be waiting for forward data. When a pro
 <!-- tracker:start -->
 ```
 Tasks: 95 · requirements: 87 · excluded (separate): 0
-By state: OPEN 83 · BLOCKED 2 · AWAITING EVIDENCE 2 · VERIFIED 8
-Verified (effective, stale proofs excluded): 8/95 (8.4%)
+By state: OPEN 71 · BLOCKED 2 · AWAITING EVIDENCE 2 · VERIFIED 20
+Verified (effective, stale proofs excluded): 20/95 (21.1%)
 Structure OK: no missing IDs, cycles, false completions or stale proofs.
 ```
 <!-- tracker:end -->

@@ -30,6 +30,12 @@ The schema comes from a fresh database; regenerate it with the snippet at the en
 | `gov_spread_obs` | Spread observations (bid/ask/spread per market and time) | Append-only. Used for cost estimates. |
 | `gov_trade_links` | Links your trades to the signal they matched, with how (manual or auto), the entry difference in R and the minutes after | Append-only. **Private** (it holds your trades). |
 | `gov_scan_stats` | Per-scan counts and duration | For the audit and health. |
+| `gov_authorship` | Who authored and contributed to each hypothesis or strategy scope (Kora, Atlas, you, external), so the right reviewer challenges it (S1) | Append-only. |
+| `gov_pause_events` | Every alert pause and resume: when, scope (everything, one market, one setup), manual or emergency, who, why | Append-only. The pause state is derived from it, so it survives restarts. |
+
+`gov_decisions.dims_json` (added Dec 2026) stores each decision's dimensions (controls, feed health, strategy maturity,
+current trigger, account feasibility, independent review). Older rows have it empty and are read with the dimensions
+re-derived from their reason codes, labelled as derived.
 
 ## `data/trades.db`: research and experiments
 
@@ -57,6 +63,11 @@ The schema comes from a fresh database; regenerate it with the snippet at the en
 | `agent_assessments` | Each assessment: Kora's (from her engine, no model call), Atlas's blind first read, and Atlas's review of the plan | Append-only. Fixed labels only, never probabilities. |
 | `agent_reviews` | One row per reviewed signal: the decision at the time, shadow or veto mode, the field-by-field agreement, the consolidated reasons, and whether Atlas would have vetoed | Append-only, one per signal. Scored later against `kora_plans` outcomes. |
 | `agent_notes` | Atlas's daily review, weekly council, research critiques, and every change of Atlas's mode (with your reason) | Append-only. |
+| `agent_snapshots` | The exact redacted market packet both agents assessed for a signal (its id is the content hash), with the redaction version | Append-only. Never holds account data: a packet that fails the redaction check is not stored or sent. |
+
+New columns (Dec 2026, additive): `agent_assessments` gains `snapshot_id`, `prompt_version`, `model`, `evidence_json`,
+`missing_json`, `expires_at` and `latency_ms`. `agent_reviews` gains `snapshot_id`, `independent`, `conflict`, `routing_json`,
+`expires_at`, `review_state` (available / unavailable:&lt;why&gt;), `selection`, `selection_p`, `kora_logged_at`, `atlas_done_at` and `latency_ms`.
 
 ## `data/trades.db`: Kora's analysis and forward record
 
@@ -70,6 +81,9 @@ The schema comes from a fresh database; regenerate it with the snippet at the en
 | `alerts_sent` | Dedupe keys for alerts already sent | Stops repeats. |
 | `scan_status` | Last scan per symbol and timeframe, with any error | |
 | `quotes` | Latest quote per market | Overwritten each minute. |
+
+kv keys added in Dec 2026: `alerts_held` (the last 100 setup alerts held at send time and why: paused, expired while
+queued, or blocked by a gate that failed at the moment of sending).
 
 ## `data/trades.db`: your account and journal (all **private**)
 

@@ -32,12 +32,40 @@
         "SCOPE_NOT_APPROVED"
       ],
       "signal_id": "ec4696f615070056",
-      "decision_id": "a815ee7b97e44e3a9acea4bf930a14d5",
+      "decision_id": "970a1939e1504fbf99ac77a2d49e0637",
       "policy_version": "P1-2026.12",
       "engine_version": "sim-1.0",
       "evaluated_at": "2026-12-16T14:00:00+00:00",
       "expires_at": "2026-12-16T15:00:00+00:00",
       "actionable": false,
+      "dimensions": {
+        "control": {
+          "state": "OK",
+          "codes": []
+        },
+        "feed": {
+          "state": "OK",
+          "codes": []
+        },
+        "maturity": {
+          "state": "WATCH",
+          "codes": [
+            "SCOPE_NOT_APPROVED"
+          ]
+        },
+        "trigger": {
+          "state": "OK",
+          "codes": []
+        },
+        "account": {
+          "state": "OK",
+          "codes": []
+        },
+        "review": {
+          "state": "OK",
+          "codes": []
+        }
+      },
       "reasons": [
         "SCOPE_NOT_APPROVED"
       ]
@@ -67,13 +95,21 @@
     },
     {
       "step": "feedback",
-      "capture_id": "fb_707337a6492a",
+      "capture_id": "fb_2bbeea5b2fa5",
       "linked_signal": "ec4696f615070056"
     },
     {
       "step": "backup",
       "verified": true,
-      "tables_checked": 0
+      "checks": {
+        "trades": {
+          "sha256": true,
+          "integrity": true,
+          "counts": true,
+          "chain": true,
+          "ok": true
+        }
+      }
     }
   ]
 }

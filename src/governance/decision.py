@@ -182,17 +182,57 @@ def candidate_reasons(inp: dict) -> list[dict]:
     return out
 
 
+def review_reasons(inp: dict) -> list[dict]:
+    """S1: the independent-review dimension. inp["review"] comes from the agent ledger (gate.build_input):
+    {"required", "mode", "present", "available", "expired", "would_veto", "conflict", "independent", "objection"}.
+    Shadow mode with no requirement adds nothing. A missing, failed, timed-out or expired review is UNAVAILABLE,
+    never agreement. Agreement adds nothing either: reviews can only hold a decision back."""
+    rv = inp.get("review") or {}
+    out = []
+    usable = rv.get("present") and rv.get("available") and not rv.get("expired")
+    if rv.get("mode") == "veto" and usable and rv.get("would_veto"):
+        out.append(P.reason("AGENT_OBJECTION", (rv.get("objection") or "")[:140] or None))
+    if rv.get("required"):
+        if not usable:
+            why = "not run" if not rv.get("present") else ("expired" if rv.get("expired") else (rv.get("state") or "unavailable"))
+            out.append(P.reason("REVIEW_UNAVAILABLE", why))
+        elif rv.get("independent") is False:
+            out.append(P.reason("REVIEW_NOT_INDEPENDENT"))
+    if (rv.get("required") or rv.get("mode") == "veto") and usable and rv.get("conflict") == "critical":
+        out.append(P.reason("REVIEW_CONFLICT", (rv.get("conflict_detail") or "")[:140] or None))
+    return out
+
+
+def dimensions(reasons: list[dict]) -> dict:
+    """Each dimension's own state (the most restrictive reason in it) and its reason codes. Unknown codes fail closed
+    into 'control' as NOT_ELIGIBLE-or-worse, exactly as they already count in the overall status."""
+    dims = {k: {"state": "OK", "codes": []} for k in P.DIMENSIONS}
+    for r in reasons:
+        k = P.DIMENSION_OF.get(r["code"], "control")
+        d = dims[k]
+        d["codes"].append(r["code"])
+        if d["state"] == "OK" or P.SEVERITY[r["status"]] < P.SEVERITY[d["state"]]:
+            d["state"] = r["status"]
+    return dims
+
+
+def derive(dims: dict, has_candidate: bool) -> str:
+    """The one visible decision, from the dimensions alone."""
+    states = [d["state"] for d in dims.values() if d["state"] != "OK"]
+    status = min(states, key=lambda s: P.SEVERITY[s]) if states else (P.ELIGIBLE_FOR_REVIEW if has_candidate else P.NO_SETUP)
+    if not has_candidate and status in (P.WATCH, P.WAIT_FOR_CONFIRMATION):
+        status = P.NO_SETUP
+    return status
+
+
 def decide(inp: dict) -> dict:
     reasons = data_reasons(inp)
     cand = inp.get("cand")
     if cand:
         reasons += candidate_reasons(inp)
-        default = P.ELIGIBLE_FOR_REVIEW
-    else:
-        default = P.NO_SETUP
-    status = P.worst(reasons, default)
-    if not cand and status in (P.WATCH, P.WAIT_FOR_CONFIRMATION):
-        status = P.NO_SETUP
+        reasons += review_reasons(inp)
+    dims = dimensions(reasons)
+    status = derive(dims, bool(cand))
     v = P.versions()
     sig = inp.get("signal") or {}
     first = next((r["message"] for r in reasons if r["status"] == status), None)
@@ -205,5 +245,5 @@ def decide(inp: dict) -> dict:
         "account_mode": (inp.get("account") or {}).get("mode"), "data_asof": inp.get("bar_time"),
         "quote_asof": (inp.get("quote") or {}).get("updated_at"), "source": inp.get("source"),
         "policy_version": v["policy_version"], "engine_version": v["engine_version"],
-        "actionable": status == P.ELIGIBLE_FOR_REVIEW,
+        "actionable": status == P.ELIGIBLE_FOR_REVIEW, "dimensions": dims,
     }

@@ -128,6 +128,36 @@ class Env:
         return self.scope_cache[sc]
 
 
+def review_info(env, signal_id: str | None) -> dict:
+    """S1.05: the independent-review state for a signal, from the agent ledger and your Atlas settings. Read-only."""
+    try:
+        from src.agents import ledger as AL
+        from src.agents import orchestrator as OR
+        c = OR.cfg(getattr(env, "settings", None) or {})
+    except Exception:
+        return {"required": False, "mode": "shadow", "present": False}
+    info = {"required": bool(c.get("required")), "mode": c.get("mode") or "shadow", "present": False}
+    if not signal_id or getattr(env, "conn", None) is None:
+        return info
+    try:
+        rv = AL.review_for(env.conn, signal_id)
+    except Exception:
+        rv = None
+    if not rv:
+        return info
+    exp = rv.get("expires_at")
+    try:
+        expired = bool(exp) and datetime.fromisoformat(exp) <= env.now
+    except ValueError:
+        expired = False
+    atlas = rv.get("atlas") or {}
+    ind = rv.get("independent")
+    return {**info, "present": True, "available": bool(rv.get("atlas_available")), "expired": expired,
+            "would_veto": bool(rv.get("would_veto")), "objection": ((atlas.get("objections") or [None])[0] or atlas.get("summary")),
+            "conflict": rv.get("conflict"), "conflict_detail": (rv.get("routing") or {}).get("detail"),
+            "independent": None if ind is None else bool(ind), "state": rv.get("review_state")}
+
+
 def setup_key(cand: dict) -> str:
     from src.analyst import playbook as PB
     return PB.setup_key(cand)
@@ -177,6 +207,7 @@ def build_input(env: Env, rep: dict, meta: dict, cand: dict | None, tf: str, bar
                          "last_review_same_dir_at": same[-1] if same else None,
                          "last_live_loss_at": getattr(env, "last_live_loss_at", None)}
         inp["calibrated_at"] = getattr(env, "calibrated_at", None)
+        inp["review"] = review_info(env, sid)
     return inp
 
 

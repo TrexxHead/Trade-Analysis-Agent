@@ -579,9 +579,33 @@ def governance_page():
     limits = {"day": int(GP.setting({"max_reviews_day": gov_settings.get("max_reviews_day", _nt.get("max_setups_day", 4))}, "max_reviews_day")),
               "cool": int(GP.setting({"cooldown_h": gov_settings.get("cooldown_h", _nt.get("cooldown_hours", 6))}, "cooldown_h"))}
     rows = [r for r in rows if not r["scope"].startswith("policy|")]
+    from src.governance import pause as PZ
     return render_template("governance.html", active="governance", rows=rows, decs=decs, counts=counts, GP=GP,
-                           gov_settings=gov_settings, limits=limits,
+                           gov_settings=gov_settings, limits=limits, pauses=PZ.active(conn), pause_hist=PZ.history(conn, 12),
+                           PZ=PZ, held=(kv_get(conn, "alerts_held", []) or [])[-5:][::-1],
                            health=HL.health(conn), events=GL.events(conn, limit=40))
+
+
+@app.route("/api/pause", methods=["POST"])
+def api_pause():
+    """S1.09: pause / resume new setup alerts (global, one market 'code:XAUUSD', or one setup scope). JSON only, with a
+    reason; an emergency pause can only be lifted here, with a reason of 10+ characters. Position warnings never pause."""
+    from src.governance import pause as PZ
+    if not request.is_json:
+        return jsonify({"ok": False, "message": "JSON required"}), 415
+    b = request.get_json() or {}
+    scope = (b.get("scope") or PZ.GLOBAL).strip() or PZ.GLOBAL
+    why = (b.get("reason") or "").strip()
+    try:
+        if b.get("action") == "pause":
+            PZ.pause(_conn(), scope, why, actor="user", kind="emergency" if b.get("kind") == "emergency" else "manual")
+        elif b.get("action") == "resume":
+            PZ.resume(_conn(), scope, why, actor="user")
+        else:
+            return jsonify({"ok": False, "message": "unknown action"}), 400
+    except PZ.PauseError as e:
+        return jsonify({"ok": False, "message": str(e)}), 409
+    return jsonify({"ok": True, "active": PZ.active(_conn())})
 
 
 @app.route("/data")
@@ -693,6 +717,27 @@ def api_atlas_mode():
     return jsonify({"ok": True, "mode": mode, "enough_evidence": sc["enough"], "scorecard": sc["verdict"]})
 
 
+@app.route("/api/atlas/required", methods=["POST"])
+def api_atlas_required():
+    """S1.05: require an independent review before anything is eligible (on), or not (off). With it on, a missing,
+    failed, timed-out or expired review makes a setup watch-only. Your decision, with a reason, kept in the ledger."""
+    from src.agents import ledger as AL
+    if not request.is_json:
+        return jsonify({"ok": False, "message": "JSON required"}), 415
+    b = request.get_json() or {}
+    why = str(b.get("reason") or "").strip()
+    if len(why) < 10:
+        return jsonify({"ok": False, "message": "Give a reason (at least 10 characters): it's kept with the change."}), 400
+    conn = _conn()
+    cur = kv_get(conn, "settings", {}) or {}
+    at = {**DEFAULT_SETTINGS["atlas"], **(cur.get("atlas") or {})}
+    old, at["required"] = bool(at.get("required")), bool(b.get("required"))
+    cur["atlas"] = at
+    kv_set(conn, "settings", cur)
+    AL.record_note(conn, "required", {"from": old, "to": at["required"], "reason": why[:500]}, subject="atlas_required")
+    return jsonify({"ok": True, "required": at["required"]})
+
+
 @app.route("/api/atlas/test", methods=["POST"])
 def api_atlas_test():
     from src.agents import atlas as AT
@@ -735,6 +780,8 @@ def api_atlas_experiment():
     code = (ex.get("market") or "").upper()
     rid = EX.open_manual(conn, "atlas", f"{b['note_id']}#{b['index']}", f"{ex['hypothesis']} | test: {ex.get('test') or '-'}",
                          code if code in by_code() else None)
+    from src.governance import authorship as AU     # S1.02: Atlas originated it, so Atlas can't be its reviewer
+    AU.record(conn, rid, "atlas", note="proposed by Atlas in " + str(b.get("note_id")))
     return jsonify({"ok": True, "experiment_id": rid})
 
 
@@ -1955,11 +2002,20 @@ def _growth_ctx(conn) -> dict:
         return {}
 
 
+def _levels_chat(c: dict) -> str:
+    from src.governance.presentation import levels_for_chat
+    return levels_for_chat(c)
+
+
 def _decision_packet(d: dict | None) -> dict:
     """What the chat may say about eligibility: the deterministic decision, never its own judgement."""
     if not d:
-        return {"status": "NOT_CHECKED", "meaning": "not checked against the live gates: treat as watch only"}
+        from src.governance.presentation import LEVELS_POLICY
+        return {"status": "NOT_CHECKED", "meaning": "not checked against the live gates: treat as watch only",
+                "levels_policy": LEVELS_POLICY}
+    from src.governance.presentation import LEVELS_POLICY
     return {"status": d.get("status"), "label": d.get("label"), "eligible_for_live_review": bool(d.get("actionable")),
+            "levels_policy": None if d.get("actionable") else LEVELS_POLICY,
             "reasons": [r.get("message") for r in (d.get("reasons") or [])][:6], "evaluated_at": d.get("evaluated_at"),
             "expires_at": d.get("expires_at"), "policy_version": d.get("policy_version")}
 
@@ -1993,7 +2049,8 @@ def _chat_context(conn, question: str | None = None) -> dict:
         "kora_analysis": {code: {"price": r["price"], "bias": r["bias"], "confidence": r["confidence"],
                                  "regime": r["regime"]["primary"], "verdict": r["verdict"],
                                  "decision": _decision_packet(r.get("decision")),
-                                 "setups": [{k: c[k] for k in ("title", "confidence", "grade", "levels_text", "confluence", "against", "invalidation")}
+                                 "setups": [{k: c[k] for k in ("title", "confidence", "grade", "confluence", "against", "invalidation")}
+                                            | {"levels_text": _levels_chat(c)}
                                             | {"track_record": c["calibration"]["note"], "decision": _decision_packet(c.get("decision"))}
                                             for c in r["candidates"][:2]],
                                  "event_risk": (r["fundamentals"].get("event_risk") or {}).get("text"),

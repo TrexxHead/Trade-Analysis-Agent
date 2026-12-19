@@ -214,3 +214,24 @@ def render(res: dict) -> str:
     if not res["errors"] and not res["stale"]:
         lines.append("Structure OK: no missing IDs, cycles, false completions or stale proofs.")
     return "\n".join(lines)
+
+
+def mark(data: dict, tid: str, status: str, evidence: list[str] | None = None, paths: list[str] | None = None,
+         claims: dict | None = None, **extra) -> dict:
+    """Set a task's status and proof inputs (the proof itself is recorded by stamp())."""
+    if status not in STATES:
+        raise ValueError(status)
+    for t in data.get("tasks") or []:
+        if t.get("id") == tid:
+            t["status"] = status
+            if evidence is not None:
+                t["evidence"] = evidence
+            if paths is not None:
+                t["paths"] = paths
+            t["claims"] = claims or ({"code": True, "tests": True, "integration": "n/a", "evidence": "n/a", "release": "n/a"}
+                                     if status == "VERIFIED" else t.get("claims") or {})
+            t.update(extra)
+            if status != "VERIFIED":
+                t.pop("proof", None)
+            return t
+    raise KeyError(tid)

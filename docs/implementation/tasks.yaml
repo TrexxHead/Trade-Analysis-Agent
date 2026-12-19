@@ -403,8 +403,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 3164ee2a0ecf3675
-    rev: 3ecc609
+    hash: 8b874003629a420b
+    rev: b7d1ef3
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S0.02
@@ -427,8 +427,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 065077520b0eb07a
-    rev: 3ecc609
+    hash: 9c63b1852df50095
+    rev: b7d1ef3
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S0.03
@@ -543,8 +543,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 3164ee2a0ecf3675
-    rev: 3ecc609
+    hash: 8b874003629a420b
+    rev: b7d1ef3
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S0.08
@@ -585,78 +585,252 @@ tasks:
   title: 'Role map: 14 research functions onto existing modules'
   needs:
   - S0.03
-  status: OPEN
+  status: VERIFIED
   acceptance: docs/implementation/roles.md
+  evidence:
+  - docs/implementation/roles.md
+  paths:
+  - docs/implementation/roles.md
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 76deef5bdbbedf2e
+    rev: b7d1ef3
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S1.02
   stage: S1
   title: Authorship + reviewer routing (independence, contributors, human review)
   needs:
   - S1.01
-  status: OPEN
+  status: VERIFIED
   acceptance: tests in tests/test_governance_s1.py
+  evidence: &id001
+  - tests/test_governance_s1.py
+  paths:
+  - src/governance/authorship.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: fe22f29542d4f239
+    rev: b7d1ef3
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S1.03
   stage: S1
   title: Blind assessments on one immutable redacted snapshot with full metadata
   needs:
   - S1.02
-  status: OPEN
+  status: VERIFIED
   acceptance: snapshot_id shared by Kora and Atlas rows; versions, latency, expiry stored
+  evidence: *id001
+  paths:
+  - src/agents/ledger.py
+  - src/agents/context.py
+  - src/agents/orchestrator.py
+  - src/agents/atlas.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 68bc24fe5cd05bea
+    rev: b7d1ef3
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S1.04
   stage: S1
   title: Bounded reconciliation classifies and routes disagreements
   needs:
   - S1.03
-  status: OPEN
+  status: VERIFIED
   acceptance: factual/methodological/critical routing test
+  evidence: *id001
+  paths:
+  - src/agents/review.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 2d9f96c2b0d8d5f9
+    rev: b7d1ef3
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S1.05
   stage: S1
   title: Unavailable reviews and the required-review policy
   needs:
   - S1.03
-  status: OPEN
+  status: VERIFIED
   acceptance: timeout -> unavailable; required + missing -> REVIEW_UNAVAILABLE (watch)
+  evidence: *id001
+  paths:
+  - src/governance/decision.py
+  - src/governance/gate.py
+  - src/agents/providers.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 7aff277607b0d603
+    rev: b7d1ef3
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S1.06
   stage: S1
   title: Persisted decision dimensions with one derived status
   needs:
   - S0.06
-  status: OPEN
+  status: VERIFIED
   acceptance: status == derive(dimensions) for every reason code
+  evidence:
+  - tests/test_governance_s1.py
+  - tests/test_governance.py
+  paths:
+  - src/governance/decision.py
+  - src/governance/policy.py
+  - src/governance/ledger.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: ab0497e6559e19ae
+    rev: b7d1ef3
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S1.07
   stage: S1
   title: No bypass of blockers by score, votes or returns
   needs:
   - S1.06
-  status: OPEN
+  status: VERIFIED
   acceptance: property test
+  evidence: *id001
+  paths:
+  - src/governance/decision.py
+  - src/governance/policy.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 3923226f13a12eae
+    rev: b7d1ef3
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S1.08
   stage: S1
   title: No unapproved entry instructions in notification previews or chat
   needs:
   - S1.06
-  status: OPEN
+  status: VERIFIED
   acceptance: message tests; chat packet flag
+  evidence: *id001
+  paths:
+  - src/governance/presentation.py
+  - src/analyst/notify.py
+  - src/analyst/tutor.py
+  - src/analyst/telegram_bot.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: e5d5e1037c6b0c29
+    rev: b7d1ef3
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S1.09
   stage: S1
   title: Persistent global/per-scope pause checked at delivery, logged
   needs:
   - S0.06
-  status: OPEN
+  status: VERIFIED
   acceptance: pause tests incl. retry and restart
+  evidence: *id001
+  paths:
+  - src/governance/pause.py
+  - src/analyst/service.py
+  - src/dashboard/app.py
+  - src/dashboard/templates/governance.html
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: f026e173ba06c2f6
+    rev: b7d1ef3
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S1.10
   stage: S1
   title: Emergency pause reset rules; expired queued alerts stay expired
   needs:
   - S1.09
-  status: OPEN
+  status: VERIFIED
   acceptance: reset requires reason; re-decision before send
+  evidence: *id001
+  paths:
+  - src/governance/pause.py
+  - src/analyst/service.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 21ea639b4c4f70e7
+    rev: b7d1ef3
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S1.11
   stage: S1
   title: 'During a pause: collection, position warnings, feedback, shadow continue'
   needs:
   - S1.09
-  status: OPEN
+  status: VERIFIED
   acceptance: test
+  evidence: *id001
+  paths:
+  - src/analyst/service.py
+  - src/governance/pause.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 21ea639b4c4f70e7
+    rev: b7d1ef3
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S1.12
   stage: S1
   title: S1 acceptance suite and surface agreement
@@ -665,8 +839,25 @@ tasks:
   - S1.07
   - S1.10
   - S1.11
-  status: OPEN
+  status: VERIFIED
   acceptance: 8 scenarios pass; hub/Telegram/brief agree
+  evidence:
+  - tests/test_governance_s1.py
+  - tests/test_governance.py
+  - tests/test_trace.py
+  paths:
+  - tests/test_governance_s1.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: a2a01fceb0cfd49c
+    rev: b7d1ef3
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S2.01
   stage: S2
   title: Candle provenance columns and revision log (additive)

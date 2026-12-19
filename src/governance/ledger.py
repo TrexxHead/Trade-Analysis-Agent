@@ -134,6 +134,9 @@ PLAN_COLUMNS = {   # additive columns on the legacy kora_plans table (forward ou
     "ambiguous": "INTEGER", "cost_known": "INTEGER", "outcome_json": "TEXT",
 }
 
+DECISION_COLUMNS = {"dims_json": "TEXT"}        # S1.06: the persisted dimensions behind each decision
+SIGNAL_COLUMNS = {"parent_id": "TEXT"}          # S2.08: stable parent across lower-timeframe re-detections
+
 _READY: set = set()
 
 
@@ -155,6 +158,14 @@ def ensure(conn) -> None:
     for col, typ in PLAN_COLUMNS.items():
         if col not in have:
             conn.execute(f"ALTER TABLE kora_plans ADD COLUMN {col} {typ}")
+    have = {r[1] for r in conn.execute("PRAGMA table_info(gov_decisions)")}
+    for col, typ in DECISION_COLUMNS.items():          # S1/S2: additive, older rows keep NULL
+        if col not in have:
+            conn.execute(f"ALTER TABLE gov_decisions ADD COLUMN {col} {typ}")
+    have = {r[1] for r in conn.execute("PRAGMA table_info(gov_signals)")}
+    for col, typ in SIGNAL_COLUMNS.items():
+        if col not in have:
+            conn.execute(f"ALTER TABLE gov_signals ADD COLUMN {col} {typ}")
     conn.commit()
     _READY.add(k)
 
@@ -259,11 +270,14 @@ def record_decision(conn, d: dict) -> dict:
         return d
     d["decision_id"] = uuid.uuid4().hex
     d["supersedes_id"] = prev["decision_id"] if prev else None
+    if not d.get("dimensions"):
+        from src.governance.decision import dimensions
+        d["dimensions"] = dimensions(d["reasons"])
     conn.execute("INSERT INTO gov_decisions (decision_id, signal_id, code, scope, status, reasons_json, evaluated_at, expires_at, "
-                 "account_mode, data_asof, policy_version, engine_version, supersedes_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                 "account_mode, data_asof, policy_version, engine_version, supersedes_id, dims_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                  (d["decision_id"], d.get("signal_id"), d["code"], d.get("scope"), d["status"], json.dumps(d["reasons"]),
                   d["evaluated_at"], d.get("expires_at"), d.get("account_mode"), d.get("data_asof"),
-                  d["policy_version"], d["engine_version"], d["supersedes_id"]))
+                  d["policy_version"], d["engine_version"], d["supersedes_id"], json.dumps(d["dimensions"])))
     conn.commit()
     d["recorded"], d["alerted"] = True, False
     return d
@@ -292,6 +306,12 @@ def decisions(conn, code: str | None = None, status: str | None = None, limit: i
     rows = [dict(r) for r in conn.execute(q + " ORDER BY evaluated_at DESC, rowid DESC LIMIT ?", (*p, limit))]
     for r in rows:
         r["reasons"] = json.loads(r.pop("reasons_json"))
+        dj = r.pop("dims_json", None)
+        if dj:
+            r["dimensions"] = json.loads(dj)
+        else:                                   # rows written before S1: derive, labelled as derived
+            from src.governance.decision import dimensions
+            r["dimensions"], r["dimensions_derived"] = dimensions(r["reasons"]), True
     return rows
 
 

@@ -7,8 +7,11 @@ not permission: a setup only reaches your phone as ELIGIBLE FOR REVIEW when it
 is APPROVED in src/governance (qualified cost-aware forward record + your
 explicit approval) and every hard gate passes. Kora never promotes by itself.
 
-    promote  : >= 30 forward results, average >= +0.15R
-    demote   : negative after >= 20 forward results, or 6 losses in a row
+    demote   : negative after >= 20 forward results, or 6 losses in a row (Kora may suggest this; it is protective)
+
+There is no count-based promotion (S4.11/S4.13). PROMOTE_N/PROMOTE_R are kept only so old saved data still reads;
+nothing uses them to suggest Live. The only path to the live account is the P1 gate plus your approval, and the
+Incubator view (src/governance/incubator.py) shows what each setup is still waiting for.
 """
 from __future__ import annotations
 
@@ -111,14 +114,10 @@ def suggestions(conn, ents: list[dict] | None = None) -> list[dict]:
     out = []
     for e in (ents if ents is not None else entries(conn)):
         f, cur = e["forward"], e["status"]
-        if cur == "training" and f["n"] >= PROMOTE_N and f["avg_r"] >= PROMOTE_R:
-            out.append({**e, "to": "live", "why": f"{f['n']} forward results at {f['avg_r']:+.2f}R avg - it has earned live status."})
-        elif cur == "live" and f["n"] >= DEMOTE_N and f["avg_r"] < 0:
+        if cur == "live" and f["n"] >= DEMOTE_N and f["avg_r"] < 0:
             out.append({**e, "to": "training", "why": f"negative live: {f['avg_r']:+.2f}R over {f['n']} results."})
         elif cur == "live" and f["loss_streak"] >= DEMOTE_STREAK:
             out.append({**e, "to": "training", "why": f"{f['loss_streak']} losses in a row - pause and re-check."})
-        elif cur == "training" and (r := (e.get("row") if "row" in e else research_row(conn, e["setup"], e["code"]))) and r.get("promoted"):
-            out.append({**e, "to": "live", "why": f"passed out-of-sample research ({r.get('confidence') or 0:.0f}% confidence)."})
     return out
 
 
@@ -149,8 +148,7 @@ def entries(conn) -> list[dict]:
         r = research_row(conn, setup, code, research) if setup.startswith("res:") else None
         prop = "training"                    # policy P1: no automatic live status
         out.append({"setup": setup, "code": code, "name": name, "kind": kind, "style": style, "evidence": evidence, "row": r,
-                    "status": e["status"] if e else prop, "decided": bool(e), "forward": f,
-                    "progress": min(1.0, f["n"] / PROMOTE_N)})
+                    "status": e["status"] if e else prop, "decided": bool(e), "forward": f})
 
     for code in wl:
         for sid, name in SETUP_NAMES.items():

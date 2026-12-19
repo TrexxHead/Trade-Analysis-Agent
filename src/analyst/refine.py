@@ -123,7 +123,8 @@ def run_research(conn, history_fn, source: str | None = None) -> dict:
     s = get_settings(conn)
     codes = list(dict.fromkeys(watchlist_codes(s) + [c for c in (s.get("research_universe") or []) if c]))
     prev = {(r["code"], r["preset"]) for r in research.promoted(kv_get(conn, "research"))}
-    out = research.run_all(codes, history_fn, lambda c: research.spread_for(c, quotes), settings=get_settings(conn),
+    from src.governance import protect as PR
+    out = research.run_all(codes, PR.guarded(conn, history_fn), lambda c: research.spread_for(c, quotes), settings=get_settings(conn),
                            bars=research.bars_for(source))
     try:
         from src.governance import experiments as EX

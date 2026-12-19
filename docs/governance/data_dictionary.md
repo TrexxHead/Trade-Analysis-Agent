@@ -49,6 +49,12 @@ re-derived from their reason codes, labelled as derived.
 | `exp_candidates` | Each idea tested in a run: family, parameter hash, stage reached, status, reasons, results | Append-only. |
 | `exp_holdout_log` | Every look at the holdout window, with how many times that idea had looked before | Append-only. It shows how much the holdout has been reused. |
 | `exp_sources` | Outside ideas: URL, author, date, title, market, a testable hypothesis, status, linked experiment | Append-only claim fields. Treated as untrusted; can never promote anything. |
+| `exp_strategies` | S4: frozen strategy definitions by fingerprint (canonical rules, parameters, timing, scope, risk, execution), with the parent version | Append-only: a frozen definition never changes; an edit is a new linked fingerprint. |
+| `exp_names` | S4: every name a fingerprint has been saved under | Renaming adds a row; the trial count follows the fingerprint, not the name. |
+| `exp_prereg` | S4: preregistrations (hypothesis, baseline, rationale, family, budget, metric, minimum effect, regimes, risk, design, stopping rule, review date, failure criteria) and any reopen reason | Append-only. Required before a reserved-window evaluation. |
+| `exp_trials` | S4: every trial of a fingerprint: started, completed, failed, abandoned or interrupted, with features and the variant it came from | Append-only. |
+| `exp_reserved` | S4: reserved final windows (market, timeframe, start, end, committed cohort hash, prospective flag) | Append-only. Excluded from research, the lab and agents by `protect.exclude_reserved`. |
+| `exp_reserved_access` | S4: every access to a reserved window: evaluator, fingerprint, prereg, attempt, state (started / recovered / completed), whether it was fresh, result hash | Append-only. Only the evaluator identity can write it. |
 
 ## `data/trades.db`: feedback
 

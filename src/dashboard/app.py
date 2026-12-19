@@ -358,8 +358,11 @@ def playbook_page():
     lab = {"log": kv_get(conn, AP.KEY_LOG, {}) or {}, "strats": list(reversed(kv_get(conn, AP.KEY_STRATS, []) or [])),
            "settings": settings.get("autopilot") or {}, "universe": settings.get("research_universe") or [],
            "catalog": sorted(_catalog()), "running": bool(kv_get(conn, "autopilot_now"))}
+    from src.governance import incubator as INC
+    view = request.args.get("view", "board")
+    inc = INC.board(conn, ents) if view == "incubator" else {}
     return render_template("playbook.html", active="playbook", by_code=by_code, sug=PB.suggestions(conn, ents), PB=PB, styles=styles,
-                           decided=bool((kv_get(conn, PB.KEY, {}) or {}).get("proposed_at")), lab=lab)
+                           decided=bool((kv_get(conn, PB.KEY, {}) or {}).get("proposed_at")), lab=lab, view=view, inc=inc, INC=INC)
 
 
 @app.route("/api/autopilot", methods=["POST"])

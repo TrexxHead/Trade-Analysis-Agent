@@ -783,9 +783,9 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 82cb57395ba24de4
-    rev: c0c2189
-    env: re-verified after S3 edits; full suite 411 passed
+    hash: 0d50d9e6df3d71c8
+    rev: da490d3
+    env: re-verified after S4 edits; full suite 437 passed
     date: '2026-12-19'
 - id: S1.10
   stage: S1
@@ -878,9 +878,9 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 0bfdc82a24aff878
-    rev: c0c2189
-    env: re-verified after S3 edits; full suite 411 passed
+    hash: 6c42356dfcd3374a
+    rev: da490d3
+    env: re-verified after S4 edits; full suite 437 passed
     date: '2026-12-19'
 - id: S2.02
   stage: S2
@@ -1378,93 +1378,309 @@ tasks:
   title: Hypothesis preregistration enforced before formal tests
   needs:
   - S0.06
-  status: OPEN
+  status: VERIFIED
   acceptance: tests/test_research_protect.py
+  evidence:
+  - tests/test_research_protect.py::test_preregistration_is_required_and_complete
+  - tests/test_research_protect.py::test_only_the_evaluator_can_open_a_window_and_only_with_a_prereg
+  paths:
+  - src/governance/protect.py
+  - src/analyst/autopilot.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 6062040ceee50102
+    rev: da490d3
+    env: linux container, python3; full suite 437 passed; pages checked at 1280 and 390 px
+    date: '2026-12-19'
 - id: S4.02
   stage: S4
   title: Failed and abandoned trial history
   needs:
   - S4.01
-  status: OPEN
+  status: VERIFIED
   acceptance: test
+  evidence:
+  - tests/test_research_protect.py::test_failed_abandoned_and_interrupted_trials_are_kept
+  paths:
+  - src/governance/protect.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: bf973b4905865c7d
+    rev: da490d3
+    env: linux container, python3; full suite 437 passed; pages checked at 1280 and 390 px
+    date: '2026-12-19'
 - id: S4.03
   stage: S4
   title: Duplicate / near-duplicate detection; reopen rules
   needs:
   - S4.04
-  status: OPEN
+  status: VERIFIED
   acceptance: test
+  evidence:
+  - tests/test_research_protect.py::test_identical_and_near_duplicates_of_a_failure_need_a_reason_to_reopen
+  paths:
+  - src/governance/protect.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: bf973b4905865c7d
+    rev: da490d3
+    env: linux container, python3; full suite 437 passed; pages checked at 1280 and 390 px
+    date: '2026-12-19'
 - id: S4.04
   stage: S4
   title: Strategy fingerprint vs run ID; linked versions
   needs:
   - S4.01
-  status: OPEN
+  status: VERIFIED
   acceptance: rename-invariance test
+  evidence:
+  - tests/test_research_protect.py::test_renaming_and_reordering_keep_the_fingerprint_but_edits_do_not
+  paths:
+  - src/governance/protect.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: bf973b4905865c7d
+    rev: da490d3
+    env: linux container, python3; full suite 437 passed; pages checked at 1280 and 390 px
+    date: '2026-12-19'
 - id: S4.05
   stage: S4
   title: Chronological validation documented (purge, gaps, when selection stops)
   needs:
   - S4.01
-  status: OPEN
+  status: VERIFIED
   acceptance: docs + existing purge tests
+  evidence:
+  - docs/implementation/research_protection.md
+  - tests/test_research_science.py::test_walk_forward_purge_and_embargo
+  paths:
+  - docs/implementation/research_protection.md
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 7bb2380c20336f55
+    rev: da490d3
+    env: linux container, python3; full suite 437 passed; pages checked at 1280 and 390 px
+    date: '2026-12-19'
 - id: S4.06
   stage: S4
   title: Reserved final windows with evaluator identity and atomic logged access
   needs:
   - S4.04
-  status: OPEN
+  status: VERIFIED
   acceptance: tests incl. concurrent workers
+  evidence:
+  - tests/test_research_protect.py::test_simultaneous_workers_get_one_fresh_access
+  - tests/test_research_protect.py::test_reserved_observations_never_reach_research
+  - tests/test_research_protect.py::test_interrupted_attempt_is_logged_and_recovery_is_audited
+  paths:
+  - src/governance/protect.py
+  - src/analyst/refine.py
+  - scripts/research.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 72a3a390b8ef328e
+    rev: da490d3
+    env: linux container, python3; full suite 437 passed; pages checked at 1280 and 390 px
+    date: '2026-12-19'
 - id: S4.07
   stage: S4
   title: Incubator filter on the Playbook
   needs:
   - S4.08
   - S4.13
-  status: OPEN
+  status: VERIFIED
   acceptance: routing tests + page check
+  evidence:
+  - tests/test_research_protect.py::test_incubator_routes_by_evidence_and_shows_unknown_checks
+  - tests/test_research_protect.py::test_playbook_page_has_incubator_and_no_count_promotion_wording
+  paths:
+  - src/governance/incubator.py
+  - src/dashboard/templates/playbook.html
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: a053e39659cf99dd
+    rev: da490d3
+    env: linux container, python3; full suite 437 passed; pages checked at 1280 and 390 px
+    date: '2026-12-19'
 - id: S4.08
   stage: S4
   title: Evaluation metrics suite with controls
   needs:
   - S4.09
-  status: OPEN
+  status: VERIFIED
   acceptance: tests
+  evidence:
+  - tests/test_research_protect.py::test_metrics_keep_no_fills_apart_from_missing_and_report_concentration
+  - tests/test_research_protect.py::test_random_entry_control_on_the_shared_simulator
+  paths:
+  - src/governance/evaluate.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 88fac629befd0f52
+    rev: da490d3
+    env: linux container, python3; full suite 437 passed; pages checked at 1280 and 390 px
+    date: '2026-12-19'
 - id: S4.09
   stage: S4
   title: Aligned time-block uncertainty; bootstrap documentation; unreliable flag
   needs:
   - S4.01
-  status: OPEN
+  status: VERIFIED
   acceptance: tests
+  evidence:
+  - tests/test_research_protect.py::test_aligned_blocks_count_inactive_as_zero_and_exclude_missing
+  - tests/test_research_protect.py::test_block_bootstrap_documents_itself
+  paths:
+  - src/governance/evaluate.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 88fac629befd0f52
+    rev: da490d3
+    env: linux container, python3; full suite 437 passed; pages checked at 1280 and 390 px
+    date: '2026-12-19'
 - id: S4.10
   stage: S4
   title: Multiple comparisons + interim looks plan
   needs:
   - S4.09
-  status: OPEN
+  status: VERIFIED
   acceptance: docs + test
+  evidence:
+  - tests/test_research_protect.py::test_multiple_comparisons_on_null_data_find_little
+  - docs/implementation/research_protection.md
+  paths:
+  - src/governance/evaluate.py
+  - docs/implementation/research_protection.md
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 2acc76769437f2bc
+    rev: da490d3
+    env: linux container, python3; full suite 437 passed; pages checked at 1280 and 390 px
+    date: '2026-12-19'
 - id: S4.11
   stage: S4
   title: Policy fixtures rejecting count-based promotion (incl. TSLA)
   needs:
   - S4.08
-  status: OPEN
+  status: VERIFIED
   acceptance: tests
+  evidence:
+  - tests/test_research_protect.py::test_tsla_fixture_shows_small_sample_and_failed_robustness
+  - tests/test_research_protect.py::test_no_summary_ever_qualifies
+  - tests/test_research_protect.py::test_playbook_and_lab_never_promote_on_counts
+  paths:
+  - src/governance/evaluate.py
+  - src/analyst/playbook.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 5eaa34cbe8c8eb61
+    rev: da490d3
+    env: linux container, python3; full suite 437 passed; pages checked at 1280 and 390 px
+    date: '2026-12-19'
 - id: S4.12
   stage: S4
   title: Holdout reuse, concurrency, contamination, renaming, mutation tests
   needs:
   - S4.06
-  status: OPEN
+  status: VERIFIED
   acceptance: tests
+  evidence:
+  - tests/test_research_protect.py::test_repeat_access_renamed_trial_and_new_hash_are_never_fresh
+  - tests/test_research_protect.py::test_future_contamination_overlapping_windows_share_inspection
+  - tests/test_research_protect.py::test_frozen_strategy_cannot_be_mutated
+  - tests/test_research_protect.py::test_window_reserved_after_discovery_is_not_unseen
+  paths:
+  - src/governance/protect.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: bf973b4905865c7d
+    rev: da490d3
+    env: linux container, python3; full suite 437 passed; pages checked at 1280 and 390 px
+    date: '2026-12-19'
 - id: S4.13
   stage: S4
   title: 'Defect: Playbook says ''earned live status'' and shows a count progress bar'
   needs:
   - S0.06
-  status: OPEN
+  status: VERIFIED
   acceptance: wording + test
+  evidence:
+  - tests/test_research_protect.py::test_playbook_page_has_incubator_and_no_count_promotion_wording
+  - tests/test_playbook.py::test_promotion_and_demotion_suggestions
+  paths:
+  - src/analyst/playbook.py
+  - src/dashboard/templates/playbook.html
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: fbdd29b3dce135a5
+    rev: da490d3
+    env: linux container, python3; full suite 437 passed; pages checked at 1280 and 390 px
+    date: '2026-12-19'
 - id: S5.01
   stage: S5
   title: Freeze the 4H/1H/15m baseline (or document the gap); Model D comparator

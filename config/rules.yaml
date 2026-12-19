@@ -32,3 +32,5 @@ mistakes:
     description: "Cumulative daily loss exceeded max_daily_loss_pct after this trade"
   - id: too_many_open_positions
     description: "Exceeded max_open_positions at time of entry"
+  - id: added_to_loser
+    description: "Added to a position that was already losing (averaging down)"

@@ -127,6 +127,37 @@ def check(candles: list[dict], tf: str, kind: str = "", now: datetime | None = N
     return out
 
 
+# Review A31: abnormal bars are judged against each market's OWN past ranges (predeclared, past-only), so Boom/Crash
+# spikes that are normal for those markets are not flagged while a rare spike or a feed fault is.
+ABNORMAL_MIN_HISTORY = 200        # finished bars needed before the check can say anything
+ABNORMAL_LOOKBACK = 500           # past bars the threshold is drawn from
+ABNORMAL_QUANTILE = 0.995         # the last bar must exceed this quantile of past ranges ...
+ABNORMAL_MEDIAN_MULT = 3.0        # ... and be at least this many times the past median range
+
+
+def abnormal_bar(candles: list[dict], tf: str, now: datetime | None = None) -> dict | None:
+    """The newest FINISHED bar, checked against the market's own earlier ranges only. Returns a finding or None."""
+    fin, _ = closed_bars(candles or [], tf, now)
+    if not fin:
+        return None
+    last = fin[-1]
+    o, h, lo, cl = (last.get(x) for x in ("open", "high", "low", "close"))
+    if None in (o, h, lo, cl) or h < lo or not (lo <= o <= h) or not (lo <= cl <= h):
+        return {"kind": "impossible bar", "time": last.get("time"), "detail": "the last candle's prices don't fit together"}
+    past = [c["high"] - c["low"] for c in fin[-(ABNORMAL_LOOKBACK + 1):-1]
+            if c.get("high") is not None and c.get("low") is not None and c["high"] >= c["low"]]
+    if len(past) < ABNORMAL_MIN_HISTORY:
+        return None
+    srt = sorted(past)
+    q = srt[min(len(srt) - 1, int(ABNORMAL_QUANTILE * (len(srt) - 1)))]
+    med = srt[len(srt) // 2]
+    rng = h - lo
+    if med > 0 and rng > q and rng >= ABNORMAL_MEDIAN_MULT * med:
+        return {"kind": "abnormal range", "time": last.get("time"), "range": rng, "threshold": q, "median": med,
+                "detail": f"range {rng / med:.1f}x the usual, above its 99.5th percentile"}
+    return None
+
+
 _COVERAGE_CACHE: dict = {}
 
 

@@ -1232,6 +1232,14 @@ class KoraService:
             if trades:
                 upsert_trades(self.conn, trades)
             kv_set(self.conn, "history_sync", {"at": now().isoformat(), "trades": len(trades), "days": days})
+            # deposits / withdrawals, so the drawdown figure doesn't mistake them for gains or losses (review A27)
+            from src.governance import drawdown as DD
+            login = str((kv_get(self.conn, "account") or {}).get("login") or "")
+            prev = kv_get(self.conn, "cash_flows") or {}
+            old = prev.get("flows") if prev.get("login") == login else []
+            new = mt5_local.fetch_cash_flows(now() - timedelta(days=days), now() + timedelta(days=1))
+            kv_set(self.conn, "cash_flows", {"synced_at": now().isoformat(), "login": login,
+                                             "flows": DD.merge_flows(old, new)})
         except Exception as e:
             print(f"history sync failed: {e}", file=sys.stderr)
 

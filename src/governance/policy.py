@@ -73,7 +73,11 @@ R = {
     "RISK_DAILY_LIMIT": (NOT_ELIGIBLE, "You've reached your daily limit of live-account reviews."),
     "RISK_COOLDOWN": (NOT_ELIGIBLE, "Cooldown: this market and direction was flagged for review recently."),
     "RISK_LOSS_COOLDOWN": (NOT_ELIGIBLE, "Your cooldown after a losing trade is running (you switched this on)."),
+    "RISK_DRAWDOWN_PAUSE": (NOT_ELIGIBLE, "Your live account is at or past your drawdown limit (deposits and withdrawals "
+                            "excluded): new setups are paused until it recovers. Position warnings still work."),
     "CONTRACT_UNKNOWN": (NOT_ELIGIBLE, "Broker contract details (tick value, lot step, minimum lot) are missing."),
+    "DATA_ABNORMAL_BAR": (WATCH, "The last finished candle is far outside this market's own range history (a spike "
+                          "or a feed fault): watch until the next candle confirms it."),
     "MODEL_STALE": (NOT_ELIGIBLE, "Kora's calibration is out of date, so its confidence figures may be too."),
     "CALENDAR_STALE": (NOT_ELIGIBLE, "The economic calendar is out of date: news risk can't be checked."),
     "NEWS_IMMINENT": (NOT_ELIGIBLE, "High-impact news for this market is due soon."),
@@ -96,7 +100,7 @@ DIMENSION_OF = {
     "KILL_SWITCH": "control",
     "DATA_SIMULATED": "feed", "DATA_FALLBACK_FEED": "feed", "DATA_NO_QUOTE": "feed", "DATA_STALE_QUOTE": "feed",
     "DATA_STALE_BARS": "feed", "DATA_SERVICE_STALE": "feed", "MARKET_CLOSED": "feed", "CALENDAR_STALE": "feed",
-    "MODEL_STALE": "feed",
+    "MODEL_STALE": "feed", "DATA_ABNORMAL_BAR": "feed",
     "SCOPE_OFF": "maturity", "SCOPE_QUARANTINED": "maturity", "SCOPE_RETIRED": "maturity", "SCOPE_NOT_APPROVED": "maturity",
     "APPROVAL_EXPIRED": "maturity", "APPROVAL_VERSION_CHANGED": "maturity", "APPROVAL_ENGINE_CHANGED": "maturity",
     "EXCEPTION_WATCH_ONLY": "maturity", "VARIANT_UNVALIDATED": "maturity",
@@ -106,7 +110,7 @@ DIMENSION_OF = {
     "SIZE_MIN_LOT_EXCEEDS_CAP": "account", "MARGIN_INSUFFICIENT": "account", "ACCOUNT_UNKNOWN": "account",
     "ACCOUNT_STALE": "account", "ACCOUNT_DEMO_ONLY": "account", "RISK_EXISTING_POSITION": "account",
     "RISK_CORRELATED": "account", "RISK_TOO_MANY_OPEN": "account", "RISK_DAILY_LIMIT": "account", "RISK_COOLDOWN": "account",
-    "RISK_LOSS_COOLDOWN": "account", "CONTRACT_UNKNOWN": "account",
+    "RISK_LOSS_COOLDOWN": "account", "CONTRACT_UNKNOWN": "account", "RISK_DRAWDOWN_PAUSE": "account",
     "AGENT_OBJECTION": "review", "REVIEW_UNAVAILABLE": "review", "REVIEW_CONFLICT": "review",
     "REVIEW_NOT_INDEPENDENT": "review",
 }
@@ -125,6 +129,7 @@ HARD_FLOORS = {          # settings can tighten these, never loosen past them
     "max_reviews_day": (1, 12),            # live-account reviews per day (from notify.max_setups_day)
     "cooldown_h": (1, 48),                 # per market + direction (from notify.cooldown_hours)
     "loss_cooldown_h": (0, 72),            # opt-in: pause after a losing live trade (0 = off)
+    "drawdown_pause_pct": (0, 50),         # opt-in: pause new setups at this % below the flow-adjusted high (0 = off)
     "model_max_age_days": (3, 30),         # calibration older than this blocks actionability
 }
 DEFAULTS = {
@@ -132,6 +137,7 @@ DEFAULTS = {
     "late_entry_frac": 1 / 3, "news_guard_min": 60, "calendar_max_age_h": 36, "account_max_age_s": 900,
     "max_open_positions": 3, "service_max_age_mult": 3.0, "notify_exceptions": True,
     "max_reviews_day": 4, "cooldown_h": 6, "loss_cooldown_h": 0, "model_max_age_days": 14,
+    "drawdown_pause_pct": 0,
 }
 
 # Markets whose prices tend to move together; same-direction positions count as one exposure.

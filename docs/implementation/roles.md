@@ -7,16 +7,16 @@ needed. A function that was missing is now a focused module, named in the right-
 |---|---|---|---|
 | 1 | Data ingestion | `src/ingest/` (`deriv.py`, `metatrader.py`, `mt5_local.py`), `src/live/sources.py` | MT5 read-only; Deriv fallback; sim only when labelled |
 | 2 | Provenance (event time, first available, revision, quality) | `src/store/candles.py`, `src/ingest/quality.py`, `src/ingest/asof.py` (S2) | as-of loader and revision log |
-| 3 | Mathematics and statistics | `src/governance/robust.py`, `src/governance/evidence.py`, `src/governance/uncertainty.py` (S4) | pure Python |
+| 3 | Mathematics and statistics | `src/governance/robust.py`, `src/governance/evidence.py`, `src/governance/evaluate.py` (S4) | pure Python |
 | 4 | Feature engineering | `src/analyst/indicators.py`, `ta.py`, `structure.py`, `smc.py`, `context_model.FEATURES` | causal only |
 | 5 | Machine learning | `src/analyst/context_model.py` | logistic meta-label, shadow until it shows lift |
-| 6 | Experiment design | `src/governance/experiments.py`, `src/governance/research_protect.py` (S4) | pre-registration, budgets, holdouts |
+| 6 | Experiment design | `src/governance/experiments.py`, `src/governance/protect.py` (S4) | pre-registration, budgets, holdouts |
 | 7 | Strategy definitions | `src/analyst/setups.py`, `rules.py` (DSL), `strategies.py`, `library.py` | each version fingerprinted |
 | 8 | Market intelligence (time-valid context) | `src/analyst/fundamentals.py`, `src/ingest/sessions.py`, `src/agents/context.py` | packets are timestamped |
 | 9 | Simulation (paper fills, microstructure) | `src/sim/engine.py` (sim-1.0) | the only fill model that counts as evidence |
 | 10 | Risk and portfolio exposure | `src/governance/decision.py` (exposure, correlation, limits), `policy.CORRELATED` | deterministic gates |
 | 11 | Capital feasibility | `src/analyst/sizing.py`, `small_account.py`, decision `account` dimension | display only; never sizes to fit |
-| 12 | Validation (isolated evaluator) | `src/governance/research_protect.py` evaluator identity + reserved windows (S4) | the only code that may read reserved windows |
+| 12 | Validation (isolated evaluator) | `src/governance/protect.py` evaluator identity + reserved windows (S4) | the only code that may read reserved windows |
 | 13 | Performance attribution | `src/governance/execution.py` (S3), `registry.plan_vs_actual`, `coach.separate` | decision vs process vs outcome |
 | 14 | Version registry and governance | `src/governance/lifecycle.py`, `registry.py`, `ledger.py`, `authorship.py` | approvals are human-only |
 

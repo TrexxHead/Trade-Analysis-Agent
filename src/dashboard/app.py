@@ -506,6 +506,15 @@ def charts_mtf():
                            tfs=["H4", "H1", "M15"] + (["M5"] if m5 else []), m5=m5, ws=workspace_facts(rep, best))
 
 
+def _drawdown(conn) -> dict:
+    """Review A27: the live account's drawdown from its flow-adjusted high (None when it can't be measured)."""
+    try:
+        from src.governance import drawdown as DD
+        return DD.current(conn)
+    except Exception:
+        return {"drawdown": None, "basis": "could not be measured"}
+
+
 def workspace_facts(rep: dict, cand: dict | None, now: datetime | None = None) -> dict:
     """S7.02: confirmation, expiry and distance from the trigger for the plan on screen (all hypothetical)."""
     if not cand or not rep:
@@ -631,6 +640,7 @@ def governance_page():
     from src.governance import pause as PZ
     return render_template("governance.html", active="governance", rows=rows, decs=decs, counts=counts, GP=GP,
                            gov_settings=gov_settings, limits=limits, pauses=PZ.active(conn), pause_hist=PZ.history(conn, 12),
+                           drawdown=_drawdown(conn),
                            PZ=PZ, held=(kv_get(conn, "alerts_held", []) or [])[-5:][::-1],
                            health=HL.health(conn), events=GL.events(conn, limit=40))
 
@@ -1024,7 +1034,8 @@ def api_governance():
     if len(why) < 4:
         return jsonify({"ok": False, "message": "Write a short reason - it's kept in the audit trail."}), 400
     if action == "policy":
-        # your own limits: kill switch and the optional cooldown after a losing live trade. Logged, append-only.
+        # your own limits: kill switch, the optional cooldown after a losing live trade and the optional drawdown
+        # pause. Logged, append-only.
         from src.governance import ledger as GL
         cur = kv_get(conn, "settings", {}) or {}
         gov = cur.setdefault("governance", {})
@@ -1036,6 +1047,11 @@ def api_governance():
                 gov["loss_cooldown_h"] = changes["loss_cooldown_h"] = max(0.0, min(72.0, float(b["loss_cooldown_h"])))
             except (TypeError, ValueError):
                 return jsonify({"ok": False, "message": "cooldown must be a number of hours"}), 400
+        if "drawdown_pause_pct" in b:
+            try:
+                gov["drawdown_pause_pct"] = changes["drawdown_pause_pct"] = max(0.0, min(50.0, float(b["drawdown_pause_pct"])))
+            except (TypeError, ValueError):
+                return jsonify({"ok": False, "message": "the drawdown limit must be a percentage"}), 400
         if not changes:
             return jsonify({"ok": False, "message": "nothing to change"}), 400
         kv_set(conn, "settings", cur)

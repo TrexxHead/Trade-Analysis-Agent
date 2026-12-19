@@ -57,6 +57,8 @@ def data_reasons(inp: dict) -> list[dict]:
         age = _age_s(now, q["updated_at"])
         if age is None or age > P.setting(gov, "max_quote_age_s") or age < -120:     # future = clock skew: distrust
             out.append(P.reason("DATA_STALE_QUOTE", f"{(age or 0) / 60:.0f} min old"))
+    if inp.get("bar_abnormal"):
+        out.append(P.reason("DATA_ABNORMAL_BAR", str(inp["bar_abnormal"].get("detail") or "")[:160] or None))
     tfm = inp.get("tf_minutes") or 60
     bage = _age_s(now, inp.get("bar_time"))
     if bage is None or bage > (tfm * 60) * (1 + P.setting(gov, "max_bar_age_mult")):
@@ -166,6 +168,10 @@ def candidate_reasons(inp: dict) -> list[dict]:
     loss = _age_s(now, lim.get("last_live_loss_at"))
     if lc > 0 and loss is not None and 0 <= loss < lc * 3600:
         out.append(P.reason("RISK_LOSS_COOLDOWN", f"{(lc * 3600 - loss) / 3600:.1f} h left"))
+    ddl = P.setting(gov, "drawdown_pause_pct")
+    dd = (lim.get("drawdown") or {}).get("drawdown")
+    if ddl > 0 and dd is not None and dd * 100 >= ddl:
+        out.append(P.reason("RISK_DRAWDOWN_PAUSE", f"{dd * 100:.1f}% below the high (your limit {ddl:g}%)"))
 
     # model staleness: confidence figures come from calibration that must be recent
     mage = _age_s(now, inp.get("calibrated_at"))

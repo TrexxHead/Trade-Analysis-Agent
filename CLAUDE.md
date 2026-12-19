@@ -123,7 +123,7 @@ He pastes errors back verbatim, so read them carefully.
 
 ```bash
 pip install -r requirements.txt           # requirements-optional.txt has extras
-python3 -m pytest -q                      # 508 tests after the Dec 2026 brief (338 after Atlas), about 55 s
+python3 -m pytest -q                      # 520 tests after the Dec 2026 brief (338 after Atlas), about 55 s
 python3 scripts/run_dashboard.py --port 5000
 KORA_DATA_SOURCE=sim python3 scripts/run_kora.py   # sandbox: no MT5 here, use sim or the Deriv feed
 ```
@@ -572,8 +572,8 @@ The user's `.env` once had duplicate `MT5_PATH` lines, and the later, wrong one 
   register, review cadences, session log, final report with readiness verdicts) and `docs/implementation/tasks.yaml`.
   Check with `python3 scripts/check_implementation.py`; after a full-suite pass, `--stamp IDs` then `--write`
   (doc edits make doc-backed proofs stale: write first, stamp after, re-check). Only VERIFIED counts; sign-off lines
-  tick themselves from the tracker. 91/95 verified; open: S0.08 (the 161-item review file was never attached),
-  S6.08 (Notion/Sheets approval), S3.12 (real MT5 deals), S6.11 (OpenAI key + blind checks).
+  tick themselves from the tracker. 92/95 verified; open: S6.08 (Notion/Sheets approval), S3.12 (real MT5 deals),
+  S6.11 (the user says the OpenAI key is in `.env`; waiting for the first real Atlas reviews and his blind checks).
 - **New modules by step:**
   - S1 `src/governance/authorship.py`, `pause.py` (global scope `"*"`; position warnings keep working), `presentation.py`.
   - S2 candle arrival time and revisions in `src/store/candles.py` (`load_as_of`), `src/governance/outcomes.py`.
@@ -594,6 +594,13 @@ The user's `.env` once had duplicate `MT5_PATH` lines, and the later, wrong one 
     X2 `docs/vps_setup.md`. X3 `scripts/backfill_history.py`. X4 UI audit fixes.
   - S8 `scripts/trace_decision.py` (eligible, blocked, adverse; fingerprints), `tests/test_final_boundary.py` with
     `tests/fixtures/db_3ecc609.sql` (a pre-brief database; migrations must stay additive).
+  - S0.08 (the user pasted the 161-item review on Dec 19): `docs/implementation/review_map.yaml` maps every item
+    (134 covered, 17 deferred with a trigger, 10 excluded); `tests/test_review_map.py` checks every cited proof exists.
+    The review contains his full name: never commit the review text itself. Gaps it found, now built:
+    `src/governance/drawdown.py` (time-weighted drawdown with deposits/withdrawals removed; kv `cash_flows` from MT5
+    balance deals, read-only), the opt-in `drawdown_pause_pct` (default 0 = off, set on Approvals with a reason,
+    reason `RISK_DRAWDOWN_PAUSE`), the `added_to_loser` mistake (averaging down), and `DATA_ABNORMAL_BAR` (a finished
+    bar far outside the market's own past ranges makes the decision WATCH). Tests: `tests/test_review_gaps.py`.
 - **Not done on the PC yet:** backup drill, `bench_load.py`, backfill, `rerun_sim.py`. Nothing in the brief was measured
   on his machine; never claim profitability, sync success or live evidence without measurements.
 
@@ -620,7 +627,7 @@ The user's `.env` once had duplicate `MT5_PATH` lines, and the later, wrong one 
   id reuse broke a test once.
 
 ## 12. Testing conventions
-- Tests live in `tests/`: 508 passing after the Dec 2026 brief. The original 21 files (134 at d804147) were:
+- Tests live in `tests/`: 520 passing after the Dec 2026 brief. The original 21 files (134 at d804147) were:
   - test_accounts, test_analyst, test_autopilot, test_brief_extras, test_briefs, test_context_model
   - test_growth, test_journal_sheet, test_knowledge, test_model_d, test_notify, test_playbook
   - test_positions_bot, test_refinements, test_rules, test_small_account, test_source_switch

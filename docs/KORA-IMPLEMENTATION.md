@@ -19,8 +19,8 @@ A stage can have finished code and still be waiting for forward data. When a pro
 <!-- tracker:start -->
 ```
 Tasks: 95 · requirements: 87 · excluded (separate): 0
-By state: BLOCKED 2 · AWAITING EVIDENCE 2 · VERIFIED 91
-Verified (effective, stale proofs excluded): 91/95 (95.8%)
+By state: BLOCKED 1 · AWAITING EVIDENCE 2 · VERIFIED 92
+Verified (effective, stale proofs excluded): 92/95 (96.8%)
 Structure OK: no missing IDs, cycles, false completions or stale proofs.
 ```
 <!-- tracker:end -->
@@ -88,11 +88,48 @@ Each line maps to tasks in `tasks.yaml`. A line is ticked here only when all of 
 
 | ID | Missing prerequisite | Affected tasks | Risk | Safe interim behaviour | What unblocks it | Recommended remedy (owner, effort, cost) | Proof to clear |
 |---|---|---|---|---|---|---|---|
-| B-01 | `Kora-Feedback-Review.md` (161 review IDs) was not supplied | S0.08 | Ideas in the review may be unmapped | Work from the brief alone; the reconciliation stays visible and open | You send the file | You: attach it in chat (1 min, free) | Every ID mapped, excluded with a scope reason, or deferred |
-| B-02 | OpenAI key not yet in `.env` | S6.11 | No real Atlas evidence | Atlas unavailable means Kora's decision stands; reviews are recorded as unavailable | `OPENAI_API_KEY` in `.env`, then `doctor.py` | You: 5 min; spend capped at $0.10 a day / $1 a month | doctor section 4 passes; first real shadow review appears on the Agents page |
+| B-01 | ~~The 161-item review was not supplied~~ **Cleared 19 Dec:** supplied in chat and reconciled (S0.08) | S0.08 | – | – | – | – | `docs/implementation/review_map.yaml`, `tests/test_review_map.py` |
+| B-02 | You say `OPENAI_API_KEY` is already in `.env` on your PC (not checkable from here); no real Atlas review exists yet | S6.11 | No real Atlas evidence until Kora runs with the key | Atlas unavailable means Kora's decision stands; reviews are recorded as unavailable | Kora running on your PC after the update | You: run `doctor.py` once (section 4) | doctor section 4 passes; first real shadow review appears on the Agents page; then your blind checks |
 | B-03 | Notion / Sheets accounts and data scope not approved | S6.08 | Mirrors stay off | The durable local queue and Knowledge page keep everything | Your approval of the workspace, sheet and scope | You choose; both free tiers suffice | Each destination reconciled exactly once by capture ID |
 | B-04 | Real deals for execution matching | S3.12 | Fill-error figures are fixture-only until real deals exist | The report says "no matched trades yet"; no fill claims | Kora running on your PC after the update | None beyond running it | Matched share and counts on Data health from real deals |
 | B-05 | Forward outcomes take time | S5.07, S6.11, the incubator | No candidate can qualify faster | Frozen candidates collect prospective results; nothing is promoted | Time | None | Scheduled review dates in the registry |
+
+## Review reconciliation (S0.08)
+
+The review "Kora and Atlas | Review of the supplied trading-system notes" (18 Dec 2026) has 161 items: A01–A46, B01–B33,
+C01–C21, D01–D46 and E01–E15. Each is mapped in `docs/implementation/review_map.yaml` and checked by
+`tests/test_review_map.py`, which fails if an ID is missing, if a cited file or test doesn't exist, or if a deferral
+has no reason and trigger.
+
+**Result: 134 covered, 17 deferred, 10 excluded.** The third-party returns in the review are never used as targets.
+
+Gaps found during the reconciliation and built in the same change (A27, A28, A29, A31):
+- **A27:** account drawdown is now time-weighted with deposits and withdrawals taken out (`src/governance/drawdown.py`).
+  The flows come from the terminal's read-only deal history. Before this, a deposit could hide a loss and a withdrawal
+  looked like one.
+- **A29:** an optional drawdown pause on the Approvals page. Off by default, because your existing limits stay as they
+  are. When on, new setups stop being eligible (`RISK_DRAWDOWN_PAUSE`); position warnings keep working.
+- **A28:** adding to a position that is already losing is now flagged on Mistakes (`added_to_loser`). Stacking onto a
+  winner isn't flagged. Proposed adds were already blocked (`RISK_EXISTING_POSITION`).
+- **A31:** a bar far outside the market's own range history (above the 99.5th percentile of its past 500 bars and at
+  least 3× the median), or an impossible bar, turns the decision to Watch (`DATA_ABNORMAL_BAR`). Boom/Crash spikes that
+  are normal for those markets don't trigger it.
+
+Deferred, with what is built and what would reopen each:
+
+| ID | Built | Missing | Revisit when |
+|---|---|---|---|
+| A18 | late-entry gate, distance from trigger, delay split | late vs on-time outcome comparison | 30 resolved late-flagged candidates |
+| D10, D24 | the lab's nearby-settings robustness stage | a predeclared grid and tolerance in the preregistration, neighbours counted as trials | before any first approval of a lab-born strategy |
+| D45 | future perturbation, null pipelines, cost shocks, best-cluster removal | time-shift tests, full leave-one-cluster-out | same |
+| D02 | both bounds for ambiguous bars | M1 history | ambiguous bars move results materially |
+| B29 | US release figures with first-seen time (X1) | other data types and countries | a licensed, timestamped source for a hypothesis |
+| A32, A33, A36 | – | exchange crypto, CCXT | you name a venue and a hypothesis |
+| A38, A40, A41, A42, A46 | benchmark: no limit found | TA-Lib, PostgreSQL, Redis, Ubuntu, a VPS provider | a measured bottleneck or downtime |
+| B32, E03, E06 | – | advanced methods, equities | a documented failure or an equity study |
+
+Excluded: A02, B22, B27, C14, C20, E01, E05, E13, E15 (anecdotes, biographies, quotas, equity-insider data and automated
+execution), plus A39 (no framework change: the benchmark found nothing a switch would fix).
 
 ## Evidence index
 
@@ -101,6 +138,7 @@ Each line maps to tasks in `tasks.yaml`. A line is ticked here only when all of 
 | Tracker checker tests | missing ID, cycle, false completion, stale proof are all caught | `tests/test_tracker.py` |
 | Decision traces | the path from bars to backup: eligible, blocked and adverse; reproducible by fingerprint | `docs/implementation/traces/*.json`, `scripts/trace_decision.py`, `tests/test_trace.py` |
 | Test isolation | tests can't write into `data/trades.db` | `tests/conftest.py`, `tests/test_trace.py` |
+| Review reconciliation | all 161 review items mapped to proof, deferred with a trigger, or excluded with a reason; evidence must exist | `docs/implementation/review_map.yaml`, `tests/test_review_map.py`, `tests/test_review_gaps.py` |
 | Final boundary checks | old records readable after migration, no order path, no self-eligible strategy, providers fail safe | `tests/test_final_boundary.py`, `tests/fixtures/db_3ecc609.sql` |
 | UI audit | 1280/390/320 px: no overflow or JS errors, keyboard focus rings, axis labels, offline notice, chart in 1 action, feedback in 2 | `scripts/ui_audit.js`, `docs/implementation/ui_audit.md`, `docs/implementation/screens/` |
 | Load benchmark | scan delay, memory, DB contention, storage growth, queue age and spend with everything running at once | `scripts/bench_load.py`, `docs/implementation/bench_load.md`, `tests/test_bench.py` |
@@ -156,6 +194,7 @@ Not automated (stated on the page too):
 | 2026-12-19 | 4333876 + S6 work | S6.01–S6.07, S6.09, S6.10 verified; 476 tests. Random sample of rejects (keyed hash, fixed before review, weighted 1/p); blind adjudication page with error classes; selection-weighted, day-clustered metrics; routing-narrowing proposals decided by a person; agreement never boosts; feedback links + versioned note corrections; mirror restore, reconnect, idempotency, conflicts; secrets, broker ids and held-out results scrubbed; cause classification for every resolved review; five-check retraining gate | S6.08 (your approval), S6.11 (needs the OpenAI key + your blind checks) | the cause classifier sees regime only when the signal context stored one | none (classification and metrics are free) | S7.01 |
 | 2026-12-19 | 45bdee9 + S7 work | S7.01–S7.10 and X1–X4 verified; 499 tests. Today: top position warning, pause, feed age, first blocker (a quiet day is valid). Workspace: optional 5M, "Known at" view of what was known then (current decision hidden), confirmation/expiry/distance, hypothetical vs actual lines. Research: frozen candidates, failed checks, history, prior failures, sample and range instead of a bare percentage. Positions → Costs and process: actual/demo/paper/shadow kept apart. Knowledge: note → decision → critique → experiment → resolution. Review cadences. Load benchmark (no infrastructure change justified). X1 BLS actual figures with first-seen time; X2 VPS guide; X3 backfill test found and fixed a rate-limit wait that used up a page; X4 UI audit at 1280/390/320 found and fixed missing focus rings, no offline notice, an empty note bar and a sparse 320 px time axis | none new | BLS live polling not exercised here (the sandbox IP had hit BLS's daily limit); benchmark ran on the build container, not the PC | BLS free; optional free BLS key | S8.01 |
 | 2026-12-19 | 554975e + S8 work | S8.01–S8.05 verified; 508 tests. Three reproducible traces (eligible, blocked, adverse) with fingerprints; a pre-brief database (3ecc609) opens, migrates additively, keeps its rows and renders the hub; no order path; no self-eligible strategy; missing providers fail safe. Sign-off lines now tick from the tracker. Final report, readiness verdicts and PC commands added | S0.08 (review file), S6.08 (your approval) | S3.12 and S6.11 wait for your PC's deals and the OpenAI key; nothing was measured on your PC | none | your Sunday audit (see Next evidence review) |
+| 2026-12-19 | ed8da22 + S0.08 work | S0.08 verified; 520 tests. All 161 review items mapped in `docs/implementation/review_map.yaml`: 134 covered with proof, 17 deferred with a reason and trigger, 10 excluded with a scope reason. Four gaps built: flow-adjusted drawdown (deposits and withdrawals removed) with an opt-in drawdown pause (off by default, set with a reason), an averaging-down mistake flag, an abnormal-bar check from each market's own history (WATCH), and the role map's wrong file names fixed | S6.08 (your approval) | the drawdown needs MT5 balance deals and equity readings from your PC; nothing measured there yet | none | S6.11 once Atlas has run on your PC |
 
 ## Final report (Step 8)
 
@@ -231,8 +270,8 @@ the same fingerprint.
 |---|---|
 | **Verified, already existed** | analysis-only boundary; fail-closed decisions; human-only approval scoped to a version; kill switch; finished bars only; rejected candidates kept; backups with a daily restore test |
 | **Implemented and tested here** | authorship and blind reviews, required reviews, pause with position warnings kept (S1); as-of inputs, replay isolation, parent IDs, outcome vocabulary (S2); per-leg execution ledger, signed fill error, ambiguity bounds (S3); preregistration, fingerprints, protected holdout, incubator, multiple-testing control (S4); XAUUSD 4H/1H/15m study run (S5); random reject sampling, blind adjudication, weighted metrics, cause classification, feedback links and corrections (S6); Today, workspace, research, costs and knowledge surfaces, review cadences, load benchmark, UI audit (S7); release figures, VPS guide, backfill, mobile pass (X1–X4); final traces and boundary checks (S8) |
-| **Awaiting outside evidence** | S3.12 real matched fills (needs Kora running on your PC with real deals); S6.11 Atlas paired evidence (needs `OPENAI_API_KEY` and your blind checks); S5 forward results for frozen candidates (needs time) |
-| **Blocked on you** | S0.08 the 161-item review file (`Kora-Feedback-Review.md`) was never attached; S6.08 approval of a Notion workspace / Google Sheet and the data scope |
+| **Awaiting outside evidence** | S3.12 real matched fills (needs Kora running on your PC with real deals); S6.11 Atlas paired evidence (the key is in your `.env`; needs Kora running on the PC, then your blind checks); S5 forward results for frozen candidates (needs time) |
+| **Blocked on you** | S6.08 approval of a Notion workspace / Google Sheet and the data scope |
 | **Deferred (not in this brief)** | a VPS purchase; moving research into its own process (only if the benchmark on your PC shows scan slippage); a paid data source |
 
 ### Readiness verdict per capability
@@ -278,7 +317,8 @@ Restore, if ever needed: `py -3.13 scripts/backup_kora.py --restore <snapshot> -
 
 ### Settings and access (names only, values stay in `.env`)
 
-- `OPENAI_API_KEY` (optional `KORA_ATLAS_MODEL`): turns on Atlas in shadow, capped at $0.10 a day / $1 a month.
+- `OPENAI_API_KEY` (optional `KORA_ATLAS_MODEL`): already in your `.env`; Atlas runs in shadow, capped at $0.10 a day / $1 a month.
+- Approvals page → **Pause at a drawdown** (`governance.drawdown_pause_pct`, default 0 = off): new, from the review (A29).
 - `BLS_API_KEY` (optional, free): raises the BLS limit from 25 to 500 requests a day. Without it Kora uses at most 12.
 - `NOTION_TOKEN`, `KORA_NOTION_DB`, `KORA_SHEET_ID`, `GOOGLE_SHEETS_TOKEN`: only after you approve the workspace and scope.
 - Settings → Atlas: `reject_sample_rate` (default 0.10, max 0.5) and `reject_max_day` (default 4).

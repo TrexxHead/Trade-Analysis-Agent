@@ -203,7 +203,9 @@ def test_budget_or_outage_leaves_kora_alone(tmp_path):
 
 def test_pick_samples_watchlist_plans_and_skips_closed_markets(tmp_path):
     conn = _db(tmp_path)
-    s = {"atlas": {**OR.DEFAULTS, "sample_per_day": 1}}
+    # the random reject sample uses a random salt per database; it is tested on its own in test_atlas_eval, and left
+    # on here it would pick a reject about 1 time in 10, making this watchlist test flaky
+    s = {"atlas": {**OR.DEFAULTS, "sample_per_day": 1, "reject_sample_rate": 0.0}}
     rep, _ = _rep(P.WATCH, sid="a")
     assert len(OR.pick(conn, s, rep, ["XAUUSD"], NOW)) == 1
     assert OR.pick(conn, s, rep, ["V75"], NOW) == []                       # not on your watchlist: not sampled

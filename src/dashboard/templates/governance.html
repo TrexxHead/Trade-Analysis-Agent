@@ -30,6 +30,12 @@
       <div style="display:flex;gap:8px;align-items:center"><input class="field" id="gov-lc" type="number" min="0" max="72" step="1" style="width:84px" value="{{ (gov_settings.loss_cooldown_h or 0)|int }}"><span class="faint">h</span><button class="obtn" id="gov-lc-save">Save</button></div>
     </div>
     <div class="gov-lim-row">
+      <div><div style="font-weight:600;font-size:13.5px">Pause at a drawdown</div>
+        <div class="note">Optional. When your live account is this far below its high, new setups stop being eligible until it recovers. Deposits and withdrawals are taken out, so they never count as gains or losses. Position warnings keep working. 0 = off.</div>
+        <div class="note" id="gov-dd-now">Now: {% if drawdown and drawdown.drawdown is not none %}<b>{{ '%.1f'|format(drawdown.drawdown * 100) }}%</b> below the high ({{ drawdown.basis }}; {{ drawdown.points }} equity readings){% else %}not measurable yet ({{ (drawdown or {}).get('basis') or 'no equity history' }}){% endif %}</div></div>
+      <div style="display:flex;gap:8px;align-items:center"><input class="field" id="gov-dd" type="number" min="0" max="50" step="0.5" style="width:84px" value="{{ gov_settings.drawdown_pause_pct or 0 }}" aria-label="Drawdown limit in percent"><span class="faint">%</span><button class="obtn" id="gov-dd-save">Save</button></div>
+    </div>
+    <div class="gov-lim-row">
       <div><div style="font-weight:600;font-size:13.5px">Pause new setup alerts</div>
         <div class="note">Holds new setup alerts until you resume. Kora keeps scanning, recording and reviewing in shadow, and warnings about your open positions keep coming. An <b>emergency</b> pause can only be lifted here, with a reason.</div>
         {% for p in pauses %}<div class="gov-pause"><span class="chip a">{{ PZ.describe(p) }}</span>
@@ -183,6 +189,11 @@
   if (lcs) lcs.onclick = async () => {
     const h = Number(document.getElementById('gov-lc').value || 0);
     if (await policy({ loss_cooldown_h: h }, `Set the cooldown after a losing live trade to ${h} h? Reason:`)) location.reload();
+  };
+  const dds = document.getElementById('gov-dd-save');
+  if (dds) dds.onclick = async () => {
+    const v = Number(document.getElementById('gov-dd').value || 0);
+    if (await policy({ drawdown_pause_pct: v }, v ? `Pause new setups when the live account is ${v}% below its high? Reason:` : 'Switch the drawdown pause off? Reason:')) location.reload();
   };
   for (const b of document.querySelectorAll('.gov-act')) {
     b.onclick = async () => {

@@ -36,11 +36,18 @@ def resolve(bars: list[dict], p: dict) -> dict | None:
         return {"status": "invalid", "legacy_status": "not_filled", "net_r": None, "outcome": cons.as_dict()}
     if not cons.final:
         return None
-    return {"status": cons.status, "legacy_status": LEGACY_STATUS[cons.status], "net_r": cons.net_r,
+    alt_r = None
+    if cons.ambiguous:            # S3.02: the target-first alternative bound, kept beside the conservative result
+        from src.sim.engine import costs_for, simulate
+        alt = simulate(bars, intent_for(p), costs_for("conservative", p.get("spread_at_signal"), p.get("atr_at_signal")),
+                       tie="target")
+        alt_r = alt.net_r if alt.final else None
+    return {"net_r_alt": alt_r if cons.ambiguous else cons.net_r, "status": cons.status, "legacy_status": LEGACY_STATUS[cons.status], "net_r": cons.net_r,
             "gross_r": cons.gross_r, "cost_r": cons.cost_r, "net_r_observed": res["observed"].net_r,
             "net_r_severe": res["severe"].net_r, "mfe_r": cons.mfe_r, "mae_r": cons.mae_r, "ambiguous": cons.ambiguous,
             "cost_known": cons.cost_known, "fill_time": cons.fill_time, "fill_price": cons.fill_price,
-            "exit_time": cons.exit_time, "exit_reason": cons.exit_reason, "outcome": cons.as_dict()}
+            "exit_time": cons.exit_time, "exit_reason": cons.exit_reason,
+            "outcome": {**cons.as_dict(), "net_r_alt": alt_r if cons.ambiguous else cons.net_r}}
 
 
 def store_plan_outcome(conn, plan_id: int, o: dict) -> None:

@@ -238,7 +238,8 @@ def test_every_table_is_in_the_data_dictionary(tmp_path):
     import src.agents.ledger as AG
     import src.governance.authorship as AU
     import src.governance.pause as PZ
-    for m in (L, E, F, AG, AU, PZ):
+    import src.governance.execution as EXE
+    for m in (L, E, F, AG, AU, PZ, EXE):
         m.ensure(c)
     P._schema(c)
     names = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")} - {"sqlite_sequence"}

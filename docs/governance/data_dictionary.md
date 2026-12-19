@@ -30,6 +30,9 @@ The schema comes from a fresh database; regenerate it with the snippet at the en
 | `gov_instruments` | The instrument registry: symbol, aliases, asset class, session time zone, hours, feeds, digits | Refreshed at service start. |
 | `gov_spread_obs` | Spread observations (bid/ask/spread per market and time) | Append-only. Used for cost estimates. |
 | `gov_trade_links` | Links your trades to the signal they matched, with how (manual or auto), the entry difference in R and the minutes after | Append-only. **Private** (it holds your trades). |
+| `exec_legs` | S3: one row per broker deal (entry, partial exit, exit, close-by, reversal): intent and parent IDs, side, account kind, expected / paper / actual price and what "expected" meant, decision and delivery quotes, fees, swap, currency, tick value, planned price and cash risk, the simulator's allowance, match method and quality | Append-only (no update, no delete). **Private.** Ticket, order and position numbers are never stored, only keyed hashes (`ref_hash`, `position_hash`, `trade_id_hash`; the salt is kv `exec_ref_salt`). |
+| `exec_investigations` | S3: open/close events for a segment whose fill tail beat the simulator's allowance materially | Append-only. Closing needs an actor and a reason. |
+| `exec_calibrations` | S3: versioned cost assumptions per segment; each supersedes the previous one, which stays | Append-only. Kora may only raise an assumption; lowering needs you. |
 | `gov_scan_stats` | Per-scan counts and duration | For the audit and health. |
 | `gov_authorship` | Who authored and contributed to each hypothesis or strategy scope (Kora, Atlas, you, external), so the right reviewer challenges it (S1) | Append-only. |
 | `gov_pause_events` | Every alert pause and resume: when, scope (everything, one market, one setup), manual or emergency, who, why | Append-only. The pause state is derived from it, so it survives restarts. |

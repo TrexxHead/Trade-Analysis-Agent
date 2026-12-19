@@ -621,10 +621,21 @@ def data_page():
     cov = Q.coverage({m["code"]: m for m in instruments()}, hours=hours)
     codes = sorted({r["code"] for r in cov} | set(watchlist_codes(get_settings(conn))))
     spreads = {c: RG.spread_summary(conn, c) for c in codes}
+    ex, ex_inv = _execution(conn)
     return render_template("data.html", active="data", health=HL.health(conn), cov=cov, incidents=RG.incidents(conn, limit=60),
                            spreads={c: s for c, s in spreads.items() if s.get("n")}, versions=RG.versions(conn, limit=60),
                            links=RG.plan_vs_actual(conn, 40), insts=RG.instruments(conn), up=_uptime(conn),
-                           markets=_markets_now(conn, hours))
+                           markets=_markets_now(conn, hours), ex=ex, ex_inv=ex_inv)
+
+
+def _execution(conn):
+    """S3.08: execution quality report (read-only), or an explicit empty state."""
+    from src.governance import execution as EX
+    try:
+        return EX.report(conn), EX.investigations(conn, open_only=True)
+    except Exception as e:
+        return {"legs": 0, "days": 90, "source": "your read-only MT5 deal history", "segments": [],
+                "empty_reason": f"Execution report unavailable: {e}"}, []
 
 
 def _markets_now(conn, hours: dict) -> list[dict]:
@@ -1026,7 +1037,7 @@ def lab():
     return render_template("lab.html", active="lab", pacct=acct, stats=stats, curve=D.svg_path(curve),
                            open_trades=[t for t in allp if t["status"] in ("open", "pending")][:60],
                            closed=[t for t in allp if t["status"] not in ("open", "pending")][:60],
-                           policies=paper.policy_stats(conn), edge=edge, log=log,
+                           policies=paper.policy_stats(conn), practice_note=paper.PRACTICE_NOTE, edge=edge, log=log,
                            best=kv_get(conn, "best_policy"), auto_off=kv_get(conn, "auto_disabled", {}) or {},
                            trained_at=kv_get(conn, "trained_at"), trained_engine=kv_get(conn, "trained_engine"),
                            policy_names=paper.POLICIES)

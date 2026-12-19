@@ -1090,6 +1090,8 @@ class KoraService:
             from src.governance import registry as RG
             reg = AC.registry(self.conn)
             RG.link_trades(self.conn, get_trades(self.conn), D.symbol_to_code(), lambda a: AC.kind(reg, a))
+            from src.governance import execution as EX      # S3: per-leg fill quality from your read-only deals
+            EX.sync(self.conn, get_trades(self.conn), D.symbol_to_code(), lambda a: AC.kind(reg, a))
         except Exception as e:
             print(f"brief follow-through update failed: {e}", file=sys.stderr)
 

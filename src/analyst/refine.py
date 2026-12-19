@@ -162,7 +162,7 @@ def auto_tune(conn) -> list[str]:
             auto[f"{code}:{setup}"] = {"at": _now().isoformat(), "n": len(rs), "expectancy": round(exp, 2)}
             changed.append(f"{setup} on {code}")
             add_decision(conn, f"AUTO-TUNE — stopped looking for {setup.replace('_', ' ')} on {code}", "a",
-                         f"Forward paper results: {len(rs)} trades averaging {exp:+.2f}R, below the {CUTOFF_R}R cut-off. "
+                         f"Quote-sampled practice results (not P1 evidence): {len(rs)} trades averaging {exp:+.2f}R, below the {CUTOFF_R}R cut-off. "
                          f"Kora switched it off; turn it back on in Settings → Setups per instrument if you disagree.", code=code)
     if changed:
         cur = kv_get(conn, "settings", {}) or {}
@@ -181,7 +181,7 @@ def best_policy(conn) -> dict | None:
     if not prev or prev.get("policy") != top["policy"]:
         others = ", ".join(f"{s['name']} {s['expectancy']:+.2f}R" for s in stats if s is not top)
         add_decision(conn, f"INSIGHT — best trade management so far: {top['name']}", "b",
-                     f"Across {top['n']} paper trades, {top['name']} averaged {top['expectancy']:+.2f}R per trade "
+                     f"Across {top['n']} practice paper trades (quote-sampled, not P1 evidence), {top['name']} averaged {top['expectancy']:+.2f}R per trade "
                      f"({top['win_rate']:.0f}% winners) vs {others}.")
     kv_set(conn, "best_policy", {k: top[k] for k in ("policy", "name", "n", "expectancy", "win_rate")})
     return top

@@ -252,6 +252,7 @@ def fetch_trades(date_from: datetime, date_to: datetime) -> list[dict]:
         "positionId": str(d.position_id) if d.position_id else None, "time": _iso(d.time),
         "symbol": d.symbol, "volume": d.volume, "price": d.price, "profit": d.profit,
         "commission": d.commission, "swap": d.swap,
+        "fee": getattr(d, "fee", 0), "reason": getattr(d, "reason", None),   # S3: stop/target fills are told apart
     } for d in deals]
     acct = account()
     return group_into_trades(str(acct.get("login", "mt5")), mapped)

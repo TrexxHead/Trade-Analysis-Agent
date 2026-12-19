@@ -783,9 +783,9 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: f026e173ba06c2f6
-    rev: b7d1ef3
-    env: Linux sandbox, Python 3.13.18
+    hash: 82cb57395ba24de4
+    rev: c0c2189
+    env: re-verified after S3 edits; full suite 411 passed
     date: '2026-12-19'
 - id: S1.10
   stage: S1
@@ -805,9 +805,9 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 21ea639b4c4f70e7
-    rev: b7d1ef3
-    env: Linux sandbox, Python 3.13.18
+    hash: 4f6a2a38a760565e
+    rev: c0c2189
+    env: re-verified after S3 edits; full suite 411 passed
     date: '2026-12-19'
 - id: S1.11
   stage: S1
@@ -827,9 +827,9 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 21ea639b4c4f70e7
-    rev: b7d1ef3
-    env: Linux sandbox, Python 3.13.18
+    hash: 4f6a2a38a760565e
+    rev: c0c2189
+    env: re-verified after S3 edits; full suite 411 passed
     date: '2026-12-19'
 - id: S1.12
   stage: S1
@@ -878,9 +878,9 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: ca660639040efb8a
-    rev: 39f1ed9
-    env: linux container, python3, sandbox fixtures; full suite 392 passed
+    hash: 0bfdc82a24aff878
+    rev: c0c2189
+    env: re-verified after S3 edits; full suite 411 passed
     date: '2026-12-19'
 - id: S2.02
   stage: S2
@@ -1050,9 +1050,9 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: a74ea8ae7fe1bcda
-    rev: 39f1ed9
-    env: linux container, python3, sandbox fixtures; full suite 392 passed
+    hash: 1499930bd0eede6c
+    rev: c0c2189
+    env: re-verified after S3 edits; full suite 411 passed
     date: '2026-12-19'
 - id: S2.09
   stage: S2
@@ -1104,78 +1104,264 @@ tasks:
   title: Inventory and unify remaining simulator consumers
   needs:
   - S0.06
-  status: OPEN
+  status: VERIFIED
   acceptance: consumer list; legacy quote-paper labelled
+  evidence:
+  - tests/test_execution.py::test_quote_sampled_paper_is_practice_not_evidence
+  - docs/implementation/execution.md
+  paths:
+  - src/analyst/paper.py
+  - src/backtest/engine.py
+  - src/backtest/report.py
+  - docs/implementation/execution.md
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 92901408e63388c8
+    rev: c0c2189
+    env: linux container, python3, fixtures; full suite 411 passed
+    date: '2026-12-19'
 - id: S3.02
   stage: S3
   title: Conservative and alternative bounds for ambiguous bars
   needs:
   - S3.01
-  status: OPEN
+  status: VERIFIED
   acceptance: bounds test
+  evidence:
+  - tests/test_execution.py::test_ambiguous_bar_reports_both_bounds
+  paths:
+  - src/sim/engine.py
+  - src/governance/forward.py
+  - src/governance/evidence.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 3ecf0a6e5046a9f6
+    rev: c0c2189
+    env: linux container, python3, fixtures; full suite 411 passed
+    date: '2026-12-19'
 - id: S3.03
   stage: S3
   title: Execution realism inventory (what the simulator models and doesn't)
   needs:
   - S3.01
-  status: OPEN
+  status: VERIFIED
   acceptance: docs table + tests for modelled items
+  evidence:
+  - docs/implementation/execution.md
+  - tests/test_execution.py::test_gap_through_stop_is_measured_not_assumed
+  - tests/test_execution.py::test_scale_out_and_overshoot_are_modelled
+  paths:
+  - docs/implementation/execution.md
+  - src/sim/engine.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 0af923d8a88d4512
+    rev: c0c2189
+    env: linux container, python3, fixtures; full suite 411 passed
+    date: '2026-12-19'
 - id: S3.04
   stage: S3
   title: Per-leg execution ledger (append-only, pseudonymised refs)
   needs:
   - S3.01
-  status: OPEN
+  status: VERIFIED
   acceptance: schema + append-only test
+  evidence:
+  - tests/test_execution.py::test_ledger_is_append_only
+  - tests/test_execution.py::test_duplicates_are_one_leg_and_no_broker_identifiers_are_stored
+  paths:
+  - src/governance/execution.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: db458a71ef7ca6de
+    rev: c0c2189
+    env: linux container, python3, fixtures; full suite 411 passed
+    date: '2026-12-19'
 - id: S3.05
   stage: S3
   title: Leg building from read-only deals with honest matching
   needs:
   - S3.04
-  status: OPEN
+  status: VERIFIED
   acceptance: tests
+  evidence:
+  - tests/test_execution.py::test_partial_exits_vwap_gap_and_no_invented_fills
+  - tests/test_execution.py::test_account_mismatch_unmatched_and_ambiguous_match_go_to_review
+  - tests/test_execution.py::test_reversal_deal_is_always_review
+  paths:
+  - src/governance/execution.py
+  - src/ingest/mt5_local.py
+  - src/analyst/service.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: c66a5fa430b06336
+    rev: c0c2189
+    env: linux container, python3, fixtures; full suite 411 passed
+    date: '2026-12-19'
 - id: S3.06
   stage: S3
   title: Signed adverse fill error, conversion, R, VWAP
   needs:
   - S3.05
-  status: OPEN
+  status: VERIFIED
   acceptance: fixtures
+  evidence:
+  - tests/test_execution.py::test_signed_adverse_error_plus_plus_minus_unknown
+  - tests/test_execution.py::test_tick_value_conversion_and_missing_risk
+  - tests/test_execution.py::test_vwap_and_intent_totals_count_each_leg_once
+  paths:
+  - src/governance/execution.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: db458a71ef7ca6de
+    rev: c0c2189
+    env: linux container, python3, fixtures; full suite 411 passed
+    date: '2026-12-19'
 - id: S3.07
   stage: S3
   title: Delay separation vs combined implementation shortfall
   needs:
   - S3.06
-  status: OPEN
+  status: VERIFIED
   acceptance: test
+  evidence:
+  - tests/test_execution.py::test_delay_is_separated_when_known_and_combined_otherwise
+  paths:
+  - src/governance/execution.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: db458a71ef7ca6de
+    rev: c0c2189
+    env: linux container, python3, fixtures; full suite 411 passed
+    date: '2026-12-19'
 - id: S3.08
   stage: S3
   title: Execution report by segment with support warnings
   needs:
   - S3.06
-  status: OPEN
+  status: VERIFIED
   acceptance: test + Data health section
+  evidence:
+  - tests/test_execution.py::test_report_support_warnings_then_investigation_then_versioned_recalibration
+  - tests/test_execution.py::test_data_health_page_shows_execution_section
+  - tests/test_execution.py::test_empty_report_says_why
+  paths:
+  - src/governance/execution.py
+  - src/dashboard/templates/data.html
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 7ae040c5d835cf4a
+    rev: c0c2189
+    env: linux container, python3, fixtures; full suite 411 passed
+    date: '2026-12-19'
 - id: S3.09
   stage: S3
   title: Investigations on tail violations; versioned recalibration
   needs:
   - S3.08
-  status: OPEN
+  status: VERIFIED
   acceptance: test
+  evidence:
+  - tests/test_execution.py::test_report_support_warnings_then_investigation_then_versioned_recalibration
+  paths:
+  - src/governance/execution.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: db458a71ef7ca6de
+    rev: c0c2189
+    env: linux container, python3, fixtures; full suite 411 passed
+    date: '2026-12-19'
 - id: S3.10
   stage: S3
   title: Execution fixtures from the brief
   needs:
   - S3.06
-  status: OPEN
+  status: VERIFIED
   acceptance: tests/test_execution.py
+  evidence:
+  - tests/test_execution.py
+  paths:
+  - tests/test_execution.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 5518db1f69d508f9
+    rev: c0c2189
+    env: linux container, python3, fixtures; full suite 411 passed
+    date: '2026-12-19'
 - id: S3.11
   stage: S3
   title: All simulator consumers identical on a fixed input
   needs:
   - S3.01
-  status: OPEN
+  status: VERIFIED
   acceptance: tests/test_sim_consumers.py
+  evidence:
+  - tests/test_sim_consumers.py::test_forward_resolver_matches_the_engine
+  - tests/test_sim_consumers.py::test_market_intent_identical_in_every_consumer
+  paths:
+  - tests/test_sim_consumers.py
+  - src/governance/forward.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 5d649aa860448d75
+    rev: c0c2189
+    env: linux container, python3, fixtures; full suite 411 passed
+    date: '2026-12-19'
 - id: S3.12
   stage: S3
   title: Real matched coverage from your MT5 deals
@@ -1185,6 +1371,8 @@ tasks:
   owner: jowayne
   next: update and run Kora on the PC; report shows matched share
   acceptance: report from real data
+  next_action: 'On the PC: let the service run its trade sync, then open Data health → Execution quality; record the matched
+    share and legs here.'
 - id: S4.01
   stage: S4
   title: Hypothesis preregistration enforced before formal tests

@@ -93,3 +93,18 @@ def test_commission_is_charged_in_r():
     a = E.simulate(c, it, E.Costs(spread=0.0))
     b = E.simulate(c, it, E.Costs(spread=0.0, commission=0.1))
     assert a.final and round(a.net_r - b.net_r, 6) == 0.1
+
+
+@pytest.mark.parametrize("i,direction", [(60, "long"), (90, "short"), (222, "short")])
+def test_forward_resolver_matches_the_engine(i, direction):
+    """S3.11: the forward (evidence) resolver gives the engine's conservative result for the same plan."""
+    from src.governance import forward as FW
+    c = _candles()
+    sign = 1 if direction == "long" else -1
+    entry = c[i]["close"]
+    stop, tp = entry - sign * 1.2, entry + sign * 2.4
+    plan = {"direction": direction, "entry_type": "market", "entry": entry, "stop": stop, "tp1": tp,
+            "known_at": c[i]["time"], "created_at": c[i]["time"], "spread_at_signal": 0.1, "atr_at_signal": 0.8}
+    ref = E.simulate(c, E.Intent(direction, "market", entry, stop, tp, c[i]["time"]), E.costs_for("conservative", 0.1, 0.8))
+    o = FW.resolve(c, plan)
+    assert o is not None and o["net_r"] == ref.net_r and o["fill_time"] == ref.fill_time and o["exit_reason"] == ref.exit_reason

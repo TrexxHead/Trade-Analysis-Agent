@@ -19,8 +19,8 @@ A stage can have finished code and still be waiting for forward data. When a pro
 <!-- tracker:start -->
 ```
 Tasks: 95 · requirements: 87 · excluded (separate): 0
-By state: OPEN 61 · BLOCKED 2 · AWAITING EVIDENCE 2 · VERIFIED 30
-Verified (effective, stale proofs excluded): 30/95 (31.6%)
+By state: OPEN 50 · BLOCKED 2 · AWAITING EVIDENCE 2 · VERIFIED 41
+Verified (effective, stale proofs excluded): 41/95 (43.2%)
 Structure OK: no missing IDs, cycles, false completions or stale proofs.
 ```
 <!-- tracker:end -->
@@ -124,3 +124,4 @@ Pricing date: 19 Dec 2026 (USD). "Existing" means something you already have; fi
 | 2026-12-19 | 3ecc609 + S0 work | (see tracker) | B-01..B-05 | PC-only measurements unknown | none | S1.06 |
 | 2026-12-19 | 39f1ed9 (S1) | S1.01–S1.12 verified; 375 tests | none new | Atlas live behaviour only mock-tested | none | S2.01 |
 | 2026-12-19 | 39f1ed9 + S2 work | S2.01–S2.10 verified; 392 tests. Fixed a real leak: `closed_bars()` dropped only the last bar, so a replay given future bars could see them | none new | old candles (no `available_at`) replay only under a stated arrival assumption, or are excluded in strict mode | none | S3.01 |
+| 2026-12-19 | c0c2189 + S3 work | S3.01–S3.11 verified; 411 tests. Execution ledger per leg from read-only deals, signed adverse error, delay split, report on Data health, investigations, versioned recalibration, ambiguity bounds. Quote-sampled paper and the scripts-only backtester labelled as not evidence | S3.12 awaits your PC's deal history | deal `reason` (SL/TP) assumed present in MT5 history; manual closes have no expected price | none | S4.01 |

@@ -16,6 +16,7 @@ while anything is unresolved.
 from __future__ import annotations
 
 import hashlib
+import re
 import os
 import subprocess
 from datetime import date
@@ -235,3 +236,24 @@ def mark(data: dict, tid: str, status: str, evidence: list[str] | None = None, p
                 t.pop("proof", None)
             return t
     raise KeyError(tid)
+
+
+def _expand(ref: str) -> list[str]:
+    """'S1.02–S1.05' -> S1.02, S1.03, S1.04, S1.05 (same stage, two-digit numbers); 'S3.12' -> [S3.12]."""
+    m = re.fullmatch(r"(S\d+)\.(\d+)\s*[–-]\s*(?:S\d+\.)?(\d+)", ref.strip())
+    if m:
+        return [f"{m.group(1)}.{n:02d}" for n in range(int(m.group(2)), int(m.group(3)) + 1)]
+    return [ref.strip()]
+
+
+def signoff(text: str, data: dict, res: dict | None = None) -> str:
+    """Tick a sign-off line '- [ ] ... *(S1.02–S1.05, S1.08)*' only when every task it names is effectively VERIFIED
+    (stale proofs don't count); untick it otherwise. Lines naming an unknown ID stay unticked."""
+    stale = set((res or {}).get("stale") or [])
+    st = {t.get("id"): t.get("status") for t in data.get("tasks") or []}
+
+    def one(m):
+        ids = [i for part in m.group(3).split(",") for i in _expand(part)]
+        ok = bool(ids) and all(st.get(i) == "VERIFIED" and i not in stale for i in ids)
+        return f"{m.group(1)}[{'x' if ok else ' '}]{m.group(2)}*({m.group(3)})*"
+    return re.sub(r"^(- )\[[ x]\](.*?)\*\(((?:S\d+\.\d+[^)]*))\)\*", one, text, flags=re.M)

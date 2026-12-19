@@ -3,6 +3,7 @@
   "synthetic": true,
   "head_status": "WATCH",
   "final_status": "WATCH",
+  "fingerprint": "68e5abf63242138c",
   "steps": [
     {
       "step": "fixture",
@@ -32,7 +33,7 @@
         "SCOPE_NOT_APPROVED"
       ],
       "signal_id": "ec4696f615070056",
-      "decision_id": "970a1939e1504fbf99ac77a2d49e0637",
+      "decision_id": "20ffa87e7c734a49a345fb555839041e",
       "policy_version": "P1-2026.12",
       "engine_version": "sim-1.0",
       "evaluated_at": "2026-12-16T14:00:00+00:00",
@@ -94,9 +95,27 @@
       "cost_r": 0.0588
     },
     {
+      "step": "cause",
+      "inputs": {
+        "outcome_r": 1.5098,
+        "data_incidents": 0,
+        "quality_ok": true,
+        "setup_n": 3
+      },
+      "cause": "unresolved",
+      "supported": null,
+      "evidence": [
+        "no data, cost, execution or regime evidence; the setup's record is too short to call it normal"
+      ]
+    },
+    {
       "step": "feedback",
-      "capture_id": "fb_2bbeea5b2fa5",
-      "linked_signal": "ec4696f615070056"
+      "capture_id": "fb_e77bd16bb3ca",
+      "linked_signal": "ec4696f615070056",
+      "links": [
+        "decision_id",
+        "reviewer"
+      ]
     },
     {
       "step": "backup",

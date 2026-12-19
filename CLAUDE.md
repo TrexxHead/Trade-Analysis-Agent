@@ -123,7 +123,7 @@ He pastes errors back verbatim, so read them carefully.
 
 ```bash
 pip install -r requirements.txt           # requirements-optional.txt has extras
-python3 -m pytest -q                      # 338 tests after Atlas (134 at d804147), about 50 s
+python3 -m pytest -q                      # 508 tests after the Dec 2026 brief (338 after Atlas), about 55 s
 python3 scripts/run_dashboard.py --port 5000
 KORA_DATA_SOURCE=sim python3 scripts/run_kora.py   # sandbox: no MT5 here, use sim or the Deriv feed
 ```
@@ -455,6 +455,7 @@ jumbled old comments; they are harmless.
 - **Alerts:** TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, KORA_TELEGRAM_CHAT, KORA_WEBHOOK_URL, NTFY_SERVER, NTFY_TOPIC
 - **Email:** BRIEF_EMAIL_TO, SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD
 - **Feedback mirrors (optional, off by default):** NOTION_TOKEN, KORA_NOTION_DB, KORA_SHEET_ID, GOOGLE_SHEETS_TOKEN
+- **Release figures (optional, free):** BLS_API_KEY (raises the BLS limit from 25 to 500 requests a day)
 
 The user's `.env` once had duplicate `MT5_PATH` lines, and the later, wrong one won. If MT5 won't connect, suspect that first.
 
@@ -564,14 +565,43 @@ The user's `.env` once had duplicate `MT5_PATH` lines, and the later, wrong one 
   - Never sent to OpenAI: account number, server, balance/equity in money, position values, journal notes (tested).
 - **Env names added:** OPENAI_API_KEY, KORA_ATLAS_MODEL.
 
+## 9d. The implementation brief (Dec 19, 2026): PR #6, branch `claude/happy-bardeen-pfyf23`
+- **The user uploaded** "Kora and Atlas | Incremental implementation brief" and asked for four extras alongside it
+  (X1 actual release figures, X2 VPS guide, X3 more history depth, X4 mobile polish). Steps 0–8 are done in code.
+- **Tracker (read first in any follow-up):** `docs/KORA-IMPLEMENTATION.md` (status, blockers, evidence index, cost
+  register, review cadences, session log, final report with readiness verdicts) and `docs/implementation/tasks.yaml`.
+  Check with `python3 scripts/check_implementation.py`; after a full-suite pass, `--stamp IDs` then `--write`
+  (doc edits make doc-backed proofs stale: write first, stamp after, re-check). Only VERIFIED counts; sign-off lines
+  tick themselves from the tracker. 91/95 verified; open: S0.08 (the 161-item review file was never attached),
+  S6.08 (Notion/Sheets approval), S3.12 (real MT5 deals), S6.11 (OpenAI key + blind checks).
+- **New modules by step:**
+  - S1 `src/governance/authorship.py`, `pause.py` (global scope `"*"`; position warnings keep working), `presentation.py`.
+  - S2 candle arrival time and revisions in `src/store/candles.py` (`load_as_of`), `src/governance/outcomes.py`.
+  - S3 `src/governance/execution.py`: per-leg, read-only execution ledger, signed adverse fill error, investigations.
+  - S4 `src/governance/protect.py` (preregistration, fingerprints, reserved holdouts, `candidates_view`),
+    `incubator.py`, `evaluate.py`. The Playbook's "earned live status" bar was removed.
+  - S5 `scripts/xau_mtf_study.py`, `src/analyst/mtf_study.py`: XAUUSD 4H/1H/15m study. B0 −0.173R over 145 trades;
+    no component survives Holm; Model D −0.054R over 69. Development evidence only.
+  - S6 `src/agents/evaluation.py`: preselected random rejects (weighted 1/p), blind adjudication at
+    `/agents/judge/<id>`, weighted metrics, cause classification, five-check retraining gate. Feedback link fields and
+    versioned corrections in `src/feedback/store.py`.
+  - S7 Today attention strip (`today.attention`), MTF workspace "Known at" view and optional 5M (`m5=1`), Research
+    frozen candidates and sample/range, Positions → Costs and process (`src/dashboard/portfolio.py`), Knowledge chain,
+    `src/ops/reviews.py` (daily/weekly/monthly/quarterly; Data health → Reviews), `scripts/bench_load.py`,
+    `scripts/ui_audit.js` (run against a sandbox dashboard; offline notice and focus rings came from it).
+  - X1 `src/ingest/releases.py`: BLS actuals (CPI, core CPI, payrolls, unemployment, earnings, PPI), append-only
+    `release_actuals` with first-seen time, polled only within 3 h after a release, capped at 12 a day.
+    X2 `docs/vps_setup.md`. X3 `scripts/backfill_history.py`. X4 UI audit fixes.
+  - S8 `scripts/trace_decision.py` (eligible, blocked, adverse; fingerprints), `tests/test_final_boundary.py` with
+    `tests/fixtures/db_3ecc609.sql` (a pre-brief database; migrations must stay additive).
+- **Not done on the PC yet:** backup drill, `bench_load.py`, backfill, `rerun_sim.py`. Nothing in the brief was measured
+  on his machine; never claim profitability, sync success or live evidence without measurements.
+
 ## 10. Open ideas / roadmap
-- The user has announced a **"HUGE update to Kora"**. That is the next chat's first task. Ask him for it.
+- The "HUGE update to Kora" he announced most likely arrived as the Dec 19 implementation brief (§9d). Ask him what is next.
 - **Ideas suggested and not yet built:**
-  - A source of actual release figures for post-news reactions.
-  - A Windows VPS guide for Kora running with the PC off.
-  - More history depth (M5 is shallow on free Deriv).
+  - Release figures beyond US data (BLS covers US only; ForexFactory still has no actuals).
   - TradingView alert webhooks.
-  - Mobile layout polish.
   - Promoting the context filter once forward samples build up.
 - See `docs/improvement_checklist.md` and `docs/kora_roadmap.md`. The roadmap's "Next improvements" list is older; much
   of it is now built (outcome tracking, walk-forward, daily digest, journal ↔ Kora loop).
@@ -590,7 +620,7 @@ The user's `.env` once had duplicate `MT5_PATH` lines, and the later, wrong one 
   id reuse broke a test once.
 
 ## 12. Testing conventions
-- Tests live in `tests/`, 21 files, 134 passing:
+- Tests live in `tests/`: 508 passing after the Dec 2026 brief. The original 21 files (134 at d804147) were:
   - test_accounts, test_analyst, test_autopilot, test_brief_extras, test_briefs, test_context_model
   - test_growth, test_journal_sheet, test_knowledge, test_model_d, test_notify, test_playbook
   - test_positions_bot, test_refinements, test_rules, test_small_account, test_source_switch

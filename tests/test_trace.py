@@ -49,3 +49,33 @@ def test_tests_never_write_the_real_databases():
     p2 = c2.execute("PRAGMA database_list").fetchone()[2]
     c2.close()
     assert os.path.realpath(p2) != os.path.realpath(CS.DB)
+
+
+def test_adverse_trace_is_reproducible_and_never_guesses_a_cause(tmp_path):
+    """S8.01: the adverse case loses on sim-1.0, records the late, worse fill as read-only evidence, keeps the raw note
+    and a versioned correction, and is identical (bar random ids) when re-run."""
+    m = _mod()
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    r1 = m.run_case(tmp_path / "a", True, adverse=True)
+    r2 = m.run_case(tmp_path / "b", True, adverse=True)
+    assert r1["fingerprint"] == r2["fingerprint"]
+    st = {s["step"]: s for s in r1["steps"]}
+    assert r1["case"] == "adverse" and r1["final_status"] == "ELIGIBLE_FOR_REVIEW"
+    assert st["paper_outcome"]["status"] == "lost" and st["paper_outcome"]["net_r"] < 0
+    assert st["execution_leg"]["adverse_price"] > 0 and st["execution_leg"]["adverse_r"] > 0
+    assert "never places" in st["execution_leg"]["source"]
+    assert st["cause"]["cause"] in ("unresolved", "user_deviation", "ordinary_variability")
+    assert st["feedback"]["raw_note_unchanged"] is True and st["feedback"]["note_version"] == 1
+    assert {"decision_id", "reviewer"} <= set(st["feedback"]["links"])
+    assert st["backup"]["verified"] is True
+
+
+def test_committed_traces_match_a_fresh_run(tmp_path):
+    import json
+    m = _mod()
+    for case, (appr, adv) in {"eligible": (True, False), "blocked": (False, False), "adverse": (True, True)}.items():
+        (tmp_path / case).mkdir()
+        fresh = m.run_case(tmp_path / case, appr, adverse=adv)
+        saved = json.loads((ROOT / "docs" / "implementation" / "traces" / f"trace_{case}.json").read_text())
+        assert saved["fingerprint"] == fresh["fingerprint"], case

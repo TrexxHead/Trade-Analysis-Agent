@@ -403,8 +403,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 8b874003629a420b
-    rev: b7d1ef3
+    hash: 9ab7bbc016adb94a
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S0.02
@@ -427,8 +427,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 9c63b1852df50095
-    rev: b7d1ef3
+    hash: c00354f3652521b6
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S0.03
@@ -450,7 +450,7 @@ tasks:
     release: n/a
   proof:
     hash: 6f68ecd215f01604
-    rev: 3ecc609
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S0.04
@@ -474,8 +474,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: fa3a7ce9a438fee2
-    rev: 3ecc609
+    hash: cb4cc5e91ac4948c
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S0.05
@@ -498,7 +498,7 @@ tasks:
     release: n/a
   proof:
     hash: 6f68ecd215f01604
-    rev: 3ecc609
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S0.06
@@ -520,7 +520,7 @@ tasks:
     release: n/a
   proof:
     hash: 6f68ecd215f01604
-    rev: 3ecc609
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S0.07
@@ -543,8 +543,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 8b874003629a420b
-    rev: b7d1ef3
+    hash: 9ab7bbc016adb94a
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S0.08
@@ -577,8 +577,8 @@ tasks:
     release: n/a
   proof:
     hash: 8768879804569d57
-    rev: 39f1ed9
-    env: linux container, python3, sandbox fixtures; full suite 392 passed
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S1.01
   stage: S1
@@ -599,7 +599,7 @@ tasks:
     release: n/a
   proof:
     hash: 76deef5bdbbedf2e
-    rev: b7d1ef3
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S1.02
@@ -621,7 +621,7 @@ tasks:
     release: n/a
   proof:
     hash: fe22f29542d4f239
-    rev: b7d1ef3
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S1.03
@@ -645,7 +645,7 @@ tasks:
     release: n/a
   proof:
     hash: 57ae49b17c115e16
-    rev: '4333876'
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S1.04
@@ -666,7 +666,7 @@ tasks:
     release: n/a
   proof:
     hash: 2d9f96c2b0d8d5f9
-    rev: b7d1ef3
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S1.05
@@ -689,8 +689,8 @@ tasks:
     release: n/a
   proof:
     hash: e7d870a6315a19f9
-    rev: 39f1ed9
-    env: linux container, python3, sandbox fixtures; full suite 392 passed
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S1.06
   stage: S1
@@ -714,8 +714,8 @@ tasks:
     release: n/a
   proof:
     hash: ab0c0411a4d0b7da
-    rev: 39f1ed9
-    env: linux container, python3, sandbox fixtures; full suite 392 passed
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S1.07
   stage: S1
@@ -736,7 +736,7 @@ tasks:
     release: n/a
   proof:
     hash: 3923226f13a12eae
-    rev: b7d1ef3
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S1.08
@@ -760,7 +760,7 @@ tasks:
     release: n/a
   proof:
     hash: e5d5e1037c6b0c29
-    rev: b7d1ef3
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S1.09
@@ -784,7 +784,7 @@ tasks:
     release: n/a
   proof:
     hash: cee8d5a93ccf0a12
-    rev: 45bdee9
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S1.10
@@ -806,7 +806,7 @@ tasks:
     release: n/a
   proof:
     hash: 0db2868a8fee7723
-    rev: 45bdee9
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S1.11
@@ -828,7 +828,7 @@ tasks:
     release: n/a
   proof:
     hash: 0db2868a8fee7723
-    rev: 45bdee9
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S1.12
@@ -855,7 +855,7 @@ tasks:
     release: n/a
   proof:
     hash: a2a01fceb0cfd49c
-    rev: b7d1ef3
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S2.01
@@ -879,7 +879,7 @@ tasks:
     release: n/a
   proof:
     hash: d000c3efe1a32e58
-    rev: 45bdee9
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S2.02
@@ -903,8 +903,8 @@ tasks:
     release: n/a
   proof:
     hash: b2cc9f1a50d88ea3
-    rev: 39f1ed9
-    env: linux container, python3, sandbox fixtures; full suite 392 passed
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S2.03
   stage: S2
@@ -926,8 +926,8 @@ tasks:
     release: n/a
   proof:
     hash: 2704e381362c57c0
-    rev: 39f1ed9
-    env: linux container, python3, sandbox fixtures; full suite 392 passed
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S2.04
   stage: S2
@@ -950,8 +950,8 @@ tasks:
     release: n/a
   proof:
     hash: b2cc9f1a50d88ea3
-    rev: 39f1ed9
-    env: linux container, python3, sandbox fixtures; full suite 392 passed
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S2.05
   stage: S2
@@ -974,8 +974,8 @@ tasks:
     release: n/a
   proof:
     hash: a344a7eb68af9658
-    rev: 39f1ed9
-    env: linux container, python3, sandbox fixtures; full suite 392 passed
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S2.06
   stage: S2
@@ -1001,8 +1001,8 @@ tasks:
     release: n/a
   proof:
     hash: 869b5eb43a128cea
-    rev: 39f1ed9
-    env: linux container, python3, sandbox fixtures; full suite 392 passed
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S2.07
   stage: S2
@@ -1025,8 +1025,8 @@ tasks:
     release: n/a
   proof:
     hash: 428a6e67286e22e2
-    rev: 39f1ed9
-    env: linux container, python3, sandbox fixtures; full suite 392 passed
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S2.08
   stage: S2
@@ -1051,8 +1051,8 @@ tasks:
     release: n/a
   proof:
     hash: 1499930bd0eede6c
-    rev: c0c2189
-    env: re-verified after S3 edits; full suite 411 passed
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S2.09
   stage: S2
@@ -1073,8 +1073,8 @@ tasks:
     release: n/a
   proof:
     hash: aa4b8e8932a6d009
-    rev: 39f1ed9
-    env: linux container, python3, sandbox fixtures; full suite 392 passed
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S2.10
   stage: S2
@@ -1096,8 +1096,8 @@ tasks:
     release: n/a
   proof:
     hash: 249f711cb19fd6ab
-    rev: 39f1ed9
-    env: linux container, python3, sandbox fixtures; full suite 392 passed
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S3.01
   stage: S3
@@ -1122,8 +1122,8 @@ tasks:
     release: n/a
   proof:
     hash: 92901408e63388c8
-    rev: c0c2189
-    env: linux container, python3, fixtures; full suite 411 passed
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S3.02
   stage: S3
@@ -1146,8 +1146,8 @@ tasks:
     release: n/a
   proof:
     hash: 3ecf0a6e5046a9f6
-    rev: c0c2189
-    env: linux container, python3, fixtures; full suite 411 passed
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S3.03
   stage: S3
@@ -1171,8 +1171,8 @@ tasks:
     release: n/a
   proof:
     hash: 0af923d8a88d4512
-    rev: c0c2189
-    env: linux container, python3, fixtures; full suite 411 passed
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S3.04
   stage: S3
@@ -1194,8 +1194,8 @@ tasks:
     release: n/a
   proof:
     hash: db458a71ef7ca6de
-    rev: c0c2189
-    env: linux container, python3, fixtures; full suite 411 passed
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S3.05
   stage: S3
@@ -1220,7 +1220,7 @@ tasks:
     release: n/a
   proof:
     hash: a8ee932e83b47e00
-    rev: 45bdee9
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S3.06
@@ -1244,8 +1244,8 @@ tasks:
     release: n/a
   proof:
     hash: db458a71ef7ca6de
-    rev: c0c2189
-    env: linux container, python3, fixtures; full suite 411 passed
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S3.07
   stage: S3
@@ -1266,8 +1266,8 @@ tasks:
     release: n/a
   proof:
     hash: db458a71ef7ca6de
-    rev: c0c2189
-    env: linux container, python3, fixtures; full suite 411 passed
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S3.08
   stage: S3
@@ -1291,7 +1291,7 @@ tasks:
     release: n/a
   proof:
     hash: 8853a39ab8f6986c
-    rev: 45bdee9
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S3.09
@@ -1313,8 +1313,8 @@ tasks:
     release: n/a
   proof:
     hash: db458a71ef7ca6de
-    rev: c0c2189
-    env: linux container, python3, fixtures; full suite 411 passed
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S3.10
   stage: S3
@@ -1335,8 +1335,8 @@ tasks:
     release: n/a
   proof:
     hash: 5518db1f69d508f9
-    rev: c0c2189
-    env: linux container, python3, fixtures; full suite 411 passed
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S3.11
   stage: S3
@@ -1359,8 +1359,8 @@ tasks:
     release: n/a
   proof:
     hash: 5d649aa860448d75
-    rev: c0c2189
-    env: linux container, python3, fixtures; full suite 411 passed
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S3.12
   stage: S3
@@ -1394,7 +1394,7 @@ tasks:
     release: n/a
   proof:
     hash: 8954ec5eefb1d175
-    rev: 45bdee9
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S4.02
@@ -1416,7 +1416,7 @@ tasks:
     release: n/a
   proof:
     hash: 8c109981ec867d45
-    rev: 45bdee9
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S4.03
@@ -1438,7 +1438,7 @@ tasks:
     release: n/a
   proof:
     hash: 8c109981ec867d45
-    rev: 45bdee9
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S4.04
@@ -1460,7 +1460,7 @@ tasks:
     release: n/a
   proof:
     hash: 8c109981ec867d45
-    rev: 45bdee9
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S4.05
@@ -1483,8 +1483,8 @@ tasks:
     release: n/a
   proof:
     hash: 7bb2380c20336f55
-    rev: da490d3
-    env: linux container, python3; full suite 437 passed; pages checked at 1280 and 390 px
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S4.06
   stage: S4
@@ -1509,7 +1509,7 @@ tasks:
     release: n/a
   proof:
     hash: 2e17881dd0772828
-    rev: 45bdee9
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S4.07
@@ -1534,8 +1534,8 @@ tasks:
     release: n/a
   proof:
     hash: a053e39659cf99dd
-    rev: da490d3
-    env: linux container, python3; full suite 437 passed; pages checked at 1280 and 390 px
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S4.08
   stage: S4
@@ -1557,8 +1557,8 @@ tasks:
     release: n/a
   proof:
     hash: 88fac629befd0f52
-    rev: da490d3
-    env: linux container, python3; full suite 437 passed; pages checked at 1280 and 390 px
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S4.09
   stage: S4
@@ -1580,8 +1580,8 @@ tasks:
     release: n/a
   proof:
     hash: 88fac629befd0f52
-    rev: da490d3
-    env: linux container, python3; full suite 437 passed; pages checked at 1280 and 390 px
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S4.10
   stage: S4
@@ -1604,8 +1604,8 @@ tasks:
     release: n/a
   proof:
     hash: 2acc76769437f2bc
-    rev: da490d3
-    env: linux container, python3; full suite 437 passed; pages checked at 1280 and 390 px
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S4.11
   stage: S4
@@ -1629,8 +1629,8 @@ tasks:
     release: n/a
   proof:
     hash: 5eaa34cbe8c8eb61
-    rev: da490d3
-    env: linux container, python3; full suite 437 passed; pages checked at 1280 and 390 px
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S4.12
   stage: S4
@@ -1654,7 +1654,7 @@ tasks:
     release: n/a
   proof:
     hash: 8c109981ec867d45
-    rev: 45bdee9
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S4.13
@@ -1678,8 +1678,8 @@ tasks:
     release: n/a
   proof:
     hash: fbdd29b3dce135a5
-    rev: da490d3
-    env: linux container, python3; full suite 437 passed; pages checked at 1280 and 390 px
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S5.01
   stage: S5
@@ -1703,8 +1703,8 @@ tasks:
     release: n/a
   proof:
     hash: 5b210ec363aa7fec
-    rev: b1a6d86
-    env: linux container; Deriv public feed for S5.07; full suite 449 passed
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S5.02
   stage: S5
@@ -1725,8 +1725,8 @@ tasks:
     release: n/a
   proof:
     hash: 7a901ca8c2f0ce3a
-    rev: b1a6d86
-    env: linux container; Deriv public feed for S5.07; full suite 449 passed
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S5.03
   stage: S5
@@ -1749,8 +1749,8 @@ tasks:
     release: n/a
   proof:
     hash: 7a901ca8c2f0ce3a
-    rev: b1a6d86
-    env: linux container; Deriv public feed for S5.07; full suite 449 passed
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S5.04
   stage: S5
@@ -1772,8 +1772,8 @@ tasks:
     release: n/a
   proof:
     hash: 7a901ca8c2f0ce3a
-    rev: b1a6d86
-    env: linux container; Deriv public feed for S5.07; full suite 449 passed
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S5.05
   stage: S5
@@ -1795,8 +1795,8 @@ tasks:
     release: n/a
   proof:
     hash: 7a901ca8c2f0ce3a
-    rev: b1a6d86
-    env: linux container; Deriv public feed for S5.07; full suite 449 passed
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S5.06
   stage: S5
@@ -1821,8 +1821,8 @@ tasks:
     release: n/a
   proof:
     hash: 13eb93e97bd1ace5
-    rev: b1a6d86
-    env: linux container; Deriv public feed for S5.07; full suite 449 passed
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S5.07
   stage: S5
@@ -1849,7 +1849,7 @@ tasks:
     only (prior access unknown).
   proof:
     hash: 3a480aac4e0af1d2
-    rev: 45bdee9
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S5.08
@@ -1872,8 +1872,8 @@ tasks:
     release: n/a
   proof:
     hash: 7a901ca8c2f0ce3a
-    rev: b1a6d86
-    env: linux container; Deriv public feed for S5.07; full suite 449 passed
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S5.09
   stage: S5
@@ -1894,8 +1894,8 @@ tasks:
     release: n/a
   proof:
     hash: 7a901ca8c2f0ce3a
-    rev: b1a6d86
-    env: linux container; Deriv public feed for S5.07; full suite 449 passed
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S6.01
   stage: S6
@@ -1919,7 +1919,7 @@ tasks:
     release: n/a
   proof:
     hash: 19a5be2e8684087c
-    rev: '4333876'
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S6.02
@@ -1945,7 +1945,7 @@ tasks:
     release: n/a
   proof:
     hash: c406ccfecd893361
-    rev: '4333876'
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S6.03
@@ -1972,7 +1972,7 @@ tasks:
     release: n/a
   proof:
     hash: 4c14f276b7d4974a
-    rev: '4333876'
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S6.04
@@ -1999,7 +1999,7 @@ tasks:
     release: n/a
   proof:
     hash: df61552b458a5e86
-    rev: '4333876'
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S6.05
@@ -2025,7 +2025,7 @@ tasks:
     release: n/a
   proof:
     hash: cb2339a0752b848d
-    rev: '4333876'
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S6.06
@@ -2049,7 +2049,7 @@ tasks:
     release: n/a
   proof:
     hash: 0a97c43ad069861d
-    rev: '4333876'
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S6.07
@@ -2078,7 +2078,7 @@ tasks:
     release: n/a
   proof:
     hash: b92d236577f4ca5a
-    rev: '4333876'
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S6.08
@@ -2113,7 +2113,7 @@ tasks:
     release: n/a
   proof:
     hash: 59f2147fa50fc7e7
-    rev: '4333876'
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S6.10
@@ -2137,7 +2137,7 @@ tasks:
     release: n/a
   proof:
     hash: 59f2147fa50fc7e7
-    rev: '4333876'
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S6.11
@@ -2174,7 +2174,7 @@ tasks:
     release: n/a
   proof:
     hash: ae99556778f8684a
-    rev: 45bdee9
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S7.02
@@ -2199,7 +2199,7 @@ tasks:
     release: n/a
   proof:
     hash: 33b2519c36bba9fe
-    rev: 45bdee9
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S7.03
@@ -2223,7 +2223,7 @@ tasks:
     release: n/a
   proof:
     hash: 9b7fc29e3b0ef123
-    rev: 45bdee9
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S7.04
@@ -2246,7 +2246,7 @@ tasks:
     release: n/a
   proof:
     hash: 1bd31a6d378d4453
-    rev: 45bdee9
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S7.05
@@ -2268,7 +2268,7 @@ tasks:
     release: n/a
   proof:
     hash: 58fc5745c633e002
-    rev: 45bdee9
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S7.06
@@ -2300,7 +2300,7 @@ tasks:
     release: n/a
   proof:
     hash: 4591ead669e579d7
-    rev: 45bdee9
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S7.07
@@ -2325,7 +2325,7 @@ tasks:
     release: n/a
   proof:
     hash: 72d11575788f5c8f
-    rev: 45bdee9
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S7.08
@@ -2346,8 +2346,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 9d1cd618e82424ae
-    rev: 45bdee9
+    hash: fc35875c7c7aba34
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S7.09
@@ -2371,7 +2371,7 @@ tasks:
     release: n/a
   proof:
     hash: 38849bbbe8d777c5
-    rev: 45bdee9
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S7.10
@@ -2392,8 +2392,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 9d1cd618e82424ae
-    rev: 45bdee9
+    hash: fc35875c7c7aba34
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: X1
@@ -2419,7 +2419,7 @@ tasks:
     release: n/a
   proof:
     hash: 6dca927bf1aa96a9
-    rev: 45bdee9
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: X2
@@ -2441,7 +2441,7 @@ tasks:
     release: n/a
   proof:
     hash: 45192f12b001c79d
-    rev: 45bdee9
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: X3
@@ -2466,7 +2466,7 @@ tasks:
     release: n/a
   proof:
     hash: 113bb04b7cf4a0fe
-    rev: 45bdee9
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: X4
@@ -2491,7 +2491,7 @@ tasks:
     release: n/a
   proof:
     hash: ee301531e4f4897b
-    rev: 45bdee9
+    rev: 554975e
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-19'
 - id: S8.01
@@ -2502,34 +2502,126 @@ tasks:
   - S1.12
   - S3.06
   - S6.06
-  status: OPEN
+  status: VERIFIED
   acceptance: docs/implementation/traces/
+  evidence:
+  - tests/test_trace.py::test_trace_eligible_and_blocked
+  - tests/test_trace.py::test_adverse_trace_is_reproducible_and_never_guesses_a_cause
+  - tests/test_trace.py::test_committed_traces_match_a_fresh_run
+  - docs/implementation/traces/trace_adverse.json
+  paths:
+  - scripts/trace_decision.py
+  - docs/implementation/traces/trace_eligible.json
+  - docs/implementation/traces/trace_blocked.json
+  - docs/implementation/traces/trace_adverse.json
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 5a9538723dfb9c2a
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S8.02
   stage: S8
   title: Read-only boundary, migration safety, rollback
   needs:
   - S8.01
-  status: OPEN
+  status: VERIFIED
   acceptance: tests + docs
+  evidence:
+  - tests/test_final_boundary.py::test_old_database_opens_migrates_additively_and_keeps_its_rows
+  - tests/test_final_boundary.py::test_every_module_that_creates_tables_is_in_the_migration_check
+  - tests/test_final_boundary.py::test_no_order_capable_path_exists
+  - docs/KORA-IMPLEMENTATION.md
+  paths:
+  - tests/fixtures/db_3ecc609.sql
+  - tests/test_final_boundary.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 97b9b8bc892d65da
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S8.03
   stage: S8
   title: Requirement reconciliation; critical tests rerun on final revision
   needs:
   - S8.02
-  status: OPEN
+  status: VERIFIED
   acceptance: checker clean; full suite
+  evidence:
+  - tests/test_tracker.py::test_signoff_ticks_only_when_every_named_task_is_verified
+  - tests/test_tracker.py::test_real_tracker_structure
+  paths:
+  - src/ops/tracker.py
+  - scripts/check_implementation.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 9ab7bbc016adb94a
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S8.04
   stage: S8
   title: Operating instructions, costs, evidence index, readiness verdicts
   needs:
   - S8.03
-  status: OPEN
+  status: VERIFIED
   acceptance: KORA-IMPLEMENTATION.md final section
+  evidence:
+  - docs/KORA-IMPLEMENTATION.md
+  paths:
+  - docs/KORA-IMPLEMENTATION.md
+  claims:
+    code: n/a
+    tests: n/a
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: fc35875c7c7aba34
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 - id: S8.05
   stage: S8
   title: Old records readable; no order path; no auto-eligible strategy; providers fail safe
   needs:
   - S8.01
-  status: OPEN
+  status: VERIFIED
   acceptance: tests
+  evidence:
+  - tests/test_final_boundary.py::test_old_database_opens_migrates_additively_and_keeps_its_rows
+  - tests/test_final_boundary.py::test_hub_pages_render_on_the_old_database
+  - tests/test_final_boundary.py::test_no_order_capable_path_exists
+  - tests/test_final_boundary.py::test_no_new_strategy_becomes_eligible_by_itself
+  - tests/test_final_boundary.py::test_missing_or_failing_providers_fail_safe
+  paths:
+  - tests/test_final_boundary.py
+  - tests/test_no_order_paths.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 4ce81d81c31c8d4d
+    rev: 554975e
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
 exclusions: []

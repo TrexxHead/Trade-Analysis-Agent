@@ -89,3 +89,18 @@ def test_real_tracker_structure():
     res = T.check(data, ROOT)
     assert not res["errors"], T.render(res)
     assert res["requirements"] >= 60 and res["total"] >= 60
+
+
+def test_signoff_ticks_only_when_every_named_task_is_verified():
+    from src.ops import tracker as T
+    data = {"tasks": [{"id": "S1.02", "status": "VERIFIED"}, {"id": "S1.03", "status": "VERIFIED"},
+                      {"id": "S1.04", "status": "OPEN"}, {"id": "S1.08", "status": "VERIFIED"}]}
+    text = ("- [x] A *(S1.02–S1.04, S1.08)*\n"
+            "- [ ] B *(S1.02, S1.03)*\n"
+            "- [ ] C *(S1.08)*\n"
+            "- [ ] D *(S9.99)*\n")
+    out = T.signoff(text, data, {"stale": ["S1.08"]}).splitlines()
+    assert out[0].startswith("- [ ] A")          # S1.04 is open: unticked even though it was ticked
+    assert out[1].startswith("- [x] B")
+    assert out[2].startswith("- [ ] C")          # stale proof doesn't count
+    assert out[3].startswith("- [ ] D")          # unknown id never ticks

@@ -116,12 +116,14 @@ def costs_for(scenario: str, spread: float | None, atr: float | None) -> Costs:
                  slip=(atr or 0.0) * sc["slip_atr"], scenario=scenario)
 
 
-def simulate(bars: list[dict], it: Intent, cost: Costs, manager=None) -> Outcome:
+def simulate(bars: list[dict], it: Intent, cost: Costs, manager=None, tie: str = "stop") -> Outcome:
     """Fill and manage one intent. `manager(k, bar, state)` (optional) is called after each bar that didn't exit,
     with k = index among the executable bars and state = {"stop", "trailing", "fill", "risk", "sign", "entry"}.
     It may return {"stop": level} (only ever tightened: the engine refuses to loosen a stop) and/or
     {"exit": reason} to close at that bar's close. Strategy exit logic lives in the manager; fills, costs,
-    gaps and ambiguity stay here, identical for every consumer."""
+    gaps and ambiguity stay here, identical for every consumer.
+    `tie` decides a bar that touched BOTH the stop and the target: "stop" (default, conservative, the evidence basis)
+    or "target" (the alternative bound, reported beside it, never used as evidence)."""
     sign = 1 if it.direction == "long" else -1
     risk = abs(it.entry - it.stop)
     out = Outcome(status="pending", scenario=cost.scenario, cost_known=cost.spread is not None)
@@ -193,8 +195,11 @@ def simulate(bars: list[dict], it: Intent, cost: Costs, manager=None) -> Outcome
         on_limit_fill_bar = j == fi and it.entry_type == "limit"
         hit_stop = sign * (adv - stop) <= 0
         hit_tp = tp is not None and sign * (fav - tp) >= 0 and not on_limit_fill_bar
+        if hit_stop and hit_tp:
+            out.ambiguous = True
+            if tie == "target":
+                hit_stop = False
         if hit_stop:
-            out.ambiguous = out.ambiguous or bool(hit_tp)
             gap = sign * (o - stop) <= 0 and not on_limit_fill_bar
             level = o if gap else stop
             if not gap and it.overshoot_frac and not trailing:
@@ -253,6 +258,17 @@ def _finish(out: Outcome, after, j, fi, acc: _Acc, reason, cost: Costs, risk: fl
 
 def run(bars: list[dict], it: Intent, cost: Costs, manager=None) -> Outcome:
     return simulate(bars, it, cost, manager)
+
+
+def bounds(bars: list[dict], it: Intent, cost: Costs, manager=None) -> dict:
+    """S3.02: the intrabar order is unknowable from OHLC. Return the conservative result (stop first) and the
+    alternative (target first) so ambiguous trades show a range instead of one falsely precise number."""
+    cons = simulate(bars, it, cost, manager, tie="stop")
+    if not cons.ambiguous:
+        return {"conservative": cons, "alternative": cons, "ambiguous": False, "width_r": 0.0}
+    alt = simulate(bars, it, cost, manager, tie="target")
+    w = (alt.net_r - cons.net_r) if alt.net_r is not None and cons.net_r is not None else None
+    return {"conservative": cons, "alternative": alt, "ambiguous": True, "width_r": w}
 
 
 def scenarios(bars: list[dict], it: Intent, spread: float | None, atr: float | None) -> dict[str, Outcome]:

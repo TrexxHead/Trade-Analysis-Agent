@@ -103,8 +103,28 @@
         fw.style.display = msg ? '' : 'none';
         if (msg) span.textContent = msg;
       }
-    } catch (e) { /* offline - keep last values */ }
+      K.setOffline(false);
+    } catch (e) { K.setOffline(true); /* offline - keep last values, but say so */ }
   }
+  // Browser / connection offline: the page keeps the last values it saw and says they are old.
+  K.setOffline = function (off) {
+    if (off === K._offline) return;
+    K._offline = off;
+    document.documentElement.classList.toggle('is-offline', off);
+    let b = document.getElementById('offline-note');
+    if (off && !b) {
+      b = document.createElement('div');
+      b.id = 'offline-note'; b.className = 'offline-note'; b.setAttribute('role', 'status');
+      b.textContent = 'You are offline. Numbers on this page are the last ones received and are not updating.';
+      document.body.appendChild(b);
+    }
+    if (b) b.style.display = off ? '' : 'none';
+    const ft = document.getElementById('feed-chip-text');
+    if (off && ft) ft.textContent = 'Offline · last values';
+  };
+  window.addEventListener('offline', () => K.setOffline(true));
+  window.addEventListener('online', () => { K.setOffline(false); poll(); });
+  if (navigator.onLine === false) setTimeout(() => K.setOffline(true), 0);
   setInterval(poll, 2000);
   setTimeout(poll, 300);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });

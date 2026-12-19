@@ -375,6 +375,22 @@ class KoraService:
         from src.analyst.config import watchlist_codes
         return watchlist_codes(settings)
 
+    def _releases_bg(self):
+        """X1: actual US release figures from BLS, fetched only after a scheduled release (cheap check otherwise)."""
+        conn = None
+        try:
+            from src.ingest import releases as RL
+            conn = kora_connection()
+            r = RL.poll(conn, kv_get(conn, "calendar", []) or [])
+            if r.get("new"):
+                print(f"Releases: {r['new']} new figure(s) from BLS")
+        except Exception:
+            traceback.print_exc()
+        finally:
+            if conn is not None:
+                conn.close()
+            self._releases_running = False
+
     def _agents_bg(self):
         """Atlas's scheduled jobs (daily review, weekly council, critiques of new lab births), off the scan loop."""
         conn = None
@@ -443,6 +459,11 @@ class KoraService:
         candles = await self.fetch_all(active)
         self.last_candles = candles   # reused for the brief's chart snapshot
         self.refresh_trading_hours(active)
+        try:                                   # S7.09: daily/weekly/monthly/quarterly review checks (report only)
+            from src.ops import reviews as RVW
+            RVW.run_due(self.conn)
+        except Exception:
+            traceback.print_exc()
         quotes = get_quotes(self.conn)
         stats = get_setup_stats(self.conn)
         exec_tf = self.wl.get("execution_timeframe", "H1")
@@ -728,8 +749,8 @@ class KoraService:
             if n.get("snapshots", True):
                 from src.analyst import snapshot
                 photo = lambda: snapshot.photos_for(rep, best, candles, settings)   # noqa: E731 - only rendered if it'll be sent
-            if notify.notify_once(self.conn, key, notify.setup_message(rep, best),
-                                  html=notify.setup_message_html(rep, best), photo=photo):
+            if self._deliver_ok(rep, best) and notify.notify_once(self.conn, key, notify.setup_message(rep, best),
+                                                                  html=notify.setup_message_html(rep, best), photo=photo):
                 self._mark_alerted(best)
         elif 55 <= best["confidence"] < thr and n.get("watch"):
             key = f"watch:{rep['code']}:{best['setup']}:{best['direction']}"
@@ -746,6 +767,7 @@ class KoraService:
         n = settings["notify"]
         cool = n.get("cooldown_hours", 6)
         fresh = [(r, c, cd) for r, c, cd in pend if not notify.sent_since(self.conn, f"setup:{r['code']}:%:{c['direction']}", cool)]
+        fresh = [x for x in fresh if self._deliver_ok(x[0], x[1])]       # S1: paused / expired / blocked now -> held
         if not fresh or notify.sent_since(self.conn, "setup:%", 24) >= n.get("max_setups_day", 4):
             return
         fresh.sort(key=lambda x: (-(x[1].get("rating") or 0), -x[1]["confidence"]))
@@ -769,6 +791,62 @@ class KoraService:
             except Exception:
                 traceback.print_exc()
 
+    def _deliver_ok(self, rep: dict, cand: dict, want: str = "eligible") -> bool:
+        """S1.09/S1.10: the last check before a setup alert leaves, run at the moment of sending (so a retry, which is
+        a later attempt, is checked again). Holds it if a pause covers it, if it expired while queued, or if any
+        blocker applies now (the decision is re-run on a fresh snapshot when the cycle has one). Position warnings
+        never come through here: they keep going during a pause."""
+        from src.governance import pause as PZ
+        d = cand.get("decision") or {}
+        t = now()
+        try:
+            hold = PZ.blocking(self.conn, d.get("scope"), rep.get("code"), t)
+        except Exception:
+            traceback.print_exc()
+            hold = [{"scope": "*", "cause": "pause state unreadable", "kind": "manual", "at": t.isoformat()}]   # fail closed
+        if hold:
+            self._held(rep, cand, "paused: " + hold[0]["cause"])
+            return False
+        exp = d.get("expires_at")
+        try:
+            if exp and datetime.fromisoformat(exp) <= t:
+                self._held(rep, cand, "expired while queued")
+                return False
+        except ValueError:
+            return False
+        env = getattr(self, "gov_env", None)
+        if env is not None:
+            try:
+                from src.governance import gate as GATE
+                fresh_env = GATE.Env.load(self.conn, settings=getattr(env, "settings", None), source=getattr(env, "source", None),
+                                          now=t)
+                probe = dict(cand)
+                probe.pop("decision", None)
+                meta = by_code_safe().get(rep["code"]) or {"code": rep["code"], "kind": rep.get("kind")}
+                fd = GATE.evaluate_candidate(fresh_env, rep, meta, probe, cand.get("timeframe") or rep.get("exec_tf") or "H1",
+                                             d.get("data_asof"), record=False)
+            except Exception as e:
+                traceback.print_exc()
+                self._held(rep, cand, f"re-check failed: {e}")
+                return False
+            ok = fd.get("actionable") if want == "eligible" else (
+                fd.get("status") == "WATCH" and "EXCEPTION_WATCH_ONLY" in {r["code"] for r in fd.get("reasons") or []})
+            if not ok:
+                self._held(rep, cand, "blocked at send time: " + (fd.get("summary") or fd.get("status") or ""))
+                return False
+        return True
+
+    def _held(self, rep: dict, cand: dict, why: str) -> None:
+        from src.store.db import kv_get, kv_set
+        try:
+            log = kv_get(self.conn, "alerts_held", []) or []
+            log.append({"at": now().isoformat(timespec="seconds"), "code": rep.get("code"), "direction": cand.get("direction"),
+                        "setup": cand.get("setup_name") or cand.get("setup"),
+                        "signal_id": (cand.get("decision") or {}).get("signal_id"), "why": why[:200]})
+            kv_set(self.conn, "alerts_held", log[-100:])
+        except Exception:
+            traceback.print_exc()
+
     def _mark_alerted(self, cand: dict):
         d = cand.get("decision") or {}
         if d.get("decision_id"):
@@ -791,11 +869,9 @@ class KoraService:
             from src.governance import ledger as GL
             if GL.was_alerted(self.conn, d["signal_id"]):
                 continue
-            text = (f"KORA · WATCH ONLY · {rep['code']} {c['direction']} - {c['setup_name']}\n"
-                    f"Not approved: your experimental exception (demo / paper only). Entry {c['entry']:.{rep.get('digits', 2)}f}, "
-                    f"SL {c['stop']:.{rep.get('digits', 2)}f}, TP1 {c['tp1']:.{rep.get('digits', 2)}f}. "
-                    f"Valid until {str(d.get('expires_at'))[11:16]} UTC.")
-            if notify.notify_once(self.conn, f"watchx:{d['signal_id']}", text, within_hours=24):
+            text = notify.exception_watch_message(rep, c, d, settings)
+            if self._deliver_ok(rep, c, want="exception") and notify.notify_once(self.conn, f"watchx:{d['signal_id']}", text,
+                                                                                 within_hours=24):
                 self._mark_alerted(c)
             return
 
@@ -871,6 +947,10 @@ class KoraService:
             if notify.sent_since(self.conn, "mysig:%", 24) >= 8:
                 break
             key = f"mysig:{e['strategy']}:{e['code']}:{s['direction']}"
+            from src.governance import pause as PZ
+            if PZ.blocking(self.conn, d.get("scope"), e["code"], now()):
+                self._held({"code": e["code"]}, {"direction": s["direction"], "setup_name": e["name"], "decision": d}, "paused")
+                continue
             notify.notify_once(self.conn, key, SW.message(e, html=False), within_hours=cool, html=SW.message(e))
             add_decision(self.conn, f"YOUR STRATEGY — {e['name']}: {e['code']} {s['direction']}", "b",
                          " ".join(s.get("feedback") or [])[:600], code=e["code"])
@@ -1031,6 +1111,8 @@ class KoraService:
             from src.governance import registry as RG
             reg = AC.registry(self.conn)
             RG.link_trades(self.conn, get_trades(self.conn), D.symbol_to_code(), lambda a: AC.kind(reg, a))
+            from src.governance import execution as EX      # S3: per-leg fill quality from your read-only deals
+            EX.sync(self.conn, get_trades(self.conn), D.symbol_to_code(), lambda a: AC.kind(reg, a))
         except Exception as e:
             print(f"brief follow-through update failed: {e}", file=sys.stderr)
 
@@ -1150,6 +1232,14 @@ class KoraService:
             if trades:
                 upsert_trades(self.conn, trades)
             kv_set(self.conn, "history_sync", {"at": now().isoformat(), "trades": len(trades), "days": days})
+            # deposits / withdrawals, so the drawdown figure doesn't mistake them for gains or losses (review A27)
+            from src.governance import drawdown as DD
+            login = str((kv_get(self.conn, "account") or {}).get("login") or "")
+            prev = kv_get(self.conn, "cash_flows") or {}
+            old = prev.get("flows") if prev.get("login") == login else []
+            new = mt5_local.fetch_cash_flows(now() - timedelta(days=days), now() + timedelta(days=1))
+            kv_set(self.conn, "cash_flows", {"synced_at": now().isoformat(), "login": login,
+                                             "flows": DD.merge_flows(old, new)})
         except Exception as e:
             print(f"history sync failed: {e}", file=sys.stderr)
 
@@ -1225,6 +1315,9 @@ class KoraService:
                     if tick % 150 == 90 and not getattr(self, "_syncing_fb", False):   # ~every 5 min: feedback mirrors (off by default)
                         self._syncing_fb = True
                         asyncio.get_running_loop().run_in_executor(None, self._feedback_bg)
+                    if tick % 30 == 15 and not getattr(self, "_releases_running", False):   # ~every minute: a US release out?
+                        self._releases_running = True
+                        asyncio.get_running_loop().run_in_executor(None, self._releases_bg)
                     if tick % 300 == 120 and not getattr(self, "_agents_running", False):   # ~every 10 min: Atlas's jobs due?
                         self._agents_running = True
                         asyncio.get_running_loop().run_in_executor(None, self._agents_bg)

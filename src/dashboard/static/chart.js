@@ -134,7 +134,7 @@
       this.layers = []; /* pluggable overlay layers: { under(x, api), over(x, api), onData(candles, tf) } */
       this.view = null; this.y = { auto: true, min: 0, max: 1 }; this.tool = 'cursor'; this.pending = null; this.sel = -1; this.magnet = true;
       this.mouse = null; this.ptrs = new Map(); this.drag = null; this.vel = 0; this.raf = 0; this.loadingMore = false;
-      canvas.style.touchAction = 'none'; canvas.tabIndex = 0; canvas.style.outline = 'none';
+      canvas.style.touchAction = 'none'; canvas.tabIndex = 0; canvas.setAttribute('aria-label', 'Price chart. Arrow keys pan and zoom.'); canvas.classList.add('kc-canvas');
       canvas.addEventListener('pointerdown', (e) => this.onDown(e));
       canvas.addEventListener('pointermove', (e) => this.onMove(e));
       canvas.addEventListener('pointerup', (e) => this.onUp(e));
@@ -406,7 +406,8 @@
       x.textAlign = 'left';
       for (let pv = Math.ceil(mn / ps) * ps; pv <= mx; pv += ps) { const y = Y(pv); if (y < 4 || y > mainH - 4) continue; x.strokeStyle = C.grid; x.beginPath(); x.moveTo(0, y); x.lineTo(plotW, y); x.stroke(); x.fillStyle = C.axis; x.fillText(K.fm(pv, dd), plotW + 8, y + 4); }
       // time axis
-      const p2 = (q) => String(q).padStart(2, '0'), minLabel = 90, stepI = Math.max(1, Math.ceil(minLabel / cw));
+      const p2 = (q) => String(q).padStart(2, '0'), minLabel = Math.max(56, Math.min(90, plotW / 4)),   // at least ~4 time labels on narrow phones
+         stepI = Math.max(1, Math.ceil(minLabel / cw));
       const nice = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024].find((q) => q >= stepI) || stepI;
       x.fillStyle = C.axis; x.textAlign = 'center';
       for (let i = Math.ceil(start / nice) * nice; i < v.end; i += nice) {

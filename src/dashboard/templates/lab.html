@@ -16,7 +16,7 @@
 
   <div class="grid" style="grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);align-items:start">
     <div class="panel">
-      <div class="ph"><h3 class="h3 lg">Paper equity</h3><span class="r">Baseline policy (exit at TP1)</span></div>
+      <div class="ph"><h3 class="h3 lg">Paper equity</h3><span class="r">Baseline policy (exit at TP1) · <span class="tag" title="{{ practice_note }}">practice, not evidence</span></span></div>
       {% if curve.line %}
       <svg viewBox="0 0 600 190" preserveAspectRatio="none" style="width:100%;height:210px;display:block">
         <defs><linearGradient id="klab" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(155,211,90,.25)"></stop><stop offset="1" stop-color="rgba(155,211,90,0)"></stop></linearGradient></defs>
@@ -42,7 +42,7 @@
   </div>
 
   <div class="panel flush">
-    <div style="padding:18px 22px 6px"><h3 class="h3 lg">Management styles, head to head</h3><div class="note">The same plans, managed three ways</div></div>
+    <div style="padding:18px 22px 6px"><h3 class="h3 lg">Management styles, head to head</h3><div class="note">The same plans, managed three ways. {{ practice_note }}</div></div>
     <table class="tbl"><thead><tr><th>Style</th><th>Trades</th><th>Win rate</th><th>Expectancy</th><th>Total R</th><th style="text-align:right">Paper P/L</th></tr></thead><tbody>
     {% for p in policies %}<tr><td style="font-weight:600;color:#fff">{{ p.name }}{% if best and best.policy == p.policy %} <span class="tint g">best</span>{% endif %}</td><td>{{ p.n }}</td>
       <td>{{ D.pct(p.win_rate, 0) if p.win_rate is not none else '—' }}</td><td class="c-{{ D.tone(p.expectancy) if p.expectancy is not none else 'w' }}">{{ '%+.2fR'|format(p.expectancy) if p.expectancy is not none else '—' }}</td>

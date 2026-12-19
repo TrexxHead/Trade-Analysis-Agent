@@ -116,6 +116,12 @@ def call(conn, settings: dict, job: str, user: str, schema: dict, *, provider=No
     return out.get("json"), rid, None
 
 
+def prompt_version(task: str = "blind") -> str:
+    """Hash of the fixed instructions for a task: stored with each assessment so a prompt change is visible."""
+    body = PERSONA + {"blind": BLIND_TASK, "review": REVIEW_TASK}.get(task, task)
+    return "p-" + hashlib.sha256(body.encode()).hexdigest()[:12]
+
+
 def blind(conn, settings, market_packet: str, **kw):
     js, rid, err = call(conn, settings, "setup_review", market_packet + "\n\n" + BLIND_TASK, S.ASSESSMENT,
                         schema_name="blind_read", **kw)

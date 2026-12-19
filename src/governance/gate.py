@@ -88,7 +88,14 @@ class Env:
             last_loss = None
         feed = kv_get(conn, "feed_state") or {}
         hb = kv_get(conn, "heartbeat") or {}
-        return cls(conn=conn, settings=s, gov=gov, now=t, source=source,
+        dd = None
+        if mode == "live":
+            try:
+                from src.governance import drawdown as DD
+                dd = DD.current(conn)
+            except Exception:
+                dd = None
+        return cls(conn=conn, settings=s, gov=gov, now=t, source=source, drawdown=dd,
                    hours=kv_get(conn, "trading_hours", {}) or {}, feed_errors=dict(hb.get("errors") or {}),
                    feed_fallback=bool(feed.get("fallback")) and (source or feed.get("source")) == feed.get("source"),
                    alerted=alerted, reviews_today=reviews_today, last_live_loss_at=last_loss, day0=day0,
@@ -128,6 +135,36 @@ class Env:
         return self.scope_cache[sc]
 
 
+def review_info(env, signal_id: str | None) -> dict:
+    """S1.05: the independent-review state for a signal, from the agent ledger and your Atlas settings. Read-only."""
+    try:
+        from src.agents import ledger as AL
+        from src.agents import orchestrator as OR
+        c = OR.cfg(getattr(env, "settings", None) or {})
+    except Exception:
+        return {"required": False, "mode": "shadow", "present": False}
+    info = {"required": bool(c.get("required")), "mode": c.get("mode") or "shadow", "present": False}
+    if not signal_id or getattr(env, "conn", None) is None:
+        return info
+    try:
+        rv = AL.review_for(env.conn, signal_id)
+    except Exception:
+        rv = None
+    if not rv:
+        return info
+    exp = rv.get("expires_at")
+    try:
+        expired = bool(exp) and datetime.fromisoformat(exp) <= env.now
+    except ValueError:
+        expired = False
+    atlas = rv.get("atlas") or {}
+    ind = rv.get("independent")
+    return {**info, "present": True, "available": bool(rv.get("atlas_available")), "expired": expired,
+            "would_veto": bool(rv.get("would_veto")), "objection": ((atlas.get("objections") or [None])[0] or atlas.get("summary")),
+            "conflict": rv.get("conflict"), "conflict_detail": (rv.get("routing") or {}).get("detail"),
+            "independent": None if ind is None else bool(ind), "state": rv.get("review_state")}
+
+
 def setup_key(cand: dict) -> str:
     from src.analyst import playbook as PB
     return PB.setup_key(cand)
@@ -161,6 +198,7 @@ def build_input(env: Env, rep: dict, meta: dict, cand: dict | None, tf: str, bar
            "tf_minutes": TF_MIN.get(tf, 60), "market_open": is_open,
            "reopens": None if is_open else SS.reopens(code, env.now, hours),
            "feed_error": (getattr(env, "feed_errors", None) or {}).get(code),
+           "bar_abnormal": rep.get("bar_check") if (rep.get("bar_check") or {}).get("tf", tf) == tf else None,
            "account": env.account, "positions": env.positions,
            "calendar": {"age_h": env.calendar_age_h, "next_high_min": mins, "next_high_title": title}}
     if cand is not None:
@@ -175,8 +213,10 @@ def build_input(env: Env, rep: dict, meta: dict, cand: dict | None, tf: str, bar
                         and a["evaluated_at"] >= getattr(env, "day0", ""))
         inp["limits"] = {"reviews_today": max(0, getattr(env, "reviews_today", 0) - own_today),
                          "last_review_same_dir_at": same[-1] if same else None,
-                         "last_live_loss_at": getattr(env, "last_live_loss_at", None)}
+                         "last_live_loss_at": getattr(env, "last_live_loss_at", None),
+                         "drawdown": getattr(env, "drawdown", None)}
         inp["calibrated_at"] = getattr(env, "calibrated_at", None)
+        inp["review"] = review_info(env, sid)
     return inp
 
 
@@ -217,7 +257,7 @@ def evaluate_candidate(env: Env, rep: dict, meta: dict, cand: dict, tf: str, bar
             "entry": cand["entry"], "stop": cand["stop"], "tp1": cand["tp1"], "tp2": cand.get("tp2"),
             "planned_r": cand.get("rr1"), "data_asof": bar_time, "quote_asof": q.get("updated_at"), "source": env.source,
             "account_mode": env.account.get("mode"), "context_json": json.dumps(_context(rep, cand, env), default=str)},
-            validity_s(cand, tf, env.interval_s), env.now)
+            validity_s(cand, tf, env.interval_s), env.now, atr=rep.get("atr"))
         try:   # K03-b: remember the exact rules this version stands for
             from src.governance import registry as RG
             RG.see_version(env.conn, sig.get("version_id"), setup, LC.rules_of(env.conn, setup, env.settings), env.now)
@@ -256,6 +296,10 @@ def evaluate_report(env: Env, rep: dict, meta: dict, candles_by_tf: dict | None 
     tf = rep.get("exec_tf") or "H1"
     bars = (candles_by_tf or {}).get(tf) or []
     bar_time = bars[-1]["time"] if bars else None
+    if bars:                                  # A31: judged on finished bars against the market's own history
+        from src.ingest import quality as QL
+        ab = QL.abnormal_bar(bars, tf, env.now)
+        rep["bar_check"] = dict(ab, tf=tf) if ab else None
     ds = []
     for c in rep.get("candidates") or []:
         try:

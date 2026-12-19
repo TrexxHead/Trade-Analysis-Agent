@@ -219,6 +219,45 @@ def _sid(params: dict, code: str) -> str:
 
 
 # ------------------------------------------------------------------ the research pipeline for one dataset
+SEARCH_SPEC = {"rules": {"kind": "lab mechanical search", "stages": ["discovery", "robustness", "validation", "holdout"]},
+               "params": {"birth_conf": None, "min_holdout_n": None}, "execution": {"engine": None}}
+
+
+def _record_search(conn, summary: dict, budget_minutes: float) -> str:
+    """S4.01/S4.02: the lab's search plan is preregistered (once per plan version) and every run is a recorded trial,
+    so 'how many things were tried' always includes the failures."""
+    from src.governance import protect as PR
+    spec = {**SEARCH_SPEC, "params": {"birth_conf": BIRTH_CONF, "min_holdout_n": MIN_HOLDOUT_N},
+            "execution": {"engine": R.ENGINE_VERSION}}
+    fp = PR.fingerprint(spec)
+    pre = PR.prereg(conn, fp)
+    if pre is None:
+        pre = PR.register(conn, spec, {
+            "hypothesis": "a mechanical search over rule families finds ideas whose holdout expectancy is above zero",
+            "baseline": "random-walk null: the same search births nothing at this confidence",
+            "rationale": "families encode known market behaviours (trend, breakout, mean reversion); most will fail",
+            "family": "lab", "budget": f"{budget_minutes:g} minutes per run; every idea tried is counted in the haircut",
+            "metric": "holdout net expectancy (R) on sim-1.0, worse of day-block bootstrap and clustered t",
+            "min_effect": f"confidence >= {BIRTH_CONF:g} after the run-wide haircut, n >= {MIN_HOLDOUT_N}",
+            "regimes": "all", "risk": "research only; births go to shadow, never live",
+            "design": "discovery -> robustness -> validation -> holdout, chronological", "stopping": "time budget",
+            "review_date": (_now() + timedelta(days=90)).isoformat(),
+            "failure_criteria": "a born idea whose forward record is negative after 20 results is retired"},
+            author="kora", name="Kora's lab search plan")
+    born = len(summary.get("born") or [])
+    PR.record_trial(conn, fp, "completed", note=f"{summary.get('tried', 0)} ideas, {born} born",
+                    features={"tried": summary.get("tried"), "born": born}, prereg_id=pre["prereg_id"])
+    return pre["prereg_id"]
+
+
+def _qualifies(conn, s: dict) -> bool:
+    try:
+        from src.governance import evidence as EV
+        return bool(EV.report(conn, f"my:{s['id']}|{s['code']}")["qualifies"])
+    except Exception:
+        return False
+
+
 def search(code: str, meta: dict, tf: str, candles: list[dict], cost: float, budget_s: float, seed: int,
            extra_ideas: list[dict] | None = None, n_random: int = 40, conn=None, defer: bool = False) -> dict:
     """Discovery -> robustness -> validation -> holdout on one dataset. With `conn`, every candidate is written to the
@@ -454,6 +493,8 @@ def run(conn, history_fn, cost_fn, settings: dict, budget_minutes: float = 12, s
     """history_fn(meta, tf, bars) -> candles; cost_fn(code) -> spread."""
     from src.analyst.config import by_code, watchlist_codes
     from src.analyst import playbook as PB
+    from src.governance import protect as PR
+    history_fn = PR.guarded(conn, history_fn)       # S4.06: reserved final windows never reach the lab
     t0 = time.time()
     cat = by_code()
     codes = [c for c in dict.fromkeys(watchlist_codes(settings) + list(settings.get("research_universe") or [])) if c in cat]
@@ -529,13 +570,12 @@ def run(conn, history_fn, cost_fn, settings: dict, budget_minutes: float = 12, s
     # 3) promote what the forward test has proven; retire what it has disproven; keep the list bounded
     for s in strats:
         f = s.get("forward") or {}
-        if s.get("status") == "training" and f.get("n", 0) >= PB.PROMOTE_N and f.get("avg_r", 0) >= PB.PROMOTE_R \
-                and not s.get("review_flagged_at"):
-            # Policy P1: no automatic promotion. Reaching the old bar only flags it for review; it stays in
-            # shadow until the cost-aware forward record qualifies it and you approve it (Governance page).
+        if s.get("status") == "training" and not s.get("review_flagged_at") and _qualifies(conn, s):
+            # Policy P1 / S4.11: no count-based flag and no automatic promotion. Only a fresh sim-1.0 forward record
+            # that passes every P1 check flags it for YOUR review on Approvals; it stays in shadow until you approve.
             s["review_flagged_at"] = _now().isoformat()
-            summary["graduated"].append(f"{s['code']} {s['tf']}: {s.get('label')} reached the review bar on its legacy "
-                                        f"forward record ({f['n']} trades, {f['avg_r']:+.2f}R) - still shadow, not approved")
+            summary["graduated"].append(f"{s['code']} {s['tf']}: {s.get('label')} passed the P1 evidence checks - "
+                                        "waiting for your review, not approved")
         if s.get("status") in ("training", "live") and ((f.get("n", 0) >= PB.DEMOTE_N and f.get("avg_r", 0) < 0) or f.get("loss_streak", 0) >= 8):
             s["status"], s["retired_at"] = "retired", _now().isoformat()
             summary["retired"].append(f"{s['code']} {s['tf']}: {s.get('label')} (forward {f.get('n')} trades, {f.get('avg_r'):+.2f}R)")
@@ -551,6 +591,10 @@ def run(conn, history_fn, cost_fn, settings: dict, budget_minutes: float = 12, s
         summary["promoted"] = apply_suggestions(conn)
 
     summary["minutes"] = round((time.time() - t0) / 60, 1)
+    try:
+        summary["prereg_id"] = _record_search(conn, summary, budget_minutes)
+    except Exception as e:                   # protection bookkeeping never breaks a lab run
+        summary["prereg_error"] = str(e)[:200]
     log["last"] = summary
     named = ("born", "graduated", "retired", "promoted")      # keep the names (the weekly recap lists them)
     log["runs"] = ((log.get("runs") or []) + [{k: (v[:5] if k in named else len(v)) if isinstance(v, list) else v

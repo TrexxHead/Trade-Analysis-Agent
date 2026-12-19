@@ -33,4 +33,5 @@ def test_promotion_and_demotion_suggestions(tmp_path, monkeypatch):
     _plans(conn, "XAUUSD", "trend_pullback", [2.0, -1.0] * 15 + [2.0])        # 31 results, +0.55R avg
     _plans(conn, "XAUUSD", "range_reversion", [1.0] * 4 + [-1.0] * 6)          # 6 losses in a row
     sug = {s["setup"]: s["to"] for s in PB.suggestions(conn)}
-    assert sug == {"trend_pullback": "live", "range_reversion": "training"}
+    # S4.11/S4.13: 31 results at +0.55R no longer suggests Live (count-based promotion is rejected); demotion stays
+    assert sug == {"range_reversion": "training"}

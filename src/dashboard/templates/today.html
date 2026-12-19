@@ -6,6 +6,27 @@
 <div class="screen today">
   <div class="info"><i data-lucide="sun"></i><span>What, if anything, deserves your attention right now. Everything here is analysis only: <b>Kora never places, changes or closes a trade.</b> <a href="/">Overview</a></span></div>
 
+  {% set at = t.attention %}
+  <div class="att-strip" role="region" aria-label="Read first">
+    <a class="att {{ 'r' if at.position and at.position.action in ('Close', 'No stop') else 'a' if at.position else 'g' }}" href="{{ at.position.chart if at.position else '/positions' }}">
+      <span class="lbl-up">Top position warning</span>
+      {% if at.position %}<b>{{ at.position.code }}: {{ at.position.action }}</b><span class="faint">{{ at.position.why }}{% if at.position.more %} · +{{ at.position.more }} more{% endif %}</span>
+      {% else %}<b>None</b><span class="faint">{{ 'No open positions.' if not t.positions else 'Every open position is fine as it stands.' }}</span>{% endif %}</a>
+    <div class="att {{ 'r' if at.pauses else 'g' }}">
+      <span class="lbl-up">Pause</span>
+      {% if at.pauses %}{% for p in at.pauses[:2] %}<b>{{ p.text }}</b>{% endfor %}<span class="faint">Position warnings keep working. Resume on the <a href="/governance">Approvals</a> page or with /resume.</span>
+      {% else %}<b>Not paused</b><span class="faint">Alerts run as configured.</span>{% endif %}</div>
+    <div class="att {{ {'fresh': 'g', 'slow': 'a'}.get(at.feed.state, 'r') }}">
+      <span class="lbl-up">Feed</span>
+      <b>{% if at.feed.age_s is none %}No prices yet{% elif at.feed.age_s < 90 %}Fresh ({{ at.feed.age_s|int }} s){% elif at.feed.age_s < 5400 %}{{ (at.feed.age_s / 60)|round|int }} min old{% else %}{{ (at.feed.age_s / 3600)|round(1) }} h old{% endif %}</b>
+      <span class="faint">{{ at.feed.source or 'unknown source' }}{% if at.feed.fallback %} · fallback{% endif %}</span></div>
+    <div class="att {{ 'g' if at.blocker is none else 'm' if at.blocker.kind == 'none' else 'a' }}">
+      <span class="lbl-up">First blocker</span>
+      {% if at.blocker is none %}<b>Nothing blocking</b><span class="faint">At least one setup is eligible for your review.</span>
+      {% elif at.blocker.kind == 'gate' %}<b>{{ at.blocker.code }} · {{ at.blocker.setup }}</b><span class="faint">{{ at.blocker.text }}</span>
+      {% else %}<b>{{ at.blocker.text }}</b>{% endif %}</div>
+  </div>
+
   <div class="grid today-stats" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px">
     <div class="stat"><div class="lbl-up">Eligible for review</div><div class="v {{ 'c-g' if c.eligible }}">{{ c.eligible }}</div><div class="s">passed every gate · your call</div></div>
     <div class="stat"><div class="lbl-up">Watch</div><div class="v {{ 'c-a' if c.watch }}">{{ c.watch }}</div><div class="s">shadow, waiting or not approved</div></div>
@@ -71,7 +92,7 @@
     <div class="panel">
       <div class="ph"><h3 class="h3">High-impact news · next 24h</h3><span class="r"><a href="/calendar">calendar</a></span></div>
       {% for e in t.calendar %}
-      <div class="cal-row"><span class="mono" data-localtime="{{ e.time }}" data-fmt="time"></span> <b>{{ e.currency }}</b> {{ e.title }} <span class="faint">fcst {{ e.forecast or '—' }} · prev {{ e.previous or '—' }}</span></div>
+      <div class="cal-row"><span class="mono" data-localtime="{{ e.time }}" data-fmt="time"></span> <b>{{ e.currency }}</b> {{ e.title }} <span class="faint">fcst {{ e.forecast or '—' }} · prev {{ e.previous or '—' }}</span>{% if e.released %} · {% if e.actual and e.actual.text %}actual <b style="color:#fff">{{ e.actual.text }}</b> <span class="faint">(BLS)</span>{% else %}<span class="faint">released, actual not seen yet</span>{% endif %}{% endif %}</div>
       {% else %}<div class="empty">No high-impact events for your markets in the next 24 hours (or the calendar hasn't loaded).</div>{% endfor %}
     </div>
     <div class="panel">

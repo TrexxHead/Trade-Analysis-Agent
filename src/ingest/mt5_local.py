@@ -252,9 +252,20 @@ def fetch_trades(date_from: datetime, date_to: datetime) -> list[dict]:
         "positionId": str(d.position_id) if d.position_id else None, "time": _iso(d.time),
         "symbol": d.symbol, "volume": d.volume, "price": d.price, "profit": d.profit,
         "commission": d.commission, "swap": d.swap,
+        "fee": getattr(d, "fee", 0), "reason": getattr(d, "reason", None),   # S3: stop/target fills are told apart
     } for d in deals]
     acct = account()
     return group_into_trades(str(acct.get("login", "mt5")), mapped)
+
+
+def fetch_cash_flows(date_from: datetime, date_to: datetime) -> list[dict]:
+    """Deposits, withdrawals and broker credit from the terminal's deal history (read-only), for the
+    flow-adjusted drawdown (src/governance/drawdown.py)."""
+    from src.governance.drawdown import flows_from_deals
+    mt5 = connect()
+    deals = mt5.history_deals_get(date_from, date_to) or []
+    return flows_from_deals([{"id": str(d.ticket), "type": d.type, "time": _iso(d.time), "profit": d.profit}
+                             for d in deals if d.type in (2, 3)])
 
 
 # The MetaTrader5 package talks to one terminal over a single link; Kora calls it from the live loop

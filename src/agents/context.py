@@ -14,6 +14,11 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 BARS = {"H4": 30, "H1": 48, "M15": 32}
+REDACTION_VERSION = "r1"
+# words that must never appear in what is sent to another provider (S1.03; credentials and account identity)
+FORBIDDEN = (r"\blogin\b", r"account\s*(number|no\.?|id|balance)", r"\bequity\s*[:=$]", r"\bbalance\s*[:=$]",
+             r"password", r"api[_ ]?key", r"\bserver\s*[:=]", r"\bticket\s*[:=#]", r"[\w.+-]+@[\w-]+\.[a-z]{2,}",
+             r"journal note", r"sk-[a-z0-9]{8,}")
 RAW_READS = ("close", "ema20", "ema50", "ema200", "rsi", "adx", "atr", "atr_pct", "vwap", "bb_squeeze")
 
 
@@ -59,6 +64,26 @@ def market(rep: dict, bars_by_tf: dict, now: datetime, hours_summary: str | None
     else:
         out.append("\nNo high-impact news for this market's currencies in the next 24 h (calendar has no 'actual' figures).")
     return "\n".join(out)
+
+
+def redaction_problems(text: str) -> list[str]:
+    """Forbidden words found in a packet (empty = clean). A dirty packet is never sent."""
+    import re
+    low = (text or "").lower()
+    return [w for w in FORBIDDEN if re.search(w, low)]
+
+
+def missing_inputs(rep: dict, bars_by_tf: dict, spread: dict | None, hours_summary: str | None) -> list[str]:
+    out = [f"{tf} candles" for tf in BARS if not (bars_by_tf or {}).get(tf)]
+    if not spread:
+        out.append("spread")
+    if not hours_summary:
+        out.append("learned trading hours")
+    reads = rep.get("reads") or {}
+    if not reads.get("H1"):
+        out.append("H1 indicator values")
+    out.append("actual economic release figures (calendar has none)")
+    return out
 
 
 def plan(rep: dict, cand: dict, decision: dict, evidence: dict | None, kora: dict) -> str:

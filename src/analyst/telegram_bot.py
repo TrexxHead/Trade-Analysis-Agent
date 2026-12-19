@@ -43,7 +43,8 @@ COMMANDS = [("ltf", "Lower timeframes (M15/M5/M1), e.g. /ltf XAUUSD"), ("zone", 
             ("setups", "Best setups on the board, with their decision"), ("status", "Health, and why nothing is eligible"),
             ("focus", "Today's 1% focus and streak"), ("feedback", "Tell Kora something, e.g. /feedback unclear the gold stop"),
             ("chart", "Chart snapshot, e.g. /chart XAUUSD"), ("mute", "Pause alerts, e.g. /mute 2 (hours)"),
-            ("unmute", "Resume alerts"), ("help", "What I can do")]
+            ("unmute", "Resume alerts"), ("pause", "Hold new setup alerts until you resume, e.g. /pause news week"),
+            ("resume", "Lift a pause you set here, e.g. /resume news done"), ("help", "What I can do")]
 _started = False
 
 
@@ -129,8 +130,12 @@ def cmd_setups() -> str:
     for r, c in rows[:5]:
         d = r.get("digits", 2)
         side = "BUY" if c["direction"] == "long" else "SELL"
+        ok = bool((c.get("decision") or {}).get("actionable"))
+        lv = (f"Entry <b>{c['entry']:,.{d}f}</b> · SL <b>{c['stop']:,.{d}f}</b> · TP1 {c['tp1']:,.{d}f} ({c['rr1']}R) · TP2 {c['tp2']:,.{d}f} ({c['rr2']}R)"
+              if ok else f"<i>Hypothetical levels, not approved (not an entry instruction):</i> entry {c['entry']:,.{d}f} · "
+                         f"SL {c['stop']:,.{d}f} · TP1 {c['tp1']:,.{d}f}")
         out.append(f"\n<b>{r['code']} {side}</b> · {SY.style_of(c)} ({c['timeframe']}) · {c['grade']}-grade · score {c['confidence']}\n"
-                   f"Entry <b>{c['entry']:,.{d}f}</b> · SL <b>{c['stop']:,.{d}f}</b> · TP1 {c['tp1']:,.{d}f} ({c['rr1']}R) · TP2 {c['tp2']:,.{d}f} ({c['rr2']}R)\n"
+                   f"{lv}\n"
                    f"{notify.esc(SY.call(c, s.get('min_rr', 2.0), s.get('appetite', 'bold')))}\n"
                    + _decision_line(c))
     out.append("\nOnly <b>Eligible for review</b> is for your live account; everything else is watch / demo only. "
@@ -176,6 +181,26 @@ def feedback_markup(signal_id: str | None) -> dict | None:
     return {"inline_keyboard": [[{"text": t, "callback_data": f"k:{signal_id}:{c}"} for t, c, _ in FB_BUTTONS]]}
 
 
+def cmd_pause(arg: str) -> str:
+    """Tightening is safe from chat: hold new setup alerts (position warnings keep coming)."""
+    from src.governance import pause as PZ
+    try:
+        PZ.pause(_conn(), PZ.GLOBAL, arg.strip() or "paused from Telegram", actor="telegram")
+    except PZ.PauseError as e:
+        return notify.esc(str(e))
+    return ("⏸ New setup alerts are paused. Kora keeps scanning and recording, and warnings about your open positions still "
+            "come through. /resume &lt;reason&gt; to lift it (an emergency pause set in the hub can only be lifted there).")
+
+
+def cmd_resume(arg: str) -> str:
+    from src.governance import pause as PZ
+    try:
+        PZ.resume(_conn(), PZ.GLOBAL, arg.strip() or "resumed from Telegram", actor="telegram")
+    except PZ.PauseError as e:
+        return notify.esc(str(e))
+    return "▶ Setup alerts resumed. Every setup is re-checked against all the gates before anything is sent."
+
+
 def cmd_status() -> str:
     """Read-only: service health, decision counts and what is approved. Approving happens only in the hub."""
     from src.governance import ledger as GL
@@ -189,6 +214,9 @@ def cmd_status() -> str:
     bk = h.get("backup") or {}
     out.append(f"Backup: {'%.1fh ago' % bk['age_h'] if bk.get('age_h') is not None else 'none yet'}"
                f"{' · encrypted' if bk.get('encrypted') else ''}")
+    from src.governance import pause as PZ
+    for p in PZ.active(conn):
+        out.append("⏸ " + notify.esc(PZ.describe(p)))
     GL.ensure(conn)
     from src.governance import lifecycle as LC
     approved = [sc for (sc,) in conn.execute("SELECT DISTINCT scope FROM gov_lifecycle_events")
@@ -401,6 +429,10 @@ def handle(text: str) -> None:
             reply(cmd_mute(arg))
         elif cmd == "unmute":
             reply(cmd_unmute())
+        elif cmd == "pause":
+            reply(cmd_pause(arg))
+        elif cmd == "resume":
+            reply(cmd_resume(arg))
         elif cmd:
             reply(f"I don't know /{notify.esc(cmd)}. " + cmd_help())
         else:

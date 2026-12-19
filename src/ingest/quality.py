@@ -26,12 +26,22 @@ def closed_bars(candles: list[dict], tf: str, now: datetime | None = None) -> tu
     if not candles:
         return [], None
     now = now or datetime.now(timezone.utc)
-    last = candles[-1]
+    step = timedelta(minutes=TF_MIN.get(tf, 60))
     try:
-        forming = _t(last["time"]) + timedelta(minutes=TF_MIN.get(tf, 60)) > now
+        if _t(candles[-1]["time"]) + step <= now:          # the usual live case: nothing forming
+            return candles, None
+        # S2: drop EVERY bar not finished at `now` (a replay handed future bars must not leak them); the bar forming at
+        # `now` is returned separately, never as a finished value.
+        fin, forming = [], None
+        for b in candles:
+            o = _t(b["time"])
+            if o + step <= now:
+                fin.append(b)
+            elif o <= now and forming is None:
+                forming = b
+        return fin, forming
     except (KeyError, ValueError):
         return candles, None
-    return (candles[:-1], last) if forming else (candles, None)
 
 
 def _expected_break(a: datetime, b: datetime, synthetic: bool) -> bool:
@@ -115,6 +125,37 @@ def check(candles: list[dict], tf: str, kind: str = "", now: datetime | None = N
     out["ok"] = not (out["duplicates"] or out["out_of_order"] or out["bad_bars"])
     out["grade"] = "bad" if not out["ok"] else ("watch" if out["gaps"] or out["outliers"] else "good")
     return out
+
+
+# Review A31: abnormal bars are judged against each market's OWN past ranges (predeclared, past-only), so Boom/Crash
+# spikes that are normal for those markets are not flagged while a rare spike or a feed fault is.
+ABNORMAL_MIN_HISTORY = 200        # finished bars needed before the check can say anything
+ABNORMAL_LOOKBACK = 500           # past bars the threshold is drawn from
+ABNORMAL_QUANTILE = 0.995         # the last bar must exceed this quantile of past ranges ...
+ABNORMAL_MEDIAN_MULT = 3.0        # ... and be at least this many times the past median range
+
+
+def abnormal_bar(candles: list[dict], tf: str, now: datetime | None = None) -> dict | None:
+    """The newest FINISHED bar, checked against the market's own earlier ranges only. Returns a finding or None."""
+    fin, _ = closed_bars(candles or [], tf, now)
+    if not fin:
+        return None
+    last = fin[-1]
+    o, h, lo, cl = (last.get(x) for x in ("open", "high", "low", "close"))
+    if None in (o, h, lo, cl) or h < lo or not (lo <= o <= h) or not (lo <= cl <= h):
+        return {"kind": "impossible bar", "time": last.get("time"), "detail": "the last candle's prices don't fit together"}
+    past = [c["high"] - c["low"] for c in fin[-(ABNORMAL_LOOKBACK + 1):-1]
+            if c.get("high") is not None and c.get("low") is not None and c["high"] >= c["low"]]
+    if len(past) < ABNORMAL_MIN_HISTORY:
+        return None
+    srt = sorted(past)
+    q = srt[min(len(srt) - 1, int(ABNORMAL_QUANTILE * (len(srt) - 1)))]
+    med = srt[len(srt) // 2]
+    rng = h - lo
+    if med > 0 and rng > q and rng >= ABNORMAL_MEDIAN_MULT * med:
+        return {"kind": "abnormal range", "time": last.get("time"), "range": rng, "threshold": q, "median": med,
+                "detail": f"range {rng / med:.1f}x the usual, above its 99.5th percentile"}
+    return None
 
 
 _COVERAGE_CACHE: dict = {}

@@ -22,7 +22,7 @@
   </div>
 
   <div class="seg">
-    {% for k, l in [('open', 'Open · ' ~ pos|length), ('orders', 'Pending · ' ~ orders|length), ('history', 'History'), ('symbols', 'By symbol'), ('risk', 'Risk' ~ (' · ' ~ risk.score|round|int if risk and risk.score is not none else ''))] %}
+    {% for k, l in [('open', 'Open · ' ~ pos|length), ('orders', 'Pending · ' ~ orders|length), ('history', 'History'), ('symbols', 'By symbol'), ('costs', 'Costs and process'), ('risk', 'Risk' ~ (' · ' ~ risk.score|round|int if risk and risk.score is not none else ''))] %}
     <a href="/positions?tab={{ k }}" class="fchip {{ 'on' if tab == k }}">{{ l }}</a>
     {% endfor %}
   </div>
@@ -70,6 +70,49 @@
   </div>
   <div class="info"><i data-lucide="info"></i><span>Read-only mirror of your MT5 account. Kora never trades, so you open, close and manage positions in MT5. Each row shows how the trade sits against Kora's current analysis.</span></div>
 
+  {% elif tab == 'costs' %}
+  {% set rc = pf.records %}
+  <div class="panel">
+    <div class="ph"><h3 class="h3 lg">Your record, kept apart</h3><span class="r">last {{ rc.days }} days · never added together</span></div>
+    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Record</th><th>Closed</th><th>Total</th><th>Average</th><th>Win rate</th></tr></thead><tbody>
+    {% for k in ('actual', 'demo', 'paper', 'shadow') %}{% set r = rc.rows[k] %}
+      <tr><td><span class="tint {{ {'actual': 'g', 'demo': 'b', 'paper': 'a', 'shadow': 'm'}[k] }}">{{ k }}</span> <span class="faint" style="font-size:12px">{{ rc.kinds[k] }}</span></td>
+        <td>{{ r.n }}</td>
+        {% if r.n %}<td>{{ D.smoney(r.total) if r.unit == 'money' else '%+.2fR'|format(r.total) }}</td><td>{{ D.smoney(r.mean) if r.unit == 'money' else '%+.2fR'|format(r.mean) }}</td><td>{{ '%.0f%%'|format(100 * r.win_rate) }}</td>
+        {% else %}<td colspan="3" class="faint">none yet</td>{% endif %}</tr>
+    {% endfor %}
+    </tbody></table></div>
+    {% if rc.unlabelled %}<div class="faint" style="font-size:12px;margin-top:6px">{{ rc.unlabelled }} trade{{ 's' if rc.unlabelled != 1 }} from an account Kora hasn't identified as live or demo: left out of both rows.</div>{% endif %}
+  </div>
+  {% set cs = pf.costs %}
+  <div class="panel">
+    <div class="ph"><h3 class="h3 lg">Expected vs observed costs</h3><span class="r">{% if cs.legs %}{{ cs.legs }} legs · {{ '%.0f%%'|format(100 * (cs.matched_share or 0)) }} matched to a plan{% else %}no fills yet{% endif %}</span></div>
+    {% if cs.segments %}
+    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Segment</th><th>Legs</th><th>Expected</th><th>Observed median</th><th>Observed p90</th><th>Gap</th><th>Matching</th></tr></thead><tbody>
+      {% for g in cs.segments %}<tr><td class="mono" style="font-size:12px">{{ g.segment }}</td><td>{{ g.legs }} <span class="faint">({{ g.measured }} measured)</span></td>
+        <td>{{ '%.3fR'|format(g.expected_r) if g.expected_r is not none else '—' }}</td>
+        <td>{{ '%.3fR'|format(g.observed_median_r) if g.observed_median_r is not none else '—' }}</td>
+        <td>{% if g.observed_p90_r is not none %}{{ '%.3fR'|format(g.observed_p90_r) }}{% if g.p90_low_support %} <span class="c-a" title="fewer than 20 measured legs">low support</span>{% endif %}{% else %}—{% endif %}</td>
+        <td class="{{ 'c-r' if (g.gap_r or 0) > 0.02 else '' }}">{{ '%+.3fR'|format(g.gap_r) if g.gap_r is not none else '—' }}</td>
+        <td>{{ '%.0f%%'|format(100 * g.matched_share) if g.matched_share is not none else '—' }}{% if g.review %} · {{ g.review }} to review{% endif %}{% if g.unmatched %} · {{ g.unmatched }} unmatched{% endif %}</td></tr>{% endfor %}
+    </tbody></table></div>
+    <div class="faint" style="font-size:12px;margin-top:6px">Positive gap = your fills cost more than the simulator assumes. Per unit of size, in R of the planned risk. Details on <a href="/data">Data health</a>.</div>
+    {% else %}<div class="empty">{{ cs.empty_reason or cs.error or 'No fills recorded yet.' }}</div>{% endif %}
+  </div>
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:16px">
+    <div class="panel">
+      <div class="ph"><h3 class="h3">Exposure groups</h3><span class="r">open positions</span></div>
+      {% for g in pf.exposure %}
+        <div class="srow"><span><span class="tag">{{ g.account }}</span> {{ g.markets|join(' + ') }} · {{ g.direction|upper }}</span><span>{{ g.positions }} position{{ 's' if g.positions != 1 }}{% if g.linked %} <span class="c-a">linked</span>{% endif %}</span></div>
+      {% else %}<div class="empty">No open positions.</div>{% endfor %}
+      <div class="faint" style="font-size:12px;margin-top:6px">Linked = same direction in markets that move together (gold, silver, platinum), so they behave like one bigger position.</div>
+    </div>
+    <div class="panel">
+      <div class="ph"><h3 class="h3">Your process · last 7 days</h3></div>
+      {% if pf.adherence %}<ul class="ag-reasons">{% for x in pf.adherence %}<li>{{ x }}</li>{% endfor %}</ul>
+      {% else %}<div class="empty">Not enough journalled trades in the last 7 days to say.</div>{% endif %}
+    </div>
+  </div>
   {% elif tab == 'risk' %}
   {% include "_risk_body.html" %}
   {% elif tab == 'orders' %}

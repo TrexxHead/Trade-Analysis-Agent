@@ -129,6 +129,51 @@
     {% else %}<div class="empty">No trades matched to a signal yet. When you take a setup Kora showed you, it appears here with what you did differently.</div>{% endif %}
   </div>
 
+  <div class="panel" id="reviews">
+    <div class="ph"><h3 class="h3 lg">Reviews</h3><span class="r">daily · weekly · monthly · quarterly · report only</span></div>
+    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Cadence</th><th>Owner</th><th>Last run</th><th>Last all-clear</th><th>Next due</th><th>On failure</th></tr></thead><tbody>
+    {% for r in reviews.rows %}<tr><td><b>{{ r.cadence|title }}</b> {% if r.ok is none %}<span class="tint m">not run yet</span>{% elif r.ok %}<span class="tint g">clear</span>{% else %}<span class="tint a">needs attention</span>{% endif %}{% if r.overdue %} <span class="c-a">overdue</span>{% endif %}</td>
+      <td style="font-size:12px">{{ r.owner }}</td>
+      <td>{% if r.last_run %}<span data-localtime="{{ r.last_run }}" data-fmt="datetime"></span>{% else %}—{% endif %}</td>
+      <td>{% if r.last_ok %}<span data-localtime="{{ r.last_ok }}" data-fmt="date"></span>{% else %}—{% endif %}</td>
+      <td>{% if r.next_due %}<span data-localtime="{{ r.next_due }}" data-fmt="date"></span>{% else %}at the next scan{% endif %}</td>
+      <td class="faint" style="font-size:12px">{{ r.on_failure }}</td></tr>
+      {% set bad = r.results|selectattr('ok', 'equalto', false)|list %}{% set unk = r.results|selectattr('ok', 'none')|list %}
+      {% if bad or unk %}<tr><td></td><td colspan="5" style="font-size:12px">
+        {% for x in bad %}<div><span class="c-a">{{ x.check|replace('_', ' ') }}</span>: {{ x.detail }}{% if x.action %} · <span class="faint">{{ x.action }}</span>{% endif %}{% if not x.auto %} <span class="tag">needs you</span>{% endif %}</div>{% endfor %}
+        {% for x in unk %}<div class="faint">{{ x.check|replace('_', ' ') }}: {{ x.detail }}</div>{% endfor %}</td></tr>{% endif %}
+    {% endfor %}
+    </tbody></table></div>
+    <div class="faint" style="font-size:12px;margin-top:8px">Not automated: {% for x in reviews.unconfigured %}{{ x }} {% endfor %}</div>
+  </div>
+
+  <div class="panel flush" id="execution">
+    <div class="ph" style="padding:18px 22px 6px"><h3 class="h3 lg">Execution quality</h3><span class="r">Your broker's fills vs what Kora expected · last {{ ex.days }} days · {{ ex.source }}</span></div>
+    {% if ex.legs %}
+    <div class="note" style="padding:0 22px 8px">{{ ex.legs }} deals · {{ '%.0f'|format((ex.matched_share or 0) * 100) }}% matched to a setup. Adverse error is in R per unit of size (positive = a worse price than expected). The simulator's allowance is shown beside it.</div>
+    <div style="overflow-x:auto">
+    <table class="tbl data-tbl">
+      <thead><tr><th>Segment</th><th>Deals</th><th>Matched</th><th>Review / unmatched</th><th>Median</th><th>p90</th><th>p95</th><th>Simulator allows</th><th>Recalibrated</th></tr></thead>
+      <tbody>
+      {% for s in ex.segments %}
+      <tr>
+        <td style="font-weight:600;color:#fff">{{ s.segment.replace('|', ' · ') }}</td>
+        <td>{{ s.legs }}</td><td>{{ '%.0f'|format((s.matched_share or 0) * 100) }}%</td>
+        <td class="muted">{{ s.review }} / {{ s.unmatched }}{% if s.missing_expected %} <span class="faint">· {{ s.missing_expected }} with no expected price</span>{% endif %}{% if s.missing_risk %} <span class="faint">· {{ s.missing_risk }} missing risk</span>{% endif %}</td>
+        <td>{{ '%+.3fR'|format(s.median_r) if s.median_r is not none else '—' }}</td>
+        <td>{% if s.p90_r is not none %}{{ '%+.3fR'|format(s.p90_r) }}{% elif s.p90_r_low_support is not none %}<span class="faint" title="Too few deals for a reliable tail">{{ '%+.3fR'|format(s.p90_r_low_support) }} (low support)</span>{% else %}—{% endif %}</td>
+        <td>{{ '%+.3fR'|format(s.p95_r) if s.p95_r is not none else '—' }}</td>
+        <td class="muted">{{ '%+.3fR'|format(s.assumed_r) if s.assumed_r is not none else 'unknown' }}</td>
+        <td class="muted">{% if s.recalibrated_r is not none %}{{ '%+.3fR'|format(s.recalibrated_r) }} <span class="faint">{{ s.calibration_version }}</span>{% else %}—{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% if ex_inv %}<div class="note" style="padding:8px 22px 14px"><b>Open investigations:</b> {% for i in ex_inv %}{{ i.inv_id }} ({{ i.segment.replace('|', ' · ') }}: {{ i.reason }}){% if not loop.last %}; {% endif %}{% endfor %}</div>{% endif %}
+    {% else %}<div class="empty">{{ ex.empty_reason }}</div>{% endif %}
+  </div>
+
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr));align-items:start">
     <div class="panel">
       <div class="ph"><h3 class="h3 lg">Rule versions</h3><span class="r">Every version a signal came from</span></div>

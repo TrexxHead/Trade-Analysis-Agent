@@ -16,6 +16,8 @@ MIN_OPPOSE = 8
 
 
 def rows(conn) -> list[dict]:
+    from src.governance import ledger as GL
+    GL.ensure(conn)          # a fresh install has no kora_plans yet: the page must still open
     AL.ensure(conn)
     q = ("SELECT r.signal_id, r.code, r.setup, r.direction, r.would_veto, r.agreement_json, r.at, a.verdict, "
          "p.net_r, p.status FROM agent_reviews r "

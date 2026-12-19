@@ -358,8 +358,11 @@ def playbook_page():
     lab = {"log": kv_get(conn, AP.KEY_LOG, {}) or {}, "strats": list(reversed(kv_get(conn, AP.KEY_STRATS, []) or [])),
            "settings": settings.get("autopilot") or {}, "universe": settings.get("research_universe") or [],
            "catalog": sorted(_catalog()), "running": bool(kv_get(conn, "autopilot_now"))}
+    from src.governance import incubator as INC
+    view = request.args.get("view", "board")
+    inc = INC.board(conn, ents) if view == "incubator" else {}
     return render_template("playbook.html", active="playbook", by_code=by_code, sug=PB.suggestions(conn, ents), PB=PB, styles=styles,
-                           decided=bool((kv_get(conn, PB.KEY, {}) or {}).get("proposed_at")), lab=lab)
+                           decided=bool((kv_get(conn, PB.KEY, {}) or {}).get("proposed_at")), lab=lab, view=view, inc=inc, INC=INC)
 
 
 @app.route("/api/autopilot", methods=["POST"])
@@ -458,6 +461,7 @@ def _kaizen_card(conn, trades):
 
 
 from src.governance.policy import SEVERITY as P_SEV  # noqa: E402  (used by the chart workspace)
+from src.governance import policy as P  # noqa: E402
 
 
 @app.route("/today")
@@ -497,8 +501,62 @@ def charts_mtf():
     rep = latest_analyses(conn).get(code) or {}
     cands = rep.get("candidates") or []
     best = max(cands, key=lambda c: (P_SEV.get((c.get("decision") or {}).get("status"), 0), c.get("confidence") or 0), default=None)
+    m5 = request.args.get("m5") == "1"           # S7.02: optional 5m detail under the 15m
     return render_template("charts_mtf.html", active="charts", rows=rows, code=code, meta=by_code().get(code), rep=rep, best=best,
-                           tfs=["H4", "H1", "M15"])
+                           tfs=["H4", "H1", "M15"] + (["M5"] if m5 else []), m5=m5, ws=workspace_facts(rep, best))
+
+
+def _drawdown(conn) -> dict:
+    """Review A27: the live account's drawdown from its flow-adjusted high (None when it can't be measured)."""
+    try:
+        from src.governance import drawdown as DD
+        return DD.current(conn)
+    except Exception:
+        return {"drawdown": None, "basis": "could not be measured"}
+
+
+def workspace_facts(rep: dict, cand: dict | None, now: datetime | None = None) -> dict:
+    """S7.02: confirmation, expiry and distance from the trigger for the plan on screen (all hypothetical)."""
+    if not cand or not rep:
+        return {}
+    now = now or datetime.now(timezone.utc)
+    d = cand.get("decision") or {}
+    codes = {r.get("code") for r in d.get("reasons") or []}
+    confirmed = "CONFIRMATION_INCOMPLETE" not in codes and d.get("status") != P.WAIT_FOR_CONFIRMATION
+    price, entry, stop, atr = rep.get("price"), cand.get("entry"), cand.get("stop"), rep.get("atr")
+    dist = None
+    if price is not None and entry is not None:
+        gap = float(price) - float(entry)
+        risk = abs(float(entry) - float(stop)) if stop is not None else None
+        dist = {"price": round(gap, 6), "atr": round(gap / float(atr), 2) if atr else None,
+                "risk": round(abs(gap) / risk, 2) if risk else None,
+                "side": "at the trigger" if abs(gap) < 1e-12 else ("above" if gap > 0 else "below")}
+    exp, left = d.get("expires_at"), None
+    if exp:
+        try:
+            left = int((datetime.fromisoformat(exp) - now).total_seconds())
+        except ValueError:
+            left = None
+    return {"trigger": cand.get("trigger"), "invalidation": cand.get("invalidation"), "confirmed": confirmed,
+            "expires_at": exp, "seconds_left": left, "expired": left is not None and left <= 0, "distance": dist}
+
+
+def decision_at(conn, code: str, t: datetime) -> dict | None:
+    """The newest decision Kora had recorded for this market at time t, with its signal's levels."""
+    try:
+        r = conn.execute("SELECT d.decision_id, d.status, d.reasons_json, d.evaluated_at, d.expires_at, s.direction, s.entry, "
+                         "s.stop, s.tp1, s.timeframe, s.scope FROM gov_decisions d LEFT JOIN gov_signals s ON s.signal_id = d.signal_id "
+                         "WHERE d.code = ? AND d.evaluated_at <= ? ORDER BY d.evaluated_at DESC LIMIT 1",
+                         (code, t.isoformat())).fetchone()
+    except Exception:
+        return None
+    if not r:
+        return None
+    d = dict(r)
+    d["reasons"] = [x.get("message") for x in json.loads(d.pop("reasons_json") or "[]")][:4]
+    d["label"] = P.LABEL.get(d["status"], d["status"])
+    d["expired_then"] = bool(d.get("expires_at") and d["expires_at"] <= t.isoformat())
+    return d
 
 
 @app.route("/kora")
@@ -579,9 +637,34 @@ def governance_page():
     limits = {"day": int(GP.setting({"max_reviews_day": gov_settings.get("max_reviews_day", _nt.get("max_setups_day", 4))}, "max_reviews_day")),
               "cool": int(GP.setting({"cooldown_h": gov_settings.get("cooldown_h", _nt.get("cooldown_hours", 6))}, "cooldown_h"))}
     rows = [r for r in rows if not r["scope"].startswith("policy|")]
+    from src.governance import pause as PZ
     return render_template("governance.html", active="governance", rows=rows, decs=decs, counts=counts, GP=GP,
-                           gov_settings=gov_settings, limits=limits,
+                           gov_settings=gov_settings, limits=limits, pauses=PZ.active(conn), pause_hist=PZ.history(conn, 12),
+                           drawdown=_drawdown(conn),
+                           PZ=PZ, held=(kv_get(conn, "alerts_held", []) or [])[-5:][::-1],
                            health=HL.health(conn), events=GL.events(conn, limit=40))
+
+
+@app.route("/api/pause", methods=["POST"])
+def api_pause():
+    """S1.09: pause / resume new setup alerts (global, one market 'code:XAUUSD', or one setup scope). JSON only, with a
+    reason; an emergency pause can only be lifted here, with a reason of 10+ characters. Position warnings never pause."""
+    from src.governance import pause as PZ
+    if not request.is_json:
+        return jsonify({"ok": False, "message": "JSON required"}), 415
+    b = request.get_json() or {}
+    scope = (b.get("scope") or PZ.GLOBAL).strip() or PZ.GLOBAL
+    why = (b.get("reason") or "").strip()
+    try:
+        if b.get("action") == "pause":
+            PZ.pause(_conn(), scope, why, actor="user", kind="emergency" if b.get("kind") == "emergency" else "manual")
+        elif b.get("action") == "resume":
+            PZ.resume(_conn(), scope, why, actor="user")
+        else:
+            return jsonify({"ok": False, "message": "unknown action"}), 400
+    except PZ.PauseError as e:
+        return jsonify({"ok": False, "message": str(e)}), 409
+    return jsonify({"ok": True, "active": PZ.active(_conn())})
 
 
 @app.route("/data")
@@ -597,10 +680,29 @@ def data_page():
     cov = Q.coverage({m["code"]: m for m in instruments()}, hours=hours)
     codes = sorted({r["code"] for r in cov} | set(watchlist_codes(get_settings(conn))))
     spreads = {c: RG.spread_summary(conn, c) for c in codes}
+    ex, ex_inv = _execution(conn)
     return render_template("data.html", active="data", health=HL.health(conn), cov=cov, incidents=RG.incidents(conn, limit=60),
                            spreads={c: s for c, s in spreads.items() if s.get("n")}, versions=RG.versions(conn, limit=60),
                            links=RG.plan_vs_actual(conn, 40), insts=RG.instruments(conn), up=_uptime(conn),
-                           markets=_markets_now(conn, hours))
+                           markets=_markets_now(conn, hours), ex=ex, ex_inv=ex_inv, reviews=_reviews(conn))
+
+
+def _reviews(conn) -> dict:
+    from src.ops import reviews as RVW
+    try:
+        return {"rows": RVW.summary(conn), "unconfigured": RVW.NOT_CONFIGURED}
+    except Exception as e:
+        return {"rows": [], "unconfigured": RVW.NOT_CONFIGURED, "error": str(e)}
+
+
+def _execution(conn):
+    """S3.08: execution quality report (read-only), or an explicit empty state."""
+    from src.governance import execution as EX
+    try:
+        return EX.report(conn), EX.investigations(conn, open_only=True)
+    except Exception as e:
+        return {"legs": 0, "days": 90, "source": "your read-only MT5 deal history", "segments": [],
+                "empty_reason": f"Execution report unavailable: {e}"}, []
 
 
 def _markets_now(conn, hours: dict) -> list[dict]:
@@ -661,11 +763,51 @@ def agents_page():
         labs = AP.active(conn)
     except Exception:
         labs = []
+    from src.agents import evaluation as EV
+    ev = EV.metrics(conn)
+    done = {r[0] for r in conn.execute("SELECT DISTINCT review_id FROM agent_adjudications")}
+    to_judge = [dict(r) for r in conn.execute("SELECT review_id, at, code, setup, selection FROM agent_reviews "
+                                               "WHERE atlas_available = 1 ORDER BY at DESC LIMIT 60") if r[0] not in done][:6]
     return render_template("agents.html", active="agents", cfg=c, status=status, paused=paused, st=st, model=atlas_model(s),
+                           ev=ev, to_judge=to_judge, causes=EV.causes(conn, 8), CAUSES=EV.CAUSES,
                            use={**BU.usage(conn), **BU.caps(s)}, sc=SC.scorecard(conn), reviews=AL.reviews(conn, 25),
                            daily=AL.notes(conn, "daily", 7), weekly=AL.notes(conn, "weekly", 4),
                            research=AL.notes(conn, "research", 10), modes=AL.notes(conn, "mode", 10), runs=AL.runs(conn, 20),
                            labs=labs, DIMS=DIMENSIONS)
+
+
+@app.route("/agents/judge/<review_id>")
+def agents_judge(review_id):
+    """S6.03: blind adjudication of one review. Two anonymous reviews in a shuffled order; no names, no outcome."""
+    from src.agents import evaluation as EV
+    conn = _conn()
+    try:
+        case = EV.blind_case(conn, review_id, "you")
+    except EV.EvaluationError as e:
+        return render_template("agents_judge.html", active="agents", case=None, error=str(e), CLASSES=EV.ERROR_CLASSES)
+    return render_template("agents_judge.html", active="agents", case=case, error=None, CLASSES=EV.ERROR_CLASSES)
+
+
+@app.route("/api/atlas/adjudicate", methods=["POST"])
+def api_atlas_adjudicate():
+    from src.agents import evaluation as EV
+    if not request.is_json:
+        return jsonify({"ok": False, "message": "JSON required"}), 415
+    b = request.get_json() or {}
+    try:
+        out = EV.adjudicate(_conn(), str(b.get("review_id") or ""), "you", b.get("findings") or [],
+                            saw_outcome=bool(b.get("saw_outcome")), unresolved=bool(b.get("unresolved")),
+                            note=str(b.get("note") or ""))
+    except EV.EvaluationError as e:
+        return jsonify({"ok": False, "message": str(e)}), 400
+    return jsonify({"ok": True, "adj_id": out["adj_id"], "n": len(out["findings"])})
+
+
+@app.route("/api/atlas/evaluation")
+def api_atlas_evaluation():
+    from src.agents import evaluation as EV
+    by = request.args.get("by")
+    return jsonify(EV.metrics(_conn(), segment_by=by if by in ("setup", "code", "selection", "decision_status") else None))
 
 
 @app.route("/api/atlas/mode", methods=["POST"])
@@ -691,6 +833,27 @@ def api_atlas_mode():
     sc = SC.scorecard(conn)
     AL.record_note(conn, "mode", {"from": old, "to": mode, "reason": why[:500], "scorecard": sc["verdict"]}, subject="atlas_mode")
     return jsonify({"ok": True, "mode": mode, "enough_evidence": sc["enough"], "scorecard": sc["verdict"]})
+
+
+@app.route("/api/atlas/required", methods=["POST"])
+def api_atlas_required():
+    """S1.05: require an independent review before anything is eligible (on), or not (off). With it on, a missing,
+    failed, timed-out or expired review makes a setup watch-only. Your decision, with a reason, kept in the ledger."""
+    from src.agents import ledger as AL
+    if not request.is_json:
+        return jsonify({"ok": False, "message": "JSON required"}), 415
+    b = request.get_json() or {}
+    why = str(b.get("reason") or "").strip()
+    if len(why) < 10:
+        return jsonify({"ok": False, "message": "Give a reason (at least 10 characters): it's kept with the change."}), 400
+    conn = _conn()
+    cur = kv_get(conn, "settings", {}) or {}
+    at = {**DEFAULT_SETTINGS["atlas"], **(cur.get("atlas") or {})}
+    old, at["required"] = bool(at.get("required")), bool(b.get("required"))
+    cur["atlas"] = at
+    kv_set(conn, "settings", cur)
+    AL.record_note(conn, "required", {"from": old, "to": at["required"], "reason": why[:500]}, subject="atlas_required")
+    return jsonify({"ok": True, "required": at["required"]})
 
 
 @app.route("/api/atlas/test", methods=["POST"])
@@ -735,6 +898,8 @@ def api_atlas_experiment():
     code = (ex.get("market") or "").upper()
     rid = EX.open_manual(conn, "atlas", f"{b['note_id']}#{b['index']}", f"{ex['hypothesis']} | test: {ex.get('test') or '-'}",
                          code if code in by_code() else None)
+    from src.governance import authorship as AU     # S1.02: Atlas originated it, so Atlas can't be its reviewer
+    AU.record(conn, rid, "atlas", note="proposed by Atlas in " + str(b.get("note_id")))
     return jsonify({"ok": True, "experiment_id": rid})
 
 
@@ -831,16 +996,26 @@ def knowledge_page():
     conn = _conn()
     st, cat, code = request.args.get("status") or None, request.args.get("category") or None, request.args.get("code") or None
     rows = FB.items(conn, st, cat, code, limit=200)
+    from src.governance import ledger as GL
+    from src.governance import policy as GP
+    from src.agents import ledger as AGL
     for r in rows:
         r["revisions"] = FB.revisions(conn, r["capture_id"])
-        if r.get("signal_id"):
-            from src.governance import ledger as GL
-            from src.governance import policy as GP
+        r["current_note"] = FB.current_note(conn, r)
+        d = None
+        if r.get("decision_id"):         # S7.05: the exact decision the note is about, when it was linked
+            row = conn.execute("SELECT * FROM gov_decisions WHERE decision_id = ?", (r["decision_id"],)).fetchone()
+            d = dict(row) if row else None
+        if d is None and r.get("signal_id"):
             d = GL.latest_decision(conn, r["signal_id"], r.get("code") or "")
-            if d:
-                d["reasons"] = json.loads(d.pop("reasons_json") or "[]")
-                d["tone"] = GP.TONE.get(d["status"], "m")
-            r["decision"] = d
+        if d:
+            d["reasons"] = json.loads(d.pop("reasons_json") or "[]")
+            d["tone"] = GP.TONE.get(d["status"], "m")
+        r["decision"] = d
+        sid = r.get("signal_id") or (d or {}).get("signal_id")
+        rv = AGL.review_for(conn, sid) if sid else None
+        r["critique"] = ({"verdict": (rv.get("atlas") or {}).get("verdict"), "summary": (rv.get("atlas") or {}).get("summary"),
+                          "available": bool(rv.get("atlas_available")), "review_id": rv.get("review_id")} if rv else None)
     return render_template("knowledge.html", active="knowledge", rows=rows, counts=FB.counts(conn), FB=FB,
                            f={"status": st, "category": cat, "code": code}, sync=outbox.health(conn),
                            conflicts=inbound.conflicts(conn))
@@ -859,7 +1034,8 @@ def api_governance():
     if len(why) < 4:
         return jsonify({"ok": False, "message": "Write a short reason - it's kept in the audit trail."}), 400
     if action == "policy":
-        # your own limits: kill switch and the optional cooldown after a losing live trade. Logged, append-only.
+        # your own limits: kill switch, the optional cooldown after a losing live trade and the optional drawdown
+        # pause. Logged, append-only.
         from src.governance import ledger as GL
         cur = kv_get(conn, "settings", {}) or {}
         gov = cur.setdefault("governance", {})
@@ -871,6 +1047,11 @@ def api_governance():
                 gov["loss_cooldown_h"] = changes["loss_cooldown_h"] = max(0.0, min(72.0, float(b["loss_cooldown_h"])))
             except (TypeError, ValueError):
                 return jsonify({"ok": False, "message": "cooldown must be a number of hours"}), 400
+        if "drawdown_pause_pct" in b:
+            try:
+                gov["drawdown_pause_pct"] = changes["drawdown_pause_pct"] = max(0.0, min(50.0, float(b["drawdown_pause_pct"])))
+            except (TypeError, ValueError):
+                return jsonify({"ok": False, "message": "the drawdown limit must be a percentage"}), 400
         if not changes:
             return jsonify({"ok": False, "message": "nothing to change"}), 400
         kv_set(conn, "settings", cur)
@@ -979,7 +1160,7 @@ def lab():
     return render_template("lab.html", active="lab", pacct=acct, stats=stats, curve=D.svg_path(curve),
                            open_trades=[t for t in allp if t["status"] in ("open", "pending")][:60],
                            closed=[t for t in allp if t["status"] not in ("open", "pending")][:60],
-                           policies=paper.policy_stats(conn), edge=edge, log=log,
+                           policies=paper.policy_stats(conn), practice_note=paper.PRACTICE_NOTE, edge=edge, log=log,
                            best=kv_get(conn, "best_policy"), auto_off=kv_get(conn, "auto_disabled", {}) or {},
                            trained_at=kv_get(conn, "trained_at"), trained_engine=kv_get(conn, "trained_engine"),
                            policy_names=paper.POLICIES)
@@ -1065,9 +1246,14 @@ def research_page():
     regime = kv_get(conn, "regime_report") or {}
     model = CM.load(conn) or {}
     calib = (model.get("global") or model).get("calibration") if model else None
+    try:
+        from src.governance import protect as PR
+        frozen = PR.candidates_view(conn)
+    except Exception:
+        frozen = []
     return render_template("research.html", active="research", store=store, insts=insts, job=_RESEARCH_JOB,
                            method=RS, n_presets=len(L.PRESETS), live=get_settings(conn).get("research_live", True),
-                           exp=exp, regime=regime, calib=calib)
+                           exp=exp, regime=regime, calib=calib, frozen=frozen)
 
 
 @app.route("/api/sources", methods=["POST"])
@@ -1397,7 +1583,11 @@ def positions():
     sym_rows.sort(key=lambda r: -((r["net"] or 0) + r["open_pl"]))
     a = acct["account"]
     margin_level = (acct["equity"] / acct["margin"] * 100) if acct.get("margin") and acct.get("equity") else None
-    return render_template("positions.html", active="positions", acct=acct, pos=pos, risk=risk, tab=tab, **rk, hist=hist[:300],
+    pf = None
+    if tab == "costs":           # S7.04: costs, coverage, exposure groups, adherence; actual/demo/paper/shadow apart
+        from src.dashboard import portfolio as PF
+        pf = PF.view(conn, trades, pos)
+    return render_template("positions.html", active="positions", acct=acct, pos=pos, risk=risk, tab=tab, **rk, hist=hist[:300], pf=pf,
                            hist_stats=D.quant_stats(list(reversed(hist)), None) if hist else {}, hsym=hsym, hdays=hdays,
                            symbols=sorted({t["symbol"] for t in trades}), sym_rows=sym_rows, margin_level=margin_level,
                            sync=kv_get(conn, "history_sync"), a=a, orders=kv_get(conn, "orders", []) or [],
@@ -1533,7 +1723,12 @@ def econ_calendar():
         if imp == "all" and e["impact"] in ("Low", "Non-Economic", "Holiday") and e["currency"] not in watched:
             continue
         affects = [m["code"] for m in instruments() if e["currency"] in m.get("currencies", [])]
-        days[t.date().isoformat()].append({**e, "t": t, "affects": affects})
+        try:                     # X1: the actual figure, when Kora has seen it (BLS, with when it was first seen)
+            from src.ingest import releases as RL
+            act = RL.actual_for(conn, e)
+        except Exception:
+            act = None
+        days[t.date().isoformat()].append({**e, "t": t, "affects": affects, "actual": act})
     groups = []
     for d, evs in sorted(days.items()):
         dd = date.fromisoformat(d)
@@ -1802,12 +1997,33 @@ def api_chart(code):
     tf = request.args.get("tf", "M15").upper()
     conn = _conn()
     feed = D.feed_status(conn)
+    asof = None
+    if request.args.get("asof"):
+        try:
+            raw = request.args["asof"].strip().replace(" ", "+")      # an unencoded "+00:00" arrives as a space
+            asof = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+            asof = asof if asof.tzinfo else asof.replace(tzinfo=timezone.utc)
+        except ValueError:
+            return jsonify({"error": "asof must be an ISO date and time"}), 400
     try:
         count = max(60, min(request.args.get("count", 500, type=int), 5000))
-        candles = _chart_candles(conn, meta, tf, count)
+        candles = _chart_candles(conn, meta, tf, 5000 if asof else count)
     except Exception as e:
         print(f"chart candles failed for {code}: {e}", file=sys.stderr)
         return jsonify({"error": f"Couldn't fetch candles: {e}"}), 502
+    if asof:                        # S7.02: only what was known then - finished, available bars; no positions, no plan of today
+        from src.ingest import asof as AO
+        known, prov = AO.as_of(candles, tf, asof)
+        dec = decision_at(conn, code, asof)
+        ov = []
+        if dec and dec.get("entry") is not None:
+            for v, lab, col in ((dec["entry"], "Kora plan then: entry", "#29abe2"), (dec["stop"], "Kora plan then: SL", "#e0655f"),
+                                (dec["tp1"], "Kora plan then: TP1", "#93c93f")):
+                if v is not None:
+                    ov.append({"price": v, "label": lab, "color": col, "dash": True, "kora": True, "kind": "plan"})
+        return jsonify({"code": code, "name": meta["name"], "digits": meta["digits"], "tf": tf, "trades": [],
+                        "candles": known[-count:], "overlays": ov, "levels": [], "plan": None, "bias": None,
+                        "asof": {**prov, "decision": dec, "too_early": not known}})
     overlays = position_overlays(conn, code)
     rep = latest_analyses(conn).get(code)
     plan, levels = None, []
@@ -1955,11 +2171,20 @@ def _growth_ctx(conn) -> dict:
         return {}
 
 
+def _levels_chat(c: dict) -> str:
+    from src.governance.presentation import levels_for_chat
+    return levels_for_chat(c)
+
+
 def _decision_packet(d: dict | None) -> dict:
     """What the chat may say about eligibility: the deterministic decision, never its own judgement."""
     if not d:
-        return {"status": "NOT_CHECKED", "meaning": "not checked against the live gates: treat as watch only"}
+        from src.governance.presentation import LEVELS_POLICY
+        return {"status": "NOT_CHECKED", "meaning": "not checked against the live gates: treat as watch only",
+                "levels_policy": LEVELS_POLICY}
+    from src.governance.presentation import LEVELS_POLICY
     return {"status": d.get("status"), "label": d.get("label"), "eligible_for_live_review": bool(d.get("actionable")),
+            "levels_policy": None if d.get("actionable") else LEVELS_POLICY,
             "reasons": [r.get("message") for r in (d.get("reasons") or [])][:6], "evaluated_at": d.get("evaluated_at"),
             "expires_at": d.get("expires_at"), "policy_version": d.get("policy_version")}
 
@@ -1993,7 +2218,8 @@ def _chat_context(conn, question: str | None = None) -> dict:
         "kora_analysis": {code: {"price": r["price"], "bias": r["bias"], "confidence": r["confidence"],
                                  "regime": r["regime"]["primary"], "verdict": r["verdict"],
                                  "decision": _decision_packet(r.get("decision")),
-                                 "setups": [{k: c[k] for k in ("title", "confidence", "grade", "levels_text", "confluence", "against", "invalidation")}
+                                 "setups": [{k: c[k] for k in ("title", "confidence", "grade", "confluence", "against", "invalidation")}
+                                            | {"levels_text": _levels_chat(c)}
                                             | {"track_record": c["calibration"]["note"], "decision": _decision_packet(c.get("decision"))}
                                             for c in r["candidates"][:2]],
                                  "event_risk": (r["fundamentals"].get("event_risk") or {}).get("text"),
@@ -2257,6 +2483,10 @@ def api_settings():
                 at["daily_usd"] = round(max(0.0, min(at["monthly_usd"], float(v["daily_usd"]))), 3)
             if "sample_per_day" in v:
                 at["sample_per_day"] = max(0, min(20, int(v["sample_per_day"])))
+            if "reject_sample_rate" in v:
+                at["reject_sample_rate"] = round(max(0.0, min(0.5, float(v["reject_sample_rate"]))), 3)
+            if "reject_max_day" in v:
+                at["reject_max_day"] = max(0, min(20, int(v["reject_max_day"])))
             for kk in ("daily_time", "weekly_time"):
                 if kk in v and _re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(v[kk])):
                     at[kk] = str(v[kk])

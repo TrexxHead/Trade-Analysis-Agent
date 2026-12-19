@@ -144,7 +144,9 @@ def evaluate(code: str, meta: dict, history: dict[str, list[dict]], cost: float,
             from src.governance.robust import block_bootstrap_p, cluster_stats
             days = [t["time"] for t in g["trades"]]
             cs = cluster_stats(rs, days)
-            row.update(p_iid=round(bootstrap_p(rs), 4), oos_n_eff=cs["n_eff"], oos_days=cs["clusters"])
+            row.update(p_iid=round(bootstrap_p(rs), 4), oos_n_eff=cs["n_eff"], oos_days=cs["clusters"],
+                       oos_lo=None if cs.get("lo") is None else round(cs["lo"], 4),     # S7.03: an explicit range
+                       oos_hi=None if cs.get("hi") is None else round(cs["hi"], 4))
             row.update(status="tested", tf=best["tf"], variant=best["variant"], is_stats=best["is"], oos_stats=g["all"],
                        oos_halves=[R.stats(rs[:half])["expectancy"], R.stats(rs[half:])["expectancy"]],
                        p_raw=round(block_bootstrap_p(rs, days), 4),     # K07-c: resampled by whole days

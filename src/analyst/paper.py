@@ -16,6 +16,11 @@ from datetime import datetime, timedelta, timezone
 from src.analyst.sizing import size_plan
 from src.store.db import kv_get, kv_set
 
+# S3.01: quote-sampled paper is a second, coarser fill model (it checks the latest quote every cycle, so it fills
+# stops exactly and can miss intrabar touches). It is PRACTICE: shown on the Lab page, never evidence for P1.
+BASIS = "practice"
+PRACTICE_NOTE = ("Practice only: these paper trades are checked against the latest quote each cycle, so stops fill "
+                 "exactly and touches between checks are missed. Evidence comes from the shared simulator (sim-1.0) instead.")
 POLICIES = {"tp1": "Exit at TP1", "tp2_be": "Breakeven at TP1, run to TP2", "quick1r": "Quick 1R", "rule": "Strategy's own exit"}
 FILL_HOURS, MAX_HOURS = 6, 48
 SCHEMA = """
@@ -170,7 +175,7 @@ def policy_stats(conn) -> list[dict]:
         rs = [t["r"] for t in done if t["policy"] == pol and t["r"] is not None]
         out.append({"policy": pol, "name": name, "n": len(rs), "win_rate": sum(1 for r in rs if r > 0) / len(rs) * 100 if rs else None,
                     "expectancy": sum(rs) / len(rs) if rs else None, "total_r": sum(rs),
-                    "pnl": sum(t["pnl"] or 0 for t in done if t["policy"] == pol)})
+                    "pnl": sum(t["pnl"] or 0 for t in done if t["policy"] == pol), "basis": BASIS})
     return out
 
 

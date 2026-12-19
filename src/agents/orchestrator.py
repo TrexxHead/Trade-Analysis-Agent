@@ -19,9 +19,11 @@ from src.agents import review as RV
 from src.agents import schema as S
 from src.governance import policy as P
 
-DEFAULTS = {"enabled": True, "mode": "shadow", "model": None, "monthly_usd": 1.0, "daily_usd": 0.10,
+DEFAULTS = {"enabled": True, "mode": "shadow", "required": False, "model": None, "monthly_usd": 1.0, "daily_usd": 0.10,
             "review_setups": True, "sample_per_day": 6, "daily_review": True, "daily_time": "21:30",
-            "weekly_council": True, "weekly_time": "19:30", "research_critique": True}
+            "weekly_council": True, "weekly_time": "19:30", "research_critique": True,
+            # S6.02: a preselected random share of the setups Kora turned down is reviewed too (capped per day)
+            "reject_sample_rate": 0.10, "reject_max_day": 4}
 SKIP_STATUSES = {P.DATA_UNAVAILABLE, P.EXPIRED, P.INVALIDATED}
 SKIP_REASONS = {"MARKET_CLOSED", "KILL_SWITCH", "DATA_SIMULATED"}
 
@@ -40,8 +42,15 @@ def ready(settings: dict, provider=None) -> bool:
 def _reviews_today(conn, now: datetime, sample_only: bool) -> int:
     AL.ensure(conn)
     day0 = now.astimezone(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
-    q = "SELECT COUNT(*) FROM agent_reviews WHERE at >= ?" + (" AND decision_status != ?" if sample_only else "")
+    q = "SELECT COUNT(*) FROM agent_reviews WHERE at >= ?" + \
+        (" AND decision_status != ? AND COALESCE(selection, '') != 'random_reject'" if sample_only else "")
     return conn.execute(q, (day0, P.ELIGIBLE_FOR_REVIEW) if sample_only else (day0,)).fetchone()[0]
+
+
+def _random_rejects_today(conn, now: datetime) -> int:
+    AL.ensure(conn)
+    day0 = now.astimezone(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+    return conn.execute("SELECT COUNT(*) FROM agent_reviews WHERE at >= ? AND selection = 'random_reject'", (day0,)).fetchone()[0]
 
 
 def pick(conn, settings: dict, rep: dict, watchlist: list[str], now: datetime) -> list[dict]:
@@ -60,8 +69,17 @@ def pick(conn, settings: dict, rep: dict, watchlist: list[str], now: datetime) -
             if c["mode"] == "veto" and d.get("status") == P.ELIGIBLE_FOR_REVIEW:
                 out.append(cand)
             continue
+        from src.agents import evaluation as EV
+        sel = EV.preselect(conn, rep["code"], d, float(c.get("reject_sample_rate") or 0), now)   # decided before any review
         if d.get("status") == P.ELIGIBLE_FOR_REVIEW:
+            cand["_selection"], cand["_selection_p"] = "eligible", 1.0
             out.append(cand)
+        elif sel and sel["stratum"] == "reject" and sel["selected"]:
+            if _random_rejects_today(conn, now) < int(c.get("reject_max_day") or 0):
+                cand["_selection"], cand["_selection_p"] = "random_reject", sel["p"]
+                out.append(cand)
+            else:
+                EV.mark_skipped(conn, sid, "daily cap for random rejects reached")
         elif (rep["code"] in watchlist and (cand.get("score") or cand.get("confidence") or 0) >= 55
               and _reviews_today(conn, now, sample_only=True) < int(c["sample_per_day"])):
             out.append(cand)
@@ -85,34 +103,92 @@ def review_candidate(conn, settings: dict, env, rep: dict, meta: dict, cand: dic
         if c["mode"] == "veto" and existing.get("would_veto") and d.get("status") == P.ELIGIBLE_FOR_REVIEW and existing.get("atlas"):
             RV.apply_veto(conn, cand, existing["atlas"])
         return existing
+    import time
+    from src.governance import authorship as AU
+    from src.governance.ledger import stable_hash
     scope = LC.scope_of(GATE.setup_key(cand), rep["code"])
     ev = EV.report(conn, scope)
-    kora = S.kora_view(rep, cand, d, ev)
-    kid = AL.record_assessment(conn, "setup_review", "kora", "engine", kora, code=rep["code"], signal_id=sid,
-                               decision_id=d.get("decision_id"), now=now)
+    # S1.03: one immutable, redacted market snapshot, the same for both agents
     hours = kv_get(conn, SS.KEY, {}) or {}
     q = (getattr(env, "quotes", None) or {}).get(rep["code"]) or {}
     spread = {"now": round(q["ask"] - q["bid"], 6)} if q.get("ask") and q.get("bid") else None
     news = CX.news_for(getattr(env, "calendar", None) or [], (meta or {}).get("currencies") or [], now)
-    mkt = CX.market(rep, bars_by_tf, now, SS.summary(hours.get(rep["code"])), spread, news)
-    blind_v, bid, err1 = A.blind(conn, settings, mkt, provider=provider, now=now)
+    hsum = SS.summary(hours.get(rep["code"]))
+    mkt = CX.market(rep, bars_by_tf, now, hsum, spread, news)
+    snap = AL.record_snapshot(conn, mkt, code=rep["code"], signal_id=sid, redaction_version=CX.REDACTION_VERSION, now=now)
+    missing = CX.missing_inputs(rep, bars_by_tf, spread, hsum)
+    expires = min(x for x in (d.get("expires_at"), (now + timedelta(hours=24)).isoformat()) if x)
+    evidence_ids = [x for x in (sid, d.get("decision_id"), "evidence:" + stable_hash(ev.get("label") or ev)) if x]
+    try:
+        from src.analyst import autopilot as AP
+        kora_made = {s["id"] for s in AP.strategies(conn)}
+    except Exception:
+        kora_made = set()
+    plan_rv = AU.reviewer_plan(AU.get(conn, scope, kora_made))
+    # S6.01: Kora's view is logged BEFORE Atlas is asked anything
+    kora = S.kora_view(rep, cand, d, ev)
+    kid = AL.record_assessment(conn, "setup_review", "kora", "engine", kora, code=rep["code"], signal_id=sid,
+                               decision_id=d.get("decision_id"), now=now, snapshot_id=snap, prompt_version="engine-deterministic",
+                               model="kora-engine", evidence=evidence_ids, missing=missing, expires_at=expires)
+    kora_at = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+    leaks = CX.redaction_problems(mkt)
+    t0 = time.monotonic()
+    if leaks:                       # never send a packet that fails the redaction check: the review is unavailable
+        blind_v, bid, err1 = None, None, "redaction check failed: packet not sent"
+    else:
+        blind_v, bid, err1 = A.blind(conn, settings, mkt, provider=provider, now=now)
+    t1 = time.monotonic()
+    model = getattr(provider, "model", None) or A.atlas_model(settings)
     bid_a = AL.record_assessment(conn, "setup_review", "atlas", "blind", blind_v, run_id=bid, code=rep["code"], signal_id=sid,
-                                 decision_id=d.get("decision_id"), now=now) if blind_v else None
+                                 decision_id=d.get("decision_id"), now=now, snapshot_id=snap,
+                                 prompt_version=A.prompt_version("blind"), model=model, evidence=[], missing=missing,
+                                 expires_at=expires, latency_ms=int((t1 - t0) * 1000)) if blind_v else None
     atlas_v, rid, err2 = (None, None, err1) if err1 and not blind_v else \
         A.review(conn, settings, mkt, CX.plan(rep, cand, d, ev, kora), blind_v, provider=provider, now=now)
+    t2 = time.monotonic()
     aid = AL.record_assessment(conn, "setup_review", "atlas", "review", atlas_v, run_id=rid, code=rep["code"], signal_id=sid,
-                               decision_id=d.get("decision_id"), now=now) if atlas_v else None
+                               decision_id=d.get("decision_id"), now=now, snapshot_id=snap,
+                               prompt_version=A.prompt_version("review"), model=model, evidence=evidence_ids,
+                               missing=missing, expires_at=expires, latency_ms=int((t2 - t1) * 1000)) if atlas_v else None
     agree = RV.compare(kora, atlas_v, blind_v)
     cons = RV.consolidate(d, kora, atlas_v, agree)
+    cls = RV.classify(d, kora, atlas_v, blind_v, agree)
+    kind = None if atlas_v is not None else _err_kind(conn, rid or bid, err2)
     row = {"code": rep["code"], "signal_id": sid, "decision_id": d.get("decision_id"), "decision_status": d.get("status"),
            "setup": cand.get("setup_name") or cand.get("setup"), "direction": cand.get("direction"), "mode": c["mode"],
            "atlas_available": atlas_v is not None, "kora_id": kid, "atlas_blind_id": bid_a, "atlas_review_id": aid,
-           "agreement": agree, "consolidated": {**cons, "error": err2 if atlas_v is None else None},
-           "would_veto": RV.would_veto(atlas_v)}
+           "agreement": agree, "consolidated": {**cons, "error": err2 if atlas_v is None else None, "routing": cls["items"],
+                                               "reviewer_plan": plan_rv},
+           "would_veto": RV.would_veto(atlas_v), "snapshot_id": snap, "independent": plan_rv["atlas_independent"],
+           "conflict": "critical" if cls["critical"] else ("none" if atlas_v else None), "conflict_detail": cls,
+           "expires_at": expires, "review_state": "available" if atlas_v is not None else f"unavailable:{kind}",
+           "selection": cand.get("_selection") or ("eligible" if d.get("status") == P.ELIGIBLE_FOR_REVIEW else "sample"),
+           "selection_p": cand.get("_selection_p"), "kora_logged_at": kora_at,
+           "atlas_done_at": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+           "latency_ms": int((t2 - t0) * 1000)}
     AL.record_review(conn, row, now=now)
+    try:
+        from src.agents import evaluation as EV
+        if atlas_v is not None:
+            EV.mark_reviewed(conn, sid)
+        else:
+            EV.mark_skipped(conn, sid, f"Atlas unavailable: {kind}")
+    except Exception:
+        pass
     if c["mode"] == "veto" and atlas_v and RV.would_veto(atlas_v) and d.get("status") == P.ELIGIBLE_FOR_REVIEW:
         RV.apply_veto(conn, cand, atlas_v)
     return AL.review_for(conn, sid)
+
+
+def _err_kind(conn, run_id: str | None, err: str | None) -> str:
+    """Why Atlas was unavailable: timeout, network, budget, auth, paused, redaction, ... (never 'agreed')."""
+    if err and err.startswith("redaction"):
+        return "redaction"
+    if run_id:
+        r = conn.execute("SELECT error_kind FROM agent_runs WHERE run_id = ?", (run_id,)).fetchone()
+        if r and r[0]:
+            return r[0]
+    return "error"
 
 
 # ---------------------------------------------------------------- daily review, weekly council
@@ -205,6 +281,12 @@ def run_scheduled(conn, settings: dict, now: datetime | None = None, provider=No
     """Called every minute by the service. Returns the jobs it ran."""
     now = now or datetime.now(timezone.utc)
     c, ran = cfg(settings), []
+    try:                                  # S6.09: free, so it runs whether or not Atlas has a key
+        from src.agents import evaluation as EV
+        if EV.classify_resolved(conn, now=now):
+            ran.append("causes")
+    except Exception:
+        pass
     if not ready(settings, provider):
         return ran
     day = _local(now).date().isoformat()

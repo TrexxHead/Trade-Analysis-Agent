@@ -104,3 +104,15 @@ In the hub, open Strategy Lab, then Research, then press **Re-run research now**
 `py -3.13 scripts/research.py`
 
 With MT5 open it uses your broker's own price history and live spreads, so results can differ a little from the Deriv-feed numbers above.
+
+## More history depth (M5 and M15)
+The free Deriv feed keeps only about 3 months of M5 and 7–10 months of M15, which is why short-timeframe research has so
+few trades. Kora saves every candle she fetches to `data/candles.db`, so the store grows deeper week by week. To fill
+in what the feed still has right now, run the polite backfill once (read-only market data; it pauses between pages,
+backs off on Deriv's rate limit, saves each page as it arrives and resumes where it stopped):
+
+```bash
+py -3.13 scripts/backfill_history.py XAUUSD XAGUSD V75 BOOM1000 CRASH1000 --tf M5 --tf M15
+```
+
+The XAUUSD multi-timeframe study (`docs/research/xau_mtf_study.md`) used this to reach a year of 15-minute bars.

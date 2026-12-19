@@ -25,6 +25,33 @@
     </div>
   </div>
 
+  <div class="panel">
+    <div class="ph"><h3 class="h3 lg">Frozen candidates</h3><span class="r">preregistered before testing · {{ frozen|length }}</span></div>
+    {% if frozen %}
+    <div class="fz-list">
+    {% for c in frozen %}
+      <details class="fz" {{ 'open' if loop.first }}>
+        <summary><b>{{ c.name }}</b> <span class="faint mono" style="font-size:11px">{{ c.fp[:10] }}</span>
+          <span class="tint {{ 'r' if c.state == 'failed' else 'a' if c.review_due else 'm' }}">{{ c.state }}</span>
+          {% if c.review_date %}<span class="faint" style="font-size:12px">next review {{ c.review_date[:10] }}{% if c.review_due %} <span class="c-a">(due)</span>{% endif %}</span>{% endif %}</summary>
+        <div class="fz-body">
+          <div><span class="faint">Hypothesis:</span> {{ c.hypothesis }}</div>
+          <div class="faint" style="font-size:12px">Judged on {{ c.metric }}; needs {{ c.min_effect }}; fails if {{ c.failure_criteria }}; stops at {{ c.stopping }}. Frozen <span data-localtime="{{ c.frozen_at }}" data-fmt="date"></span> by {{ c.author }}.</div>
+          {% if c.failed_checks %}<div class="c-r" style="font-size:12.5px;margin-top:6px">Failed checks:</div><ul class="ag-reasons">{% for f in c.failed_checks %}<li>{{ f.at[:10] }} · {{ f.status }}{% if f.note %}: {{ f.note }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+          <div class="faint" style="font-size:12px;margin-top:6px">Evidence history ({{ c.trials }} test{{ 's' if c.trials != 1 }}):</div>
+          {% if c.history %}<table class="tbl" style="font-size:12px"><thead><tr><th>When</th><th>Result</th><th>Sample</th><th>Average and 95% range</th></tr></thead><tbody>
+            {% for h in c.history %}<tr><td>{{ h.at[:10] }}</td><td>{{ h.status }}</td><td>{{ h.n if h.n is not none else '—' }}</td>
+              <td>{% if h.mean is not none %}{{ '%+.2f'|format(h.mean) }}R{% if h.lo is not none %} ({{ '%+.2f'|format(h.lo) }} to {{ '%+.2f'|format(h.hi) }}){% endif %}{% else %}<span class="faint">{{ h.note or 'not recorded' }}</span>{% endif %}</td></tr>{% endfor %}
+          </tbody></table>{% else %}<div class="faint" style="font-size:12px">No test has run yet.</div>{% endif %}
+          {% if c.prior_failures %}<div class="faint" style="font-size:12px;margin-top:6px">Similar strategies that failed before:</div>
+            <ul class="ag-reasons">{% for p in c.prior_failures %}<li class="mono" style="font-size:11.5px">{{ p.fp[:10] }} · {{ '%.0f'|format(100 * p.similarity) }}% similar</li>{% endfor %}</ul>{% endif %}
+        </div>
+      </details>
+    {% endfor %}
+    </div>
+    {% else %}<div class="empty">No frozen candidates yet. The lab preregisters its plan before every run, and a strategy is frozen before it's tested.</div>{% endif %}
+  </div>
+
   {% if not insts %}
   <div class="panel"><div class="empty">No research yet. Press <b>Re-run research now</b>.</div></div>
   {% endif %}
@@ -41,11 +68,11 @@
     <div style="padding:0 22px 10px;display:flex;gap:8px;flex-wrap:wrap">
       {% for fam, f in inst.families.items() %}
       <span class="fam {{ 'pass' if f.promoted }}" title="{{ f.members }} strategies, {{ f.days }} active days out of sample{% if f.positive_members is defined %}, {{ f.positive_members }} positive{% endif %}">
-        {{ fam }} · {% if f.confidence is not none %}{{ '%.0f'|format(f.confidence) }}%{% else %}n/a{% endif %}{% if f.expectancy is not none %} · {{ '%+.2f'|format(f.expectancy) }}R/day{% endif %}</span>
+        {{ fam }} · {{ f.members }} strategies, {{ f.days }} days · {% if f.confidence is not none %}{{ '%.0f'|format(f.confidence) }}% after haircut{% else %}n/a{% endif %}{% if f.expectancy is not none %} · {{ '%+.2f'|format(f.expectancy) }}R/day{% endif %}</span>
       {% endfor %}
     </div>
     {% endif %}
-    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Strategy</th><th>Chart</th><th>In-sample</th><th>Unseen data</th><th>PF</th><th>Halves</th><th style="min-width:130px" title="Day-block bootstrap confidence that the out-of-sample average is above zero, after the multiple-testing haircut">Confidence avg &gt; 0</th><th>Verdict</th></tr></thead><tbody>
+    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Strategy</th><th>Chart</th><th>In-sample</th><th>Unseen data</th><th>PF</th><th>Halves</th><th style="min-width:150px" title="Sample on unseen data, the 95% range of the average trade (days clustered), and the chance of a result this good from luck after the haircut for every strategy tested">Sample and uncertainty</th><th>Verdict</th></tr></thead><tbody>
     {% for r in inst.rows %}
     {% set o = r.oos_stats or {} %}{% set i = r.is_stats or {} %}
     <tr>
@@ -55,7 +82,10 @@
       <td>{{ r2(o.expectancy) }}{% if o.n %} <span class="faint">· {{ o.n }}</span>{% endif %}</td>
       <td>{{ o.pf if o.pf is not none else '—' }}</td>
       <td>{% if r.oos_halves %}{{ r2(r.oos_halves[0]) }} / {{ r2(r.oos_halves[1]) }}{% else %}—{% endif %}</td>
-      <td>{% if r.confidence is not none %}<div class="confbar"><span style="width:{{ r.confidence }}%" class="{{ 'g' if r.promoted else 'a' if r.confidence >= 40 else 'r' }}"></span></div><span class="faint" style="font-size:11.5px">{{ '%.0f'|format(r.confidence) }}%</span>{% else %}<span class="faint">—</span>{% endif %}</td>
+      <td style="font-size:12px">{% if o.n %}{{ o.n }} trades{% if r.oos_days %} · {{ r.oos_days }} days{% endif %}{% if r.oos_n_eff %} <span class="faint">(≈{{ '%.0f'|format(r.oos_n_eff) }} independent)</span>{% endif %}
+        {% if r.oos_lo is defined and r.oos_lo is not none %}<div>95% range {{ '%+.2f'|format(r.oos_lo) }} to {{ '%+.2f'|format(r.oos_hi) }}R</div>{% else %}<div class="faint">range: re-run research to compute</div>{% endif %}
+        {% if r.confidence is not none %}<div class="faint">chance it's luck {{ '%.0f'|format(100 - r.confidence) }}% (after testing {{ inst.rows|selectattr('status', 'equalto', 'tested')|list|length }})</div>{% endif %}
+        {% else %}<span class="faint">no unseen-data trades</span>{% endif %}</td>
       <td style="max-width:380px">{% if r.promoted %}<span class="tint g">{{ 'passed (family)' if r.via_family else 'passed' }}</span>{% elif r.status == 'tested' %}<span class="tint a">not proven</span>{% elif r.status == 'rejected_is' %}<span class="tint r">failed in-sample</span>{% else %}<span class="tint m">no data</span>{% endif %}
         <div class="faint" style="font-size:11.5px;margin-top:3px">{{ r.note }}</div></td>
     </tr>
@@ -68,7 +98,7 @@
     {% endif %}
   </div>
   {% endfor %}
-  <div class="panel">
+  <div class="panel" id="experiments">
   <div class="ph"><h3 class="h3">Experiment registry</h3><span class="r">Every idea tested, rejects included</span></div>
   {% set t = exp.totals %}
   {% if t.candidates %}

@@ -29,7 +29,8 @@ def main():
     quotes = get_quotes(conn)
     print(f"Researching {', '.join(codes)} on {src} data ({len(research.L.PRESETS)} strategies x {research.TFS})...")
     t0 = time.time()
-    out = research.run_all(codes, lambda m, tf, n: history(m, tf, n, src), lambda c: research.spread_for(c, quotes),
+    from src.governance import protect as PR
+    out = research.run_all(codes, PR.guarded(conn, lambda m, tf, n: history(m, tf, n, src)), lambda c: research.spread_for(c, quotes),
                            progress=lambda c, p: print(f"  {c}: {p}", flush=True), settings=get_settings(conn),
                            bars=research.bars_for(src))
     out["source"] = src

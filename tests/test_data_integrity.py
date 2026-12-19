@@ -236,10 +236,16 @@ def test_every_table_is_in_the_data_dictionary(tmp_path):
     import src.governance.ledger as L, src.governance.experiments as E, src.feedback.store as F, src.analyst.paper as P
     c = get_connection(tmp_path / "t.db")
     import src.agents.ledger as AG
-    for m in (L, E, F, AG):
+    import src.governance.authorship as AU
+    import src.governance.pause as PZ
+    import src.governance.execution as EXE
+    import src.governance.protect as PRT
+    import src.agents.evaluation as EVA
+    import src.ingest.releases as REL
+    for m in (L, E, F, AG, AU, PZ, EXE, PRT, EVA, REL):
         m.ensure(c)
     P._schema(c)
     names = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")} - {"sqlite_sequence"}
-    names.add("candles")
+    names |= {"candles", "candle_revisions"}
     doc = (_P(__file__).parent.parent / "docs/governance/data_dictionary.md").read_text()
     assert not [n for n in sorted(names) if f"`{n}`" not in doc]

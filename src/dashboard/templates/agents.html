@@ -12,7 +12,7 @@
              'off': ('Off', 'm', 'Switched off below. Kora works exactly as before.')} %}
 {% set s_label, s_tone, s_help = ST[status] %}
 <div class="screen">
-  <div class="info"><i data-lucide="users"></i><span><b>Kora</b> finds setups; <b>Atlas</b> (on the OpenAI API) reviews them independently. It reads the market <b>before</b> seeing Kora's plan, then challenges the plan. Neither can trade, approve a strategy or loosen a gate. Every view is recorded before the outcome is known and scored afterwards. Agreement between two AIs isn't evidence: only resolved outcomes are.</span></div>
+  <div class="info"><i data-lucide="users"></i><span><b>Kora</b> finds setups; <b>Atlas</b> (on the OpenAI API) reviews them independently. It reads the market <b>before</b> seeing Kora's plan, then challenges the plan. Neither can trade, approve a strategy or loosen a gate. Every view is recorded before the outcome is known and scored afterwards. Agreement between two AIs isn't evidence: Atlas is scored on your blind checks and on resolved outcomes.</span></div>
 
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px">
     <div class="stat"><div class="lbl-up">Atlas</div><div class="v c-{{ s_tone }}" style="font-size:20px">{{ s_label }}</div><div class="s">{{ s_help }}</div></div>
@@ -86,6 +86,29 @@
         {% endif %}
       </div>
 
+      {% set w = ev.weighted %}
+      <div class="panel">
+        <div class="ph"><h3 class="h3 lg">Blind checks</h3><span class="r">{{ w.n }} weighted · {{ ev.adjudicated }} judged</span></div>
+        <div class="note" style="line-height:1.6">{{ ev.verdict|capitalize }}.</div>
+        {% if w.n %}
+        <table class="tbl" style="margin-top:8px"><tbody>
+          <tr><td class="faint">Kora's real mistakes Atlas caught</td><td>{{ '%.2f'|format(w.caught_per_case) }} per case{% if w.caught_ci95[0] is not none %} <span class="faint">({{ '%.2f'|format(w.caught_ci95[0]) }} to {{ '%.2f'|format(w.caught_ci95[1]) }})</span>{% endif %}</td></tr>
+          <tr><td class="faint">Unsupported objections</td><td>{{ '%.2f'|format(w.false_objections_per_case) }} per case</td></tr>
+          <tr><td class="faint">Critical issues missed</td><td>{{ '%.2f'|format(w.missed_critical_per_case) }} per case</td></tr>
+          <tr><td class="faint">Couldn't decide</td><td>{{ '%.0f%%'|format(100 * w.unresolved_per_case) }}</td></tr>
+          <tr><td class="faint">Net (caught − false)</td><td>{{ '%+.2f'|format(w.net_per_case) }}{% if w.net_ci95[0] is not none %} <span class="faint">({{ '%+.2f'|format(w.net_ci95[0]) }} to {{ '%+.2f'|format(w.net_ci95[1]) }})</span>{% endif %}</td></tr>
+        </tbody></table>
+        {% endif %}
+        <div class="faint" style="font-size:12px;margin-top:6px">Coverage {{ '%.0f%%'|format(100 * ev.coverage) if ev.coverage is not none else '—' }} · latency {{ (ev.latency_ms.median|string ~ ' ms') if ev.latency_ms.median is not none else '—' }} · eligibility changes {{ ev.eligibility_changes }} · cost per real catch {{ ('$%.3f'|format(ev.cost_usd.per_material_catch)) if ev.cost_usd.per_material_catch is not none else '—' }}.
+          {% set rj = ev.sample.reject %}{% if rj %} Random sample of rejected setups: {{ rj.reviewed }} of {{ rj.selected }} reviewed (from {{ rj.population }}).{% endif %}
+          Rejects sampled at a lower rate count for more (weighted by 1 ÷ chance of being picked); the best-of-watchlist sample is shown apart.</div>
+        {% if to_judge %}<div class="faint" style="font-size:12px;margin-top:8px">Waiting for your blind check:</div>
+          <div class="ag-judge">{% for r in to_judge %}<a class="obtn" href="/agents/judge/{{ r.review_id }}">{{ r.code }} · {{ r.setup or 'setup' }}{% if r.selection == 'random_reject' %} · random reject{% endif %}</a>{% endfor %}</div>
+        {% else %}<div class="faint" style="font-size:12px;margin-top:8px">Nothing waiting for a blind check.</div>{% endif %}
+        {% if causes %}<div class="faint" style="font-size:12px;margin-top:8px">Why recent reviewed setups turned out as they did:</div>
+          <ul class="ag-reasons">{% for c in causes %}<li>{{ CAUSES.get(c.cause, c.cause) }} <span class="faint">· {{ c.signal_id }}</span></li>{% endfor %}</ul>{% endif %}
+      </div>
+
       <div class="panel">
         <div class="ph"><h3 class="h3 lg">Mode</h3></div>
         <div class="note" style="line-height:1.6">{% if cfg.mode == 'veto' %}<b>Veto:</b> when Atlas opposes a setup that's eligible for your live account, it's shown as Watch only, with Atlas's reason. Atlas can never upgrade anything. If Atlas can't run, Kora's decision stands.{% else %}<b>Shadow:</b> Atlas's reviews are recorded and scored, and change nothing. Switch to veto only once the scorecard above shows it avoids more losses than it costs.{% endif %}</div>
@@ -139,8 +162,12 @@
           <label>Monthly cap $ <input class="field" id="as-month" type="number" min="0" max="50" step="0.5" value="{{ cfg.monthly_usd }}"></label>
           <label>Daily cap $ <input class="field" id="as-day" type="number" min="0" max="50" step="0.05" value="{{ cfg.daily_usd }}"></label>
           <label>Sample plans a day <input class="field" id="as-sample" type="number" min="0" max="20" value="{{ cfg.sample_per_day }}"></label>
+          <label>Random rejects % <input class="field" id="as-rrate" type="number" min="0" max="50" step="1" value="{{ ((cfg.reject_sample_rate or 0) * 100)|round|int }}"></label>
+          <label>Random rejects a day <input class="field" id="as-rmax" type="number" min="0" max="20" value="{{ cfg.reject_max_day }}"></label>
           <label>Model <input class="field" id="as-model" placeholder="{{ model }}" value="{{ cfg.model or '' }}"></label>
         </div>
+        <div class="ag-set" style="margin-top:8px"><label><input type="checkbox" id="as-required" {{ 'checked' if cfg.required }}> Require an independent review before anything is eligible</label></div>
+        <div class="faint" style="font-size:12px">With this on, a setup with no Atlas review (Atlas off, out of budget, timed out, or the review expired) is watch only, and a review by an agent that helped design the setup needs your separate look. A missing review never counts as agreement. Off by default.</div>
         <div class="ag-mode"><button class="obtn b" id="as-save">Save</button><button class="obtn" id="as-test">Test Atlas</button><span class="faint" id="as-msg" style="font-size:12px"></span></div>
         <div class="faint" style="font-size:12px;margin-top:6px">A setup review costs about $0.001 on {{ model }}. Calls stop at either cap. Atlas sees prices, Kora's plan and the evidence, never your account number, balance or journal notes.</div>
       </div>
@@ -183,9 +210,18 @@
   };
   K.$('#as-save').onclick = async () => {
     const v = (id) => K.$(id).value;
+    const req = K.$('#as-required');
+    if (req && req.checked !== {{ 'true' if cfg.required else 'false' }}) {
+      const why = prompt(req.checked ? 'Require an independent review before anything is eligible? Reason (10+ characters):'
+                                     : 'Stop requiring an independent review? Reason (10+ characters):');
+      if (why === null) { req.checked = !req.checked; return; }
+      const rr = await K.post('/api/atlas/required', { required: req.checked, reason: why.trim() });
+      if (!rr.ok) { K.toast(rr.message || 'Not saved'); req.checked = !req.checked; return; }
+    }
     const r = await K.post('/api/settings', { atlas: { enabled: K.$('#as-enabled').checked, review_setups: K.$('#as-review').checked,
       daily_review: K.$('#as-daily').checked, weekly_council: K.$('#as-weekly').checked, research_critique: K.$('#as-research').checked,
-      monthly_usd: +v('#as-month'), daily_usd: +v('#as-day'), sample_per_day: +v('#as-sample'), model: v('#as-model').trim() } });
+      monthly_usd: +v('#as-month'), daily_usd: +v('#as-day'), sample_per_day: +v('#as-sample'),
+      reject_sample_rate: (+v('#as-rrate')) / 100, reject_max_day: +v('#as-rmax'), model: v('#as-model').trim() } });
     K.toast(r.ok === false ? (r.message || 'Couldn\'t save') : 'Saved'); setTimeout(() => location.reload(), 600);
   };
   K.$('#as-test').onclick = async () => {

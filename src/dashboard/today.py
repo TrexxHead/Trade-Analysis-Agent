@@ -167,6 +167,16 @@ def build(conn, now: datetime | None = None) -> dict:
         if e.get("impact") == "High" and e.get("currency") in ccys and now <= t <= now + timedelta(hours=24):
             cal_rows.append({"time": e["time"], "currency": e["currency"], "title": e.get("title"),
                              "forecast": e.get("forecast"), "previous": e.get("previous")})
+    # X1: high-impact releases in the last 3 hours, with the actual figure once Kora has seen it
+    try:
+        from src.ingest import releases as RL
+        for e in RL.due_events(kv_get(conn, "calendar", []) or [], now):
+            if e.get("impact") == "High" and e.get("currency") in ccys:
+                cal_rows.insert(0, {"time": e["time"], "currency": e["currency"], "title": e.get("title"),
+                                    "forecast": e.get("forecast"), "previous": e.get("previous"),
+                                    "actual": RL.actual_for(conn, e), "released": True})
+    except Exception:
+        pass
     h = health(conn, now)
     acct = kv_get(conn, "account") or {}
     try:     # never the login number: only how old the figures are and whether it's the demo terminal
@@ -182,13 +192,66 @@ def build(conn, now: datetime | None = None) -> dict:
             nxt = (datetime.fromisoformat(last_at) + timedelta(minutes=interval)).isoformat()
         except ValueError:
             nxt = None
+    att = attention(conn, h, positions, cards, now)
     return {"now": now.isoformat(), "counts": counts, "cards": cards, "markets": markets, "positions": positions,
+            "attention": att,
             "review_positions": sum(1 for p in positions if p["review"]), "calendar": cal_rows[:8], "health": h,
             "account": {"mode": ("demo" if AC.is_demo(acct) else "live") if acct else None, "balance": acct.get("balance"),
                         "equity": acct.get("equity"), "currency": acct.get("currency"), "fresh": fresh,
                         "seen_at": (kv_get(conn, "account_seen") or {}).get("at")},
             "next_refresh": nxt, "interval": interval, "sync": D.sync_state(conn), "feedback_sync": h.get("feedback_sync"),
             "readiness_on": bool(s.get("readiness_checklist"))}
+
+
+POSITION_RANK = {"CLOSE": 0, "NO_STOP": 1, "TAKE_PARTIAL": 2, "TIGHTEN": 3, "PROTECT": 4}
+
+
+def attention(conn, h: dict, positions: list[dict], cards: list[dict], now: datetime) -> dict:
+    """S7.01: the four things to read first - the most urgent position warning, any pause, how fresh prices are, and
+    the first thing standing between you and an eligible setup. A day with nothing to do is a valid answer."""
+    warn = None
+    ranked = []
+    for p in positions:
+        act = "NO_STOP" if not p.get("stop_loss") and p.get("advice") in (None, "HOLD") else p.get("advice")
+        if act in POSITION_RANK:
+            ranked.append((POSITION_RANK[act], -abs(p.get("pnl") or 0), act, p))
+    if ranked:
+        ranked.sort(key=lambda x: (x[0], x[1]))
+        _, _, act, p = ranked[0]
+        warn = {"code": p.get("code") or p.get("symbol"), "action": act.replace("_", " ").title() if act != "NO_STOP" else "No stop",
+                "why": p.get("advice_why") or ("This position has no stop loss." if act == "NO_STOP" else ""),
+                "chart": p.get("chart"), "more": len(ranked) - 1}
+    PZ_GLOBAL = "*"
+    try:
+        from src.governance import pause as PZ
+        PZ_GLOBAL = PZ.GLOBAL
+        pauses = [{"text": PZ.describe(x), "scope": x["scope"], "emergency": x["kind"] == "emergency"} for x in PZ.active(conn, now)]
+    except Exception:
+        pauses = []
+    q = h.get("quotes") or {}
+    fresh_s = q.get("freshest_s")
+    feed = {"source": (h.get("feed") or {}).get("source"), "fallback": bool((h.get("feed") or {}).get("fallback")),
+            "age_s": fresh_s, "state": "none" if fresh_s is None else ("fresh" if fresh_s <= 120 else
+                                                                         "slow" if fresh_s <= 900 else "stale")}
+    blocker = None
+    if any(x["scope"] == PZ_GLOBAL for x in pauses):
+        blocker = {"kind": "pause", "text": "New setup alerts are paused. Your position warnings still work."}
+    elif h.get("state") == "down":
+        blocker = {"kind": "system", "text": "Kora's scan has stopped, so nothing new is being judged."}
+    elif feed["state"] in ("none", "stale"):
+        blocker = {"kind": "feed", "text": "Prices aren't fresh, so no setup can be eligible until the feed is back."}
+    elif feed["fallback"]:
+        blocker = {"kind": "feed", "text": "MT5 is down and prices come from the fallback feed: setups are watch only."}
+    elif not any(c["bucket"] == "eligible" for c in cards):
+        for c in cards:
+            rs = [r for r in (c["decision"].get("reasons") or []) if r.get("message")]
+            if rs:
+                blocker = {"kind": "gate", "code": c["code"], "setup": c["cand"].get("setup_name") or c["cand"].get("setup"),
+                           "text": rs[0]["message"], "chart": c["chart"]}
+                break
+        if blocker is None:
+            blocker = {"kind": "none", "text": "No setup today. That's a valid outcome: waiting is a position."}
+    return {"position": warn, "pauses": pauses, "feed": feed, "blocker": blocker}
 
 
 def _second_opinion(conn, settings: dict, cand: dict) -> dict | None:

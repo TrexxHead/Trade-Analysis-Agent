@@ -241,6 +241,20 @@ def notify_once(conn, key: str, text: str, within_hours: float = 6, html: str | 
     return False
 
 
+def exception_watch_message(rep: dict, c: dict, d: dict, settings: dict | None = None) -> str:
+    """S1.08: a setup that ISN'T approved never shows entry instructions in a notification or its preview.
+    Levels stay in the hub, marked hypothetical. You can opt back in (notify.unapproved_levels); even then they come
+    after a blank line, labelled hypothetical, so the lock-screen preview never shows them."""
+    dg = rep.get("digits", 2)
+    head = (f"KORA · WATCH ONLY · {rep['code']} {c['direction']} - {c.get('setup_name') or c.get('setup')}\n"
+            f"Not approved: your experimental exception (demo / paper only). Hypothetical levels are in the hub. "
+            f"Valid until {str(d.get('expires_at'))[11:16]} UTC.")
+    if ((settings or {}).get("notify") or {}).get("unapproved_levels"):
+        head += (f"\n\nHypothetical, not approved: entry {c['entry']:.{dg}f}, SL {c['stop']:.{dg}f}, "
+                 f"TP1 {c['tp1']:.{dg}f}.")
+    return head
+
+
 def setup_message(report: dict, cand: dict) -> str:
     d = report["digits"]
     link = os.environ.get("DASHBOARD_PUBLIC_URL")

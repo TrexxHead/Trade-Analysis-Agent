@@ -4,9 +4,8 @@
   <div class="pbname"><b>{{ e.name }}</b>
     <span class="tag">{{ e.kind }}</span><span class="tag sty-{{ e.style }}">{{ e.style|title }}</span>
     <div class="note">{{ e.evidence }}</div></div>
-  <div class="pbfwd" title="Forward-tested results (Kora's plans / your strategy's signals) - {{ PB.PROMOTE_N }} at +{{ PB.PROMOTE_R }}R earns live status">
-    <div class="note">{{ e.forward.n }}/{{ PB.PROMOTE_N }} results{% if e.forward.n %} · {{ e.forward.won }} won · {{ '%+.2f'|format(e.forward.avg_r) }}R{% endif %}</div>
-    <div class="bar t5"><i class="{{ 'grad' if e.forward.avg_r >= 0 else 'bg-r' }}" style="width:{{ (e.progress * 100)|round|int }}%"></i></div></div>
+  <div class="pbfwd" title="Forward-tested results (Kora's plans / your strategy's signals). No number of results moves a setup by itself.">
+    <div class="note">{{ e.forward.n }} forward result{{ '' if e.forward.n == 1 else 's' }}{% if e.forward.n %} · {{ e.forward.won }} won · {{ '%+.2f'|format(e.forward.avg_r) }}R avg{% endif %}</div></div>
   <div class="seg pbseg" data-setup="{{ e.setup }}" data-code="{{ e.code }}">{% for s in PB.STATUSES %}<button type="button" data-v="{{ s }}" class="{{ 'on' if e.status == s }} s-{{ s }}">{{ {'live': 'Live', 'training': 'Training', 'off': 'Off'}[s] }}</button>{% endfor %}</div>
 </div>
 {% endmacro %}
@@ -15,10 +14,36 @@
 <div class="screen">
   <div class="panel hero">
     <div class="ph"><h3 class="h3 lg">Your playbook</h3><span class="r">{% if not decided %}<button class="btn-pri" id="pb-apply">Use Kora's proposal</button>{% endif %}</span></div>
-    <div class="note" style="line-height:1.6"><b>Live</b>: traded and alerted. <b>Training</b>: Kora keeps forward-testing it on paper (she still learns), but it never reaches your phone. <b>Off</b>: ignored.
-      A setup earns live status at <b>{{ PB.PROMOTE_N }} forward results averaging +{{ PB.PROMOTE_R }}R</b>, or by passing out-of-sample research. It drops back after {{ PB.DEMOTE_N }} results below zero or {{ PB.DEMOTE_STREAK }} losses in a row.
-      Kora only suggests. Under policy P1 nothing reaches your live account until its fresh forward record qualifies and you approve it on the <a href="/governance">Approvals</a> tab. Setting a row to Live here is a request, not an approval.</div>
+    <div class="note" style="line-height:1.6"><b>Live</b>: you want it considered for your live account (alerts still need its record to qualify and your approval). <b>Training</b>: Kora keeps forward-testing it on paper (she still learns), but it never reaches your phone. <b>Off</b>: ignored.
+      No count of results or research score promotes anything. Kora may suggest switching a live setup back to Training after {{ PB.DEMOTE_N }} results below zero or {{ PB.DEMOTE_STREAK }} losses in a row.
+      Under policy P1 nothing reaches your live account until its fresh forward record passes every check and you approve it on the <a href="/governance">Approvals</a> tab. Setting a row to Live here is a request, not an approval.</div>
+    <div class="seg" style="margin-top:12px"><button type="button" class="{{ 'on' if view != 'incubator' }}" onclick="location.href='/playbook'">Board</button><button type="button" class="{{ 'on' if view == 'incubator' }}" onclick="location.href='/playbook?view=incubator'">Incubator</button></div>
   </div>
+
+  {% if view == 'incubator' %}
+  {% for g in INC.GROUPS %}{% set rows = inc[g] %}
+  <div class="panel">
+    <div class="ph"><h3 class="h3 lg">{{ INC.GROUP_LABEL[g] }}</h3><span class="r note">{{ rows|length }}</span></div>
+    {% if g == 'frozen_observation' %}<div class="note">Not enough independent forward outcomes yet and nothing else has failed. These checks stay unknown until there is enough data: {{ INC.LATER_CHECKS|join(' · ') }}.</div>
+    {% elif g == 'blocked_investigation' %}<div class="note">Something other than sample size failed, or it was quarantined. Waiting alone won't clear it.</div>
+    {% elif g == 'approved' %}<div class="note">Approved by you for this frozen version on this market. Any rule change needs a fresh review.</div>{% endif %}
+    {% for e in rows[:80] %}{% set i = e.incubator %}
+    <div class="pbrow incrow">
+      <div class="pbname"><b>{{ e.name }}</b> <span class="tag">{{ e.code }}</span> <span class="tag">{{ e.kind }}</span> <span class="tag faint">{{ e.setup }}</span> <span class="tag">{{ e.status|title }}</span>
+        <div class="note">{{ i.reasons|join('; ') }}</div>
+        {% set extra = i.unknown_checks|reject('in', INC.LATER_CHECKS)|list %}
+        {% if i.unknown_checks %}<div class="note faint" title="{{ i.unknown_checks|join(' · ') }}">{{ i.unknown_checks|length }} check{{ '' if i.unknown_checks|length == 1 else 's' }} unknown until there is enough data{% if extra %}: {{ extra|join(' · ') }}{% endif %}</div>{% endif %}</div>
+      <div class="note inc-facts">
+        {{ i.mature_outcomes }} mature outcome{{ '' if i.mature_outcomes == 1 else 's' }} · {{ i.exposure_episodes }} distinct setup{{ '' if i.exposure_episodes == 1 else 's' }} · {{ i.unresolved }} unresolved · {{ i.no_fill }} no-fill<br>
+        First eligible event: {% if i.first_eligible_event %}<span data-localtime="{{ i.first_eligible_event }}" data-fmt="date"></span>{% else %}none yet{% endif %}
+        · regimes: {{ i.regimes|join(', ') if i.regimes else 'none recorded' }}<br>
+        {% if i.uncertainty.lo is not none %}95% range from {{ '%+.2f'|format(i.uncertainty.lo) }}R{% if i.uncertainty.hi is not none %} to {{ '%+.2f'|format(i.uncertainty.hi) }}R{% endif %} · {% endif %}next review <span data-localtime="{{ i.next_review }}" data-fmt="date"></span>
+      </div>
+    </div>{% endfor %}
+    {% if not rows %}<div class="note">Nothing here.</div>{% endif %}
+  </div>
+  {% endfor %}
+  {% else %}
 
   {% set L = lab.log.last or {} %}
   <div class="panel" id="lab">
@@ -40,8 +65,7 @@
       <div class="pbname"><b>{{ s.code }} · {{ s.tf }}</b><span class="tag">{{ s.status|title }}</span><span class="tag">{{ s.origin }}</span>{{ engine_tag(s.engine_version) }}
         <div class="note">{{ s.label }}</div>
         <div class="note">Holdout {{ '%+.2f'|format(s.evidence.holdout.expectancy or 0) }}R over {{ s.evidence.holdout.n }} unseen trades · validation {{ '%+.2f'|format(s.evidence.validation.expectancy or 0) }}R / {{ s.evidence.validation.n }} · holdout bootstrap confidence {{ s.evidence.confidence }}% (that the average is above zero)</div></div>
-      <div class="pbfwd"><div class="note">Forward {{ f.n or 0 }}/{{ PB.PROMOTE_N }}{% if f.n %} · {{ f.won }} won · {{ '%+.2f'|format(f.avg_r or 0) }}R{% endif %}</div>
-        <div class="bar t5"><i class="{{ 'grad' if (f.avg_r or 0) >= 0 else 'bg-r' }}" style="width:{{ ([1.0, (f.n or 0) / PB.PROMOTE_N]|min * 100)|round|int }}%"></i></div></div>
+      <div class="pbfwd"><div class="note">Forward {{ f.n or 0 }} result{{ '' if (f.n or 0) == 1 else 's' }}{% if f.n %} · {{ f.won }} won · {{ '%+.2f'|format(f.avg_r or 0) }}R{% endif %}</div></div>
       <div>{% if s.status in ['training', 'live'] %}<button class="obtn lab-act" data-id="{{ s.id }}" data-a="retire">Retire</button>{% else %}<button class="obtn lab-act" data-id="{{ s.id }}" data-a="restore">Restore</button>{% endif %}</div>
     </div>{% endfor %}
     </details>
@@ -76,7 +100,7 @@
     <div class="pbstyles">
       {% for st in ['scalp', 'intraday', 'swing'] %}{% set b = styles[code].get(st) %}
       <div class="pbst"><span class="note">Best {{ st }} setup in research</span>
-        {% if b %}<b>{{ b.name }}</b><span class="{{ 'c-g' if b.promoted else ('c-a' if (b.oos_stats.expectancy or 0) > 0 else 'c-r') }}" style="font-size:12px">{{ '%+.2f'|format(b.oos_stats.expectancy) }}R over {{ b.oos_stats.n }} unseen trades · {{ b.tf }}{% if b.promoted %} · PROVEN{% elif (b.oos_stats.expectancy or 0) > 0 %} · not proven yet{% else %} · loses{% endif %}</span>
+        {% if b %}<b>{{ b.name }}</b><span class="{{ 'c-g' if b.promoted else ('c-a' if (b.oos_stats.expectancy or 0) > 0 else 'c-r') }}" style="font-size:12px">{{ '%+.2f'|format(b.oos_stats.expectancy) }}R over {{ b.oos_stats.n }} unseen trades · {{ b.tf }}{% if b.promoted %} · passed research (not live evidence){% elif (b.oos_stats.expectancy or 0) > 0 %} · not proven yet{% else %} · loses{% endif %}</span>
         {% else %}<b class="faint">Not tested yet</b><span class="note">runs with the next research pass</span>{% endif %}</div>
       {% endfor %}
     </div>
@@ -85,6 +109,7 @@
     {% if rest %}<details><summary class="pbgroup" style="cursor:pointer">Everything else ({{ rest|length }})</summary>{% for e in rest %}{{ row(e) }}{% endfor %}</details>{% endif %}
   </div>
   {% endfor %}
+  {% endif %}
 </div>
 {% endblock %}
 {% block scripts %}

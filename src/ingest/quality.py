@@ -26,12 +26,22 @@ def closed_bars(candles: list[dict], tf: str, now: datetime | None = None) -> tu
     if not candles:
         return [], None
     now = now or datetime.now(timezone.utc)
-    last = candles[-1]
+    step = timedelta(minutes=TF_MIN.get(tf, 60))
     try:
-        forming = _t(last["time"]) + timedelta(minutes=TF_MIN.get(tf, 60)) > now
+        if _t(candles[-1]["time"]) + step <= now:          # the usual live case: nothing forming
+            return candles, None
+        # S2: drop EVERY bar not finished at `now` (a replay handed future bars must not leak them); the bar forming at
+        # `now` is returned separately, never as a finished value.
+        fin, forming = [], None
+        for b in candles:
+            o = _t(b["time"])
+            if o + step <= now:
+                fin.append(b)
+            elif o <= now and forming is None:
+                forming = b
+        return fin, forming
     except (KeyError, ValueError):
         return candles, None
-    return (candles[:-1], last) if forming else (candles, None)
 
 
 def _expected_break(a: datetime, b: datetime, synthetic: bool) -> bool:

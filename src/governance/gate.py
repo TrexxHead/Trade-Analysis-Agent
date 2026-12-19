@@ -248,7 +248,7 @@ def evaluate_candidate(env: Env, rep: dict, meta: dict, cand: dict, tf: str, bar
             "entry": cand["entry"], "stop": cand["stop"], "tp1": cand["tp1"], "tp2": cand.get("tp2"),
             "planned_r": cand.get("rr1"), "data_asof": bar_time, "quote_asof": q.get("updated_at"), "source": env.source,
             "account_mode": env.account.get("mode"), "context_json": json.dumps(_context(rep, cand, env), default=str)},
-            validity_s(cand, tf, env.interval_s), env.now)
+            validity_s(cand, tf, env.interval_s), env.now, atr=rep.get("atr"))
         try:   # K03-b: remember the exact rules this version stands for
             from src.governance import registry as RG
             RG.see_version(env.conn, sig.get("version_id"), setup, LC.rules_of(env.conn, setup, env.settings), env.now)

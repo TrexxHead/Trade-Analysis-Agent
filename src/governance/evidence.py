@@ -50,6 +50,19 @@ def _rows(conn, setup: str, code: str) -> tuple[list[dict], int]:
     return [r for r in rows if r.get("engine_version") == ENGINE_VERSION], legacy
 
 
+def _parents(conn, signal_ids: list) -> dict:
+    ids = [i for i in signal_ids if i]
+    if not ids:
+        return {}
+    out = {}
+    for k in range(0, len(ids), 500):
+        chunk = ids[k:k + 500]
+        for r in conn.execute(f"SELECT signal_id, parent_id FROM gov_signals WHERE signal_id IN ({','.join('?' * len(chunk))})",
+                              chunk):
+            out[r["signal_id"]] = r["parent_id"] or r["signal_id"]
+    return out
+
+
 def _strategy_signals(conn, setup: str, code: str) -> list[dict]:
     if not setup.startswith("my:"):
         return []
@@ -63,17 +76,21 @@ def report(conn, scope: str) -> dict:
     from src.governance.lifecycle import split
     setup, code = split(scope)
     rows, legacy_n = _rows(conn, setup, code)
+    parents = _parents(conn, [r.get("signal_id") for r in rows])
     outs = [{"t": r.get("exit_time") or r.get("resolved_at"), "net": r["net_r"], "severe": r.get("net_r_severe"),
-             "cost_known": bool(r.get("cost_known")), "status": r["status"]}
+             "cost_known": bool(r.get("cost_known")), "status": r["status"],
+             "parent": parents.get(r.get("signal_id")) or r.get("signal_id") or f"plan:{r.get('id')}"}
             for r in rows if r["status"] in RESOLVED and r.get("net_r") is not None]
-    for s in _strategy_signals(conn, setup, code):
+    for i, s in enumerate(_strategy_signals(conn, setup, code)):
         if s.get("status") in RESOLVED and s.get("net_r") is not None:
             outs.append({"t": s.get("exit_time") or s.get("resolved_at"), "net": s["net_r"], "severe": s.get("net_r_severe"),
-                         "cost_known": bool(s.get("cost_known")), "status": s["status"]})
+                         "cost_known": bool(s.get("cost_known")), "status": s["status"],
+                         "parent": s.get("id") or f"mysig:{s.get('time')}:{i}"})
     outs.sort(key=lambda o: str(o["t"]))
     unknown_cost = sum(1 for o in outs if not o["cost_known"])
     outs = [o for o in outs if o["cost_known"]]
     rs = [o["net"] for o in outs]
+    n_parents = len({o["parent"] for o in outs})     # S2.08: one market idea re-found on several timeframes counts once
     sev = [o["severe"] for o in outs if o["severe"] is not None]
     st = stats(rs)
     from src.governance.robust import cluster_stats
@@ -99,15 +116,19 @@ def report(conn, scope: str) -> dict:
         "worst_r": min(rs) if rs else None, "loss_streak": streak, "win_rate": (sum(1 for x in rs if x > 0) / len(rs)) if rs else None,
         "first_half_mean": first["mean"], "second_half_mean": second["mean"],
         "open": open_, "unfilled": unfilled, "excluded_unknown_cost": unknown_cost, "legacy_incompatible": legacy_n,
-        "n_eff": cs["n_eff"], "days": cs["clusters"], "ci95_lo_clustered": cs["lo"], "ci95_hi_clustered": cs["hi"],
+        "n_parents": n_parents, "n_eff": cs["n_eff"], "days": cs["clusters"], "ci95_lo_clustered": cs["lo"], "ci95_hi_clustered": cs["hi"],
         "interval_note": "Two 95% ranges: one treating trades as independent, one clustering trades by day. "
                          "The gate uses whichever lower bound is worse.",
     }
     lo_gate = min([x for x in (st["lo"], cs["lo"]) if x is not None], default=None)
     rep["ci95_lo_gate"] = lo_gate
     failed = []
-    if st["n"] < P.REVIEW_MIN_N:
-        failed.append(f"{st['n']}/{P.REVIEW_MIN_N} resolved forward outcomes on the current simulator")
+    n_count = min(st["n"], n_parents)
+    rep["n_counted"] = n_count
+    if n_count < P.REVIEW_MIN_N:
+        failed.append(f"{n_count}/{P.REVIEW_MIN_N} resolved forward outcomes on the current simulator"
+                      + (f" ({st['n']} results but only {n_parents} distinct setups: re-detections count once)"
+                         if n_parents < st["n"] else ""))
     else:
         if lo_gate is None or lo_gate <= 0:
             failed.append(f"95% lower bound {lo_gate:+.2f}R is not above zero (trades clustered by day)"

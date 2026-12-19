@@ -15,13 +15,14 @@ The schema comes from a fresh database; regenerate it with the snippet at the en
 
 | Table | What it holds | Key columns | Written by |
 |---|---|---|---|
-| `candles` | The local candle store, growing over time | `src, code, tf, time` (primary key), `open, high, low, close, volume` | `src/store/candles.py`, every scan and history sync |
+| `candles` | The local candle store, growing over time | `src, code, tf, time` (primary key, `time` = bar OPEN in UTC), `open, high, low, close, volume`; provenance (S2): `ingested_at` (first stored), `available_at` (first seen finished, NULL while forming or for older rows), `revision` (0 = never changed after it finished), `revised_at` | `src/store/candles.py` `save()`, every scan and history sync |
+| `candle_revisions` | Append-only log of a FINISHED bar that the provider later changed: the old and new OHLCV and when it changed. A forming bar updating is not a revision. | `src, code, tf, time, revised_at`, the old `open…volume` and the `new_open…new_volume` | `candles.save()`; read by `candles.load_as_of()` to undo later corrections in a replay |
 
 ## `data/trades.db`: governance ledger (Policy P1)
 
 | Table | What it holds | Notes |
 |---|---|---|
-| `gov_signals` | One row per distinct setup signal: market, timeframe, direction, entry/stop/targets, planned R, first/last seen, `valid_until`, data and quote time, feed, account mode, policy, engine and feature-schema versions, context snapshot | Append-only. `signal_key` gives each signal a lasting identity, so an expired one is never revived. |
+| `gov_signals` | One row per distinct setup signal: market, timeframe, direction, entry/stop/targets, planned R, first/last seen, `valid_until`, data and quote time, feed, account mode, policy, engine and feature-schema versions, context snapshot | Append-only. `signal_key` gives each signal a lasting identity, so an expired one is never revived. `parent_id` (S2.08) groups re-detections of one idea (same setup and market, same side, stop within 0.5 ATR, within 6 h); evidence counts distinct parents. |
 | `gov_decisions` | Every fail-closed decision: status, reason codes, evaluation and expiry times, the decision it supersedes, whether it alerted | Append-only. The source for Today, briefs, Telegram `/status` and `/api/decisions`. |
 | `gov_lifecycle_events` | Strategy-scope lifecycle moves (discovered → … → approved / quarantined / retired), with who did it (you or Kora), the reason, the evidence and the expiry | Append-only. Only you can write an approval. |
 | `gov_strategy_versions` | Each rule version a setup has run under (rules JSON) | Append-only. Approvals are tied to one version. |

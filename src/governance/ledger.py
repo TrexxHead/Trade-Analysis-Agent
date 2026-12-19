@@ -16,7 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS gov_lifecycle_events (
@@ -211,10 +211,32 @@ def events(conn, scope: str | None = None, limit: int = 500) -> list[dict]:
 
 
 # ------------------------------------------------------------------ signals
-def upsert_signal(conn, key: str, row: dict, validity_s: float, now: datetime | None = None) -> dict:
+PARENT_STOP_ATR = 0.5          # S2.08: a re-detection whose stop moved less than this many ATR is the same idea
+PARENT_WINDOW_S = 6 * 3600     # ... and only if the earlier signal was still being seen this recently
+
+
+def find_parent(conn, scope: str | None, direction: str | None, stop, atr, t: datetime,
+                window_s: float = PARENT_WINDOW_S) -> str | None:
+    """S2.08: the stable parent of a new signal. A lower-timeframe re-detection of the same idea (same setup on the
+    same market, same side, stop within 0.5 ATR, seen within the window) keeps the first signal's parent, so one
+    market move is counted once in the evidence however many times the scanner re-finds it."""
+    if not scope or not direction or stop is None or not atr:
+        return None
+    since = (t - timedelta(seconds=window_s)).isoformat()
+    for r in conn.execute("SELECT signal_id, parent_id, stop FROM gov_signals WHERE scope = ? AND direction = ? "
+                          "AND last_seen_at >= ? ORDER BY first_seen_at ASC", (scope, direction, since)):
+        try:
+            if abs(float(r["stop"]) - float(stop)) <= PARENT_STOP_ATR * float(atr):
+                return r["parent_id"] or r["signal_id"]
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
+def upsert_signal(conn, key: str, row: dict, validity_s: float, now: datetime | None = None, atr=None) -> dict:
     """Return the signal for this plan key. Re-detection of the same plan within its life reuses the row
     (so its validity clock keeps running from first sight); a plan that went away and came back much later
-    is a new signal."""
+    is a new signal. A new signal that is a near-copy of a recent one (S2.08) records that one's parent_id."""
     ensure(conn)
     t = now or datetime.now(timezone.utc)
     prev = conn.execute("SELECT * FROM gov_signals WHERE signal_key = ? ORDER BY first_seen_at DESC LIMIT 1", (key,)).fetchone()
@@ -229,12 +251,12 @@ def upsert_signal(conn, key: str, row: dict, validity_s: float, now: datetime | 
     from src.governance.policy import versions
     v = versions()
     sid = stable_hash([key, t.isoformat()])
-    from datetime import timedelta
+    parent = find_parent(conn, row.get("scope"), row.get("direction"), row.get("stop"), atr, t) or sid
     rec = {"signal_id": sid, "signal_key": key, "first_seen_at": t.isoformat(), "last_seen_at": t.isoformat(),
-           "valid_until": (t + timedelta(seconds=validity_s)).isoformat(), **v, **row}
+           "valid_until": (t + timedelta(seconds=validity_s)).isoformat(), **v, **row, "parent_id": parent}
     cols = ["signal_id", "signal_key", "scope", "version_id", "code", "timeframe", "direction", "entry_type", "entry", "stop",
             "tp1", "tp2", "planned_r", "first_seen_at", "last_seen_at", "valid_until", "data_asof", "quote_asof", "source",
-            "account_mode", "policy_version", "engine_version", "feature_schema_version", "context_json"]
+            "account_mode", "policy_version", "engine_version", "feature_schema_version", "context_json", "parent_id"]
     conn.execute(f"INSERT INTO gov_signals ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
                  [rec.get(c) for c in cols])
     conn.commit()

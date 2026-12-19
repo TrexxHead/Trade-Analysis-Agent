@@ -576,9 +576,9 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: b8d15da0a09572df
-    rev: 3ecc609
-    env: Linux sandbox, Python 3.13.18
+    hash: 8768879804569d57
+    rev: 39f1ed9
+    env: linux container, python3, sandbox fixtures; full suite 392 passed
     date: '2026-12-19'
 - id: S1.01
   stage: S1
@@ -688,9 +688,9 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 7aff277607b0d603
-    rev: b7d1ef3
-    env: Linux sandbox, Python 3.13.18
+    hash: e7d870a6315a19f9
+    rev: 39f1ed9
+    env: linux container, python3, sandbox fixtures; full suite 392 passed
     date: '2026-12-19'
 - id: S1.06
   stage: S1
@@ -713,9 +713,9 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: ab0497e6559e19ae
-    rev: b7d1ef3
-    env: Linux sandbox, Python 3.13.18
+    hash: ab0c0411a4d0b7da
+    rev: 39f1ed9
+    env: linux container, python3, sandbox fixtures; full suite 392 passed
     date: '2026-12-19'
 - id: S1.07
   stage: S1
@@ -863,71 +863,242 @@ tasks:
   title: Candle provenance columns and revision log (additive)
   needs:
   - S0.06
-  status: OPEN
+  status: VERIFIED
   acceptance: migration test on a disposable copy
+  evidence:
+  - tests/test_timeline.py::test_candle_provenance_migration_keeps_old_rows
+  - tests/test_timeline.py::test_forming_updates_are_not_revisions_but_finished_changes_are
+  paths:
+  - src/store/candles.py
+  - docs/governance/data_dictionary.md
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: ca660639040efb8a
+    rev: 39f1ed9
+    env: linux container, python3, sandbox fixtures; full suite 392 passed
+    date: '2026-12-19'
 - id: S2.02
   stage: S2
   title: 'As-of loader: only inputs available by decision time'
   needs:
   - S2.01
-  status: OPEN
+  status: VERIFIED
   acceptance: late bar test
+  evidence:
+  - tests/test_timeline.py::test_late_bar_is_unavailable_before_it_arrives
+  - tests/test_timeline.py::test_at_1035_the_forming_h1_and_todays_daily_bar_are_invisible
+  paths:
+  - src/store/candles.py
+  - src/ingest/asof.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: b2cc9f1a50d88ea3
+    rev: 39f1ed9
+    env: linux container, python3, sandbox fixtures; full suite 392 passed
+    date: '2026-12-19'
 - id: S2.03
   stage: S2
   title: No forward-filled HTF close; provisional values named or excluded
   needs:
   - S2.02
-  status: OPEN
+  status: VERIFIED
   acceptance: test
+  evidence:
+  - tests/test_timeline.py::test_closed_bars_never_lets_a_future_or_forming_bar_through
+  paths:
+  - src/ingest/asof.py
+  - src/ingest/quality.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 2704e381362c57c0
+    rev: 39f1ed9
+    env: linux container, python3, sandbox fixtures; full suite 392 passed
+    date: '2026-12-19'
 - id: S2.04
   stage: S2
   title: Reconstructed vs prospective inputs labelled
   needs:
   - S2.01
-  status: OPEN
+  status: VERIFIED
   acceptance: test
+  evidence:
+  - tests/test_timeline.py::test_backfill_is_labelled_and_kept_out_of_earlier_prospective_views
+  - tests/test_timeline.py::test_candle_provenance_migration_keeps_old_rows
+  paths:
+  - src/ingest/asof.py
+  - src/store/candles.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: b2cc9f1a50d88ea3
+    rev: 39f1ed9
+    env: linux container, python3, sandbox fixtures; full suite 392 passed
+    date: '2026-12-19'
 - id: S2.05
   stage: S2
   title: MTF replay test (10:35) + byte-equivalence under future mutation
   needs:
   - S2.02
-  status: OPEN
+  status: VERIFIED
   acceptance: tests/test_timeline.py
+  evidence:
+  - tests/test_timeline.py::test_at_1035_the_forming_h1_and_todays_daily_bar_are_invisible
+  - tests/test_timeline.py::test_earlier_decisions_are_byte_identical_whatever_happens_later
+  paths:
+  - src/ingest/asof.py
+  - tests/test_timeline.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: a344a7eb68af9658
+    rev: 39f1ed9
+    env: linux container, python3, sandbox fixtures; full suite 392 passed
+    date: '2026-12-19'
 - id: S2.06
   stage: S2
   title: Timeline edge tests
   needs:
   - S2.05
-  status: OPEN
+  status: VERIFIED
   acceptance: tests/test_timeline.py
+  evidence:
+  - tests/test_timeline.py::test_late_bar_is_unavailable_before_it_arrives
+  - tests/test_timeline.py::test_backfill_is_labelled_and_kept_out_of_earlier_prospective_views
+  - tests/test_timeline.py::test_provider_change_keeps_sources_apart
+  - tests/test_timeline.py::test_simultaneous_closes_are_all_available_at_the_boundary
+  - tests/test_timeline.py::test_missing_bars_are_not_filled_and_weekend_gaps_are_expected
+  - tests/test_timeline.py::test_a_swing_is_not_known_until_its_confirming_bars_close
+  paths:
+  - tests/test_timeline.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 869b5eb43a128cea
+    rev: 39f1ed9
+    env: linux container, python3, sandbox fixtures; full suite 392 passed
+    date: '2026-12-19'
 - id: S2.07
   stage: S2
   title: Timezone conventions explicit and tested
   needs:
   - S2.02
-  status: OPEN
+  status: VERIFIED
   acceptance: docs + DST tests
+  evidence:
+  - tests/test_timeline.py::test_new_york_dst_and_jamaica_fixed_offset
+  - docs/implementation/timeline.md
+  paths:
+  - docs/implementation/timeline.md
+  - tests/test_timeline.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 428a6e67286e22e2
+    rev: 39f1ed9
+    env: linux container, python3, sandbox fixtures; full suite 392 passed
+    date: '2026-12-19'
 - id: S2.08
   stage: S2
   title: Stable parent IDs; independent n counts parents
   needs:
   - S2.02
-  status: OPEN
+  status: VERIFIED
   acceptance: retry/restart test
+  evidence:
+  - tests/test_timeline.py::test_lower_timeframe_redetection_keeps_one_parent
+  - tests/test_timeline.py::test_evidence_counts_parents_not_redetections
+  - tests/test_timeline.py::test_parent_survives_retry_and_restart
+  paths:
+  - src/governance/ledger.py
+  - src/governance/evidence.py
+  - src/governance/gate.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: a74ea8ae7fe1bcda
+    rev: 39f1ed9
+    env: linux container, python3, sandbox fixtures; full suite 392 passed
+    date: '2026-12-19'
 - id: S2.09
   stage: S2
   title: Outcome taxonomy separated
   needs:
   - S2.08
-  status: OPEN
+  status: VERIFIED
   acceptance: classification test
+  evidence:
+  - tests/test_timeline.py::test_outcome_taxonomy_labels_every_stage
+  paths:
+  - src/governance/outcomes.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: aa4b8e8932a6d009
+    rev: 39f1ed9
+    env: linux container, python3, sandbox fixtures; full suite 392 passed
+    date: '2026-12-19'
 - id: S2.10
   stage: S2
   title: Rejected candidates and reason codes preserved
   needs:
   - S0.06
-  status: OPEN
+  status: VERIFIED
   acceptance: existing ledger test re-run
+  evidence:
+  - tests/test_timeline.py::test_rejected_candidates_are_recorded_with_their_reasons
+  paths:
+  - src/governance/gate.py
+  - src/governance/ledger.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 249f711cb19fd6ab
+    rev: 39f1ed9
+    env: linux container, python3, sandbox fixtures; full suite 392 passed
+    date: '2026-12-19'
 - id: S3.01
   stage: S3
   title: Inventory and unify remaining simulator consumers

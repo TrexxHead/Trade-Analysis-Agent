@@ -242,6 +242,6 @@ def test_every_table_is_in_the_data_dictionary(tmp_path):
         m.ensure(c)
     P._schema(c)
     names = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")} - {"sqlite_sequence"}
-    names.add("candles")
+    names |= {"candles", "candle_revisions"}
     doc = (_P(__file__).parent.parent / "docs/governance/data_dictionary.md").read_text()
     assert not [n for n in sorted(names) if f"`{n}`" not in doc]

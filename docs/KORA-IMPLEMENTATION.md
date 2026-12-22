@@ -20,8 +20,8 @@ A stage can have finished code and still be waiting for forward data. When a pro
 ```
 Tasks: 95 · requirements: 87 · excluded (separate): 0
 By state: BLOCKED 1 · AWAITING EVIDENCE 2 · VERIFIED 92
-Verified (effective, stale proofs excluded): 92/95 (96.8%)
-Structure OK: no missing IDs, cycles, false completions or stale proofs.
+Verified (effective, stale proofs excluded): 85/95 (89.5%)
+Stale proofs: S1.09, S1.10, S1.11, S3.05, S7.08, S7.10, S8.04
 ```
 <!-- tracker:end -->
 
@@ -53,7 +53,7 @@ Each line maps to tasks in `tasks.yaml`. A line is ticked here only when all of 
 
 **S1 | Governance**
 - [x] Verify authorship separation, blind reviews, unavailable reviewers and deterministic control of all output channels. *(S1.02–S1.05, S1.08)*
-- [x] Test approval scope, pause persistence, restart, queued alerts and continued position warnings. *(S1.09–S1.12)*
+- [ ] Test approval scope, pause persistence, restart, queued alerts and continued position warnings. *(S1.09–S1.12)*
 
 **S2 | Data**
 - [x] Prove as-of correctness, closed-bar handling, delayed feeds, revisions, timezone boundaries and future-data isolation. *(S2.01–S2.07)*
@@ -77,12 +77,12 @@ Each line maps to tasks in `tasks.yaml`. A line is ticked here only when all of 
 
 **S7 | Product and infrastructure**
 - [x] Verify desktop and mobile flows, alert consistency, clear blockers and distinction between actual and hypothetical positions. *(S7.01–S7.06)*
-- [x] Measure resource contention, backup recovery, scan delay and ongoing costs under simultaneous workloads. *(S7.07–S7.09)*
+- [ ] Measure resource contention, backup recovery, scan delay and ongoing costs under simultaneous workloads. *(S7.07–S7.09)*
 
 **S8 | Final reconciliation**
 - [x] Trace a successful and a blocked case end to end. Confirm the read-only boundary, migration safety and rollback. *(S8.01, S8.02)*
 - [x] Reconcile every requirement, pending dependency, failed test and postponed item. Independently rerun critical tests against the final revision. *(S8.03, S8.05)*
-- [x] Deliver operating instructions, cost comparison, evidence index, remaining work, review triggers and a clear readiness verdict per capability. *(S8.04)*
+- [ ] Deliver operating instructions, cost comparison, evidence index, remaining work, review triggers and a clear readiness verdict per capability. *(S8.04)*
 
 ## Blocker register
 
@@ -195,6 +195,8 @@ Not automated (stated on the page too):
 | 2026-12-19 | 45bdee9 + S7 work | S7.01–S7.10 and X1–X4 verified; 499 tests. Today: top position warning, pause, feed age, first blocker (a quiet day is valid). Workspace: optional 5M, "Known at" view of what was known then (current decision hidden), confirmation/expiry/distance, hypothetical vs actual lines. Research: frozen candidates, failed checks, history, prior failures, sample and range instead of a bare percentage. Positions → Costs and process: actual/demo/paper/shadow kept apart. Knowledge: note → decision → critique → experiment → resolution. Review cadences. Load benchmark (no infrastructure change justified). X1 BLS actual figures with first-seen time; X2 VPS guide; X3 backfill test found and fixed a rate-limit wait that used up a page; X4 UI audit at 1280/390/320 found and fixed missing focus rings, no offline notice, an empty note bar and a sparse 320 px time axis | none new | BLS live polling not exercised here (the sandbox IP had hit BLS's daily limit); benchmark ran on the build container, not the PC | BLS free; optional free BLS key | S8.01 |
 | 2026-12-19 | 554975e + S8 work | S8.01–S8.05 verified; 508 tests. Three reproducible traces (eligible, blocked, adverse) with fingerprints; a pre-brief database (3ecc609) opens, migrates additively, keeps its rows and renders the hub; no order path; no self-eligible strategy; missing providers fail safe. Sign-off lines now tick from the tracker. Final report, readiness verdicts and PC commands added | S0.08 (review file), S6.08 (your approval) | S3.12 and S6.11 wait for your PC's deals and the OpenAI key; nothing was measured on your PC | none | your Sunday audit (see Next evidence review) |
 | 2026-12-19 | ed8da22 + S0.08 work | S0.08 verified; 520 tests. All 161 review items mapped in `docs/implementation/review_map.yaml`: 134 covered with proof, 17 deferred with a reason and trigger, 10 excluded with a scope reason. Four gaps built: flow-adjusted drawdown (deposits and withdrawals removed) with an opt-in drawdown pause (off by default, set with a reason), an averaging-down mistake flag, an abnormal-bar check from each market's own history (WATCH), and the role map's wrong file names fixed | S6.08 (your approval) | the drawdown needs MT5 balance deals and equity readings from your PC; nothing measured there yet | none | S6.11 once Atlas has run on your PC |
+| 2026-12-19 | b14f75d + PC fix | 522 tests. Your PC: `bench_load.py` crashed on Windows (`resource` is Linux/macOS only). Peak memory now comes from the Windows API (standard library, nothing to install); worker DB connections close so Windows can delete the temp folder; a crashed worker is now reported instead of vanishing; a test fails if any script or module imports a Unix-only module at the top | none | the Windows memory call is tested only for degrading safely here (no Windows in the container) | none | re-run `bench_load.py` on your PC |
+| 2026-12-22 | PC fix: database is locked | 528 tests. Your PC: the service printed `database is locked` every tick and sent nothing to Telegram. Cause: Kora's lab wrote its experiment ledger in one open transaction and committed only at the end of the run (12-minute budget), and SQLite allows one writer, so every other write waited 15 s and failed; the loop then skipped alerts, briefs and the rest of the tick. The lab starts 10 min after every service start when due, so restarting didn't help. Fix: each ledger write commits at once; the loop logs one "database busy" line a minute and carries on; a second Kora service window now refuses to start | none | reproduced and fixed here (sim data, transaction tracer); not yet run on your PC | none | update, restart, watch for briefs and Telegram replies |
 
 ## Final report (Step 8)
 

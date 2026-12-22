@@ -20,7 +20,6 @@ import argparse
 import json
 import os
 import platform
-import resource
 import shutil
 import sqlite3
 import statistics
@@ -45,7 +44,40 @@ def pct(xs, q):
     return xs[min(len(xs) - 1, int(round(q * (len(xs) - 1))))]
 
 
-def rss_mb() -> float:
+def rss_mb() -> float | None:
+    """Peak resident memory of this process in MB, or None where it can't be read. `resource` exists only on
+    Linux/macOS, so Windows asks the OS directly (GetProcessMemoryInfo, standard library ctypes, nothing to install)."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            class PMC(ctypes.Structure):
+                _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
+                            ("PeakWorkingSetSize", ctypes.c_size_t), ("WorkingSetSize", ctypes.c_size_t),
+                            ("QuotaPeakPagedPoolUsage", ctypes.c_size_t), ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                            ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t), ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                            ("PagefileUsage", ctypes.c_size_t), ("PeakPagefileUsage", ctypes.c_size_t)]
+
+            pmc = PMC()
+            pmc.cb = ctypes.sizeof(PMC)
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            k32.GetCurrentProcess.restype = wintypes.HANDLE
+            try:
+                fn = k32.K32GetProcessMemoryInfo
+            except AttributeError:
+                fn = ctypes.WinDLL("psapi", use_last_error=True).GetProcessMemoryInfo
+            fn.argtypes = [wintypes.HANDLE, ctypes.POINTER(PMC), wintypes.DWORD]
+            fn.restype = wintypes.BOOL
+            if fn(k32.GetCurrentProcess(), ctypes.byref(pmc), pmc.cb):
+                return round(pmc.PeakWorkingSetSize / (1024 * 1024), 1)
+        except Exception:
+            pass
+        return None
+    try:
+        import resource
+    except ImportError:
+        return None
     r = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     return round(r / 1024 if sys.platform != "darwin" else r / 1e6, 1)
 
@@ -109,6 +141,7 @@ def scanner(stop: threading.Event, st: Stats, every_s: float, candles: dict):
         wait = nxt - time.perf_counter()
         if wait > 0:
             stop.wait(wait)
+    conn.close()                            # Windows can't delete the temp folder while a connection is open
 
 
 def reviewer(stop: threading.Event, st: Stats, candles: dict, delay_s: float):
@@ -135,6 +168,7 @@ def reviewer(stop: threading.Event, st: Stats, candles: dict, delay_s: float):
         st.add("review.duration_s", time.perf_counter() - t0)
         i += 1
         stop.wait(0.5)
+    conn.close()
 
 
 def researcher(stop: threading.Event, st: Stats, candles: dict):
@@ -200,6 +234,7 @@ def syncer(stop: threading.Event, st: Stats):
             st.add("sync.queue_age_min", age)
         i += 1
         stop.wait(0.3)
+    conn.close()
 
 
 def db_bytes() -> int:
@@ -211,16 +246,29 @@ def db_bytes() -> int:
     return tot
 
 
+def _guarded(fn, st: Stats, name: str):
+    """A worker that crashes would otherwise vanish silently and the report would show it as idle."""
+    def run(*args):
+        try:
+            fn(*args)
+        except Exception as e:
+            st.add("worker.crashed", f"{name}: {type(e).__name__}: {str(e)[:160]}")
+    return run
+
+
 def run_phase(name: str, seconds: float, loaded: bool, candles: dict, scan_every: float, out: Path) -> dict:
     st = Stats()
     stop = threading.Event()
     size0 = db_bytes()
-    workers = [threading.Thread(target=scanner, args=(stop, st, scan_every, candles), name="scan")]
+
+    def T(fn, args, nm):
+        return threading.Thread(target=_guarded(fn, st, nm), args=args, name=nm)
+    workers = [T(scanner, (stop, st, scan_every, candles), "scan")]
     if loaded:
-        workers += [threading.Thread(target=reviewer, args=(stop, st, candles, 0.4), name="review"),
-                    threading.Thread(target=researcher, args=(stop, st, candles), name="research"),
-                    threading.Thread(target=backupper, args=(stop, st, out / "backups", max(5.0, seconds / 4)), name="backup"),
-                    threading.Thread(target=syncer, args=(stop, st), name="sync")]
+        workers += [T(reviewer, (stop, st, candles, 0.4), "review"),
+                    T(researcher, (stop, st, candles), "research"),
+                    T(backupper, (stop, st, out / "backups", max(5.0, seconds / 4)), "backup"),
+                    T(syncer, (stop, st), "sync")]
     for w in workers:
         w.start()
     time.sleep(seconds)
@@ -232,7 +280,8 @@ def run_phase(name: str, seconds: float, loaded: bool, candles: dict, scan_every
            "scan_duration_s": {"median": pct(d.get("scan.duration_s"), 0.5), "p95": pct(d.get("scan.duration_s"), 0.95)},
            "scan_delay_s": {"median": pct(d.get("scan.delay_s"), 0.5), "p95": pct(d.get("scan.delay_s"), 0.95),
                             "max": max(d.get("scan.delay_s") or [0])},
-           "storage_growth_mb": round((db_bytes() - size0) / 1e6, 2), "peak_rss_mb": rss_mb()}
+           "storage_growth_mb": round((db_bytes() - size0) / 1e6, 2), "peak_rss_mb": rss_mb(),
+           "worker_crashes": d.get("worker.crashed", [])}
     cont = {}
     for w in ("scan", "review", "sync"):
         ws = d.get(f"{w}.write_s") or []
@@ -290,7 +339,9 @@ def main():
         from src.governance import ledger as GL
         from src.live.sim import gen_candles
         from src.store.db import get_connection
-        GL.ensure(get_connection(os.environ["KORA_DB_PATH"]))
+        c0 = get_connection(os.environ["KORA_DB_PATH"])
+        GL.ensure(c0)
+        c0.close()
         sqlite3.connect(os.environ["KORA_CANDLES_DB"]).close()
         candles = {c: {tf: gen_candles(c, tf, n) for tf, n in TFS.items()} for c in MARKETS}
         base = run_phase("scanning alone", a.seconds / 2, False, candles, a.scan_every, tmp)

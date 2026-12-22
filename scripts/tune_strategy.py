@@ -89,8 +89,8 @@ def main():
     parser.add_argument("--top", type=int, default=10, help="how many top candidates to print")
     args = parser.parse_args()
 
-    strategy_cfg = yaml.safe_load(STRATEGY_PATH.read_text())
-    rules_cfg = yaml.safe_load(RULES_PATH.read_text())
+    strategy_cfg = yaml.safe_load(STRATEGY_PATH.read_text(encoding="utf-8"))
+    rules_cfg = yaml.safe_load(RULES_PATH.read_text(encoding="utf-8"))
     risk_pct = args.risk_pct if args.risk_pct is not None else rules_cfg["risk"]["max_risk_per_trade_pct"]
 
     instrument_cfg = next(

@@ -50,6 +50,6 @@ def run_and_report(candles: list[dict], strategy_cfg: dict, instrument_cfg: dict
         "stats": stats,
         "mistake_counts": mistake_counts,
         "trades": trades,
-    }, indent=2, default=str))
+    }, indent=2, default=str), encoding="utf-8")
     print(f"\nWrote {out_path}")
     return out_path

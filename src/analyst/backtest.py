@@ -80,5 +80,5 @@ from src.sim.engine import ENGINE_VERSION  # noqa: E402
 def save(result: dict) -> str:
     OUT.mkdir(exist_ok=True)
     name = f"kora_{result['code']}_{result['tf']}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.json"
-    (OUT / name).write_text(json.dumps(result, default=str))
+    (OUT / name).write_text(json.dumps(result, default=str), encoding="utf-8")
     return name

@@ -1814,7 +1814,7 @@ def backtests_view():
     if BACKTESTS_DIR.exists():
         for path in sorted(BACKTESTS_DIR.glob("*.json"), reverse=True):
             try:
-                d = json.loads(path.read_text())
+                d = json.loads(path.read_text(encoding="utf-8"))
             except (json.JSONDecodeError, OSError):
                 continue
             runs.append({"filename": path.name, "symbol": d.get("code") or d.get("symbol"), "range": d.get("candle_range", {}),
@@ -1829,7 +1829,7 @@ def backtests_view():
 @app.route("/backtests/<filename>")
 def backtest_detail(filename):
     path = BACKTESTS_DIR / Path(filename).name
-    d = json.loads(path.read_text()) if path.exists() else {}
+    d = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     if d.get("kind") == "kora":
         return render_template("backtest_kora.html", active="backtests", sub="backtests", filename=filename, d=d,
                                curve=D.svg_path([0.0] + d.get("curve", [])), meta=by_code().get(d.get("code"), {}))

@@ -22,7 +22,7 @@ def main():
 
     OUT_DIR.mkdir(exist_ok=True)
     out_path = OUT_DIR / f"{args.period}_{report['range']['start'][:10]}.json"
-    out_path.write_text(json.dumps(report, indent=2, default=str))
+    out_path.write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
     print(f"Wrote {out_path}")
 
 

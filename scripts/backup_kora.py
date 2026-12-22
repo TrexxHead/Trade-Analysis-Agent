@@ -63,7 +63,7 @@ def main():
             snap = BK.snapshot(dbs, label="manual")
         except RuntimeError as e:          # bad key, missing package, disk too full: say why, no traceback
             sys.exit(f"Backup not made: {e}")
-        man = json.loads((snap / BK.MANIFEST).read_text())
+        man = json.loads((snap / BK.MANIFEST).read_text(encoding="utf-8"))
         print(f"snapshot: {snap}")
         for n, e in man["files"].items():
             stored = e.get("stored_bytes")
@@ -97,7 +97,7 @@ def main():
         print(json.dumps(BK.restore(_pick(a.restore), Path(a.to).expanduser()), indent=2))
     elif a.list:
         for p in BK.list_snapshots():
-            m = json.loads((p / BK.MANIFEST).read_text())
+            m = json.loads((p / BK.MANIFEST).read_text(encoding="utf-8"))
             v = m.get("verified") or {}
             print(f"{p.name}  {', '.join(m['files'])}  {'enc' if m.get('encrypted') else 'plain'}  "
                   f"{'verified ' + v['checked_at'][:16] if v.get('ok') else ('VERIFY FAILED' if v else 'not verified')}")

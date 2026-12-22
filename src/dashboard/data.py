@@ -18,7 +18,7 @@ from src.analyst.config import by_code, get_settings, instruments
 from src.store.db import get_quotes, kv_get, latest_analyses
 
 ROOT = Path(__file__).resolve().parents[2]
-RULES = yaml.safe_load((ROOT / "config" / "rules.yaml").read_text())
+RULES = yaml.safe_load((ROOT / "config" / "rules.yaml").read_text(encoding="utf-8"))
 HEAT_CAP_PCT = RULES["risk"].get("max_portfolio_heat_pct", 6.0)
 FEED_STALE_SECONDS = 20
 

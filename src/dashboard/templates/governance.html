@@ -1,0 +1,210 @@
+{% extends "base.html" %}
+{% block content %}
+{% set ST_TONE = {'APPROVED': 'g', 'QUALIFIED': 'b', 'SHADOW': 'm', 'QUARANTINED': 'r', 'RETIRED': 'm', 'DISCOVERED': 'm', 'HISTORICAL_VALIDATION': 'm'} %}
+{% set ST_LABEL = {'APPROVED': 'Approved', 'QUALIFIED': 'Qualified · awaiting you', 'SHADOW': 'Shadow', 'QUARANTINED': 'Quarantined', 'RETIRED': 'Retired', 'DISCOVERED': 'Discovered', 'HISTORICAL_VALIDATION': 'Historical test'} %}
+<div class="screen">
+  <div class="info"><i data-lucide="shield-check"></i><span>Policy {{ GP.POLICY_VERSION }}: a setup reaches your live account only when its <b>fresh forward record</b> on the cost-aware simulator ({{ health.engine_version }}) passes every gate <b>and you approve it</b>. Kora can qualify, quarantine and demote, but never approve. Approvals expire after {{ GP.APPROVAL_MAX_DAYS }} days, or straight away if the setup's rules change. Older results predate the simulator and don't count.</span></div>
+
+  {% set n_app = rows|selectattr('state', 'equalto', 'APPROVED')|list|length %}
+  {% set n_q = rows|selectattr('state', 'equalto', 'QUALIFIED')|list|length %}
+  {% set n_quar = rows|selectattr('state', 'equalto', 'QUARANTINED')|list|length %}
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px">
+    <div class="stat"><div class="lbl-up">Approved</div><div class="v {{ 'c-g' if n_app }}">{{ n_app }}</div><div class="s">can produce live-account reviews</div></div>
+    <div class="stat"><div class="lbl-up">Awaiting you</div><div class="v {{ 'c-b' if n_q }}">{{ n_q }}</div><div class="s">qualified, not approved</div></div>
+    <div class="stat"><div class="lbl-up">In shadow</div><div class="v">{{ rows|selectattr('state', 'equalto', 'SHADOW')|list|length }}</div><div class="s">building a forward record</div></div>
+    <div class="stat"><div class="lbl-up">Quarantined</div><div class="v {{ 'c-r' if n_quar }}">{{ n_quar }}</div><div class="s">suppressed for review</div></div>
+    <div class="stat"><div class="lbl-up">Service health</div><div class="v c-{{ 'g' if health.state == 'ok' else ('a' if health.state == 'degraded' else 'r') }}" style="text-transform:capitalize">{{ health.state }}</div><div class="s">{{ health.problems|join(' · ') if health.problems else 'scan, quotes and backups fresh' }}</div></div>
+  </div>
+
+  {% set ks = gov_settings.kill_switch %}
+  <div class="panel gov-limits">
+    <div class="ph"><h3 class="h3 lg">Your limits</h3><span class="r">Changes are logged in the audit trail with your reason</span></div>
+    <div class="gov-lim-row">
+      <div><div style="font-weight:600;font-size:13.5px">Kill switch</div>
+        <div class="note">On: nothing is presented as eligible for your live account, whatever the evidence. Analysis, watch ideas and briefs keep running.</div></div>
+      <button class="switch {{ 'on' if ks }}" id="gov-kill" aria-pressed="{{ 'true' if ks else 'false' }}" aria-label="Kill switch"><span></span></button>
+    </div>
+    <div class="gov-lim-row">
+      <div><div style="font-weight:600;font-size:13.5px">Cooldown after a losing live trade</div>
+        <div class="note">Optional. For this many hours after a live trade closes at a loss, nothing is eligible. 0 = off.</div></div>
+      <div style="display:flex;gap:8px;align-items:center"><input class="field" id="gov-lc" type="number" min="0" max="72" step="1" style="width:84px" value="{{ (gov_settings.loss_cooldown_h or 0)|int }}"><span class="faint">h</span><button class="obtn" id="gov-lc-save">Save</button></div>
+    </div>
+    <div class="gov-lim-row">
+      <div><div style="font-weight:600;font-size:13.5px">Pause at a drawdown</div>
+        <div class="note">Optional. When your live account is this far below its high, new setups stop being eligible until it recovers. Deposits and withdrawals are taken out, so they never count as gains or losses. Position warnings keep working. 0 = off.</div>
+        <div class="note" id="gov-dd-now">Now: {% if drawdown and drawdown.drawdown is not none %}<b>{{ '%.1f'|format(drawdown.drawdown * 100) }}%</b> below the high ({{ drawdown.basis }}; {{ drawdown.points }} equity readings){% else %}not measurable yet ({{ (drawdown or {}).get('basis') or 'no equity history' }}){% endif %}</div></div>
+      <div style="display:flex;gap:8px;align-items:center"><input class="field" id="gov-dd" type="number" min="0" max="50" step="0.5" style="width:84px" value="{{ gov_settings.drawdown_pause_pct or 0 }}" aria-label="Drawdown limit in percent"><span class="faint">%</span><button class="obtn" id="gov-dd-save">Save</button></div>
+    </div>
+    <div class="gov-lim-row">
+      <div><div style="font-weight:600;font-size:13.5px">Pause new setup alerts</div>
+        <div class="note">Holds new setup alerts until you resume. Kora keeps scanning, recording and reviewing in shadow, and warnings about your open positions keep coming. An <b>emergency</b> pause can only be lifted here, with a reason.</div>
+        {% for p in pauses %}<div class="gov-pause"><span class="chip a">{{ PZ.describe(p) }}</span>
+          <button class="obtn gov-resume" data-scope="{{ p.scope }}" data-kind="{{ p.kind }}">Resume</button></div>{% endfor %}
+        {% if held %}<div class="note" style="margin-top:6px">Held recently: {% for h in held %}{{ h.code }} {{ h.direction }} ({{ h.why }}){{ ' · ' if not loop.last }}{% endfor %}</div>{% endif %}
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end"><button class="obtn" id="gov-pause">Pause</button><button class="obtn" id="gov-epause" style="color:var(--red)">Emergency pause</button></div>
+    </div>
+    {% if pause_hist %}<details class="note"><summary>Pause history</summary>{% for e in pause_hist %}<div>{{ e.at[:16]|replace('T', ' ') }} · {{ e.action }} · {{ 'everything' if e.scope == '*' else e.scope }} · {{ e.kind }} · by {{ e.actor }} · {{ e.cause }}</div>{% endfor %}</details>{% endif %}
+    <div class="note">Daily limit and per-market cooldown follow Settings → Alerts: at most {{ limits.day }} live-account reviews a day, {{ limits.cool }} h apart per market and direction (policy keeps them between 1–12 a day and 1–48 h).</div>
+  </div>
+
+  <div class="panel">
+    <div class="ph"><h3 class="h3 lg">Setups by market</h3><span class="r">Needs {{ GP.REVIEW_MIN_N }}+ resolved forward outcomes, a 95% lower bound above 0R, a profit under severe costs and both halves positive</span></div>
+    {% if rows %}
+    <div class="tbl-wrap" style="overflow-x:auto">
+    <table class="tbl gov-tbl">
+      <thead><tr><th>Setup · market</th><th>State</th><th>Forward evidence</th><th>Why it isn't eligible</th><th style="text-align:right">Your call</th></tr></thead>
+      <tbody>
+      {% for r in rows %}{% set ev = r.evidence %}
+      <tr>
+        <td><b>{{ r.name }}</b><div class="faint" style="font-size:12px">{{ r.code }} · <span class="mono">{{ r.setup }}</span></div></td>
+        <td><span class="tint {{ ST_TONE.get(r.state, 'm') }}">{{ ST_LABEL.get(r.state, r.state) }}</span>
+          {% if r.exception %}<div style="margin-top:4px"><span class="tint a">Watch exception</span> <span class="faint" style="font-size:11.5px">until <span data-localtime="{{ r.exception.expires_at }}" data-fmt="date"></span></span></div>{% endif %}
+          {% if r.approval and r.approval.expires_at %}<div class="faint" style="font-size:11.5px;margin-top:3px">expires <span data-localtime="{{ r.approval.expires_at }}" data-fmt="date"></span></div>{% endif %}
+        </td>
+        <td style="min-width:200px">
+          <div style="font-size:13px">{{ ev.label }}</div>
+          <div class="gov-bar" title="{{ ev.n }} of {{ GP.REVIEW_MIN_N }} outcomes"><span style="width:{{ [100, (ev.n or 0) * 100 // GP.REVIEW_MIN_N]|min }}%"></span></div>
+          <div class="faint" style="font-size:11.5px">{% if ev.n %}severe costs {{ '%+.2fR'|format(ev.mean_severe_r) if ev.mean_severe_r is not none else '—' }} · max DD {{ '%.1fR'|format(ev.max_drawdown_r) }} · {% endif %}{{ ev.open }} open · {{ ev.unfilled }} unfilled{% if ev.legacy_incompatible %} · {{ ev.legacy_incompatible }} older don't count{% endif %}</div>
+        </td>
+        <td style="font-size:12.5px;max-width:320px">
+          {% if r.state == 'APPROVED' and not r.problems %}<span class="c-g">Approved and current. Each signal still has to pass the live checks (fresh data, spread, size, news, open positions).</span>
+          {% elif r.problems %}{% for p in r.problems %}<div class="c-r">{{ GP.R[p][1] if p in GP.R else p }}</div>{% endfor %}
+          {% elif ev.failed %}{% for f in ev.failed[:3] %}<div>{{ f }}</div>{% endfor %}
+          {% elif r.state == 'QUALIFIED' %}<span class="c-b">Evidence passes every gate. Approve it if you agree.</span>
+          {% else %}<span class="faint">—</span>{% endif %}
+        </td>
+        <td style="text-align:right;white-space:nowrap">
+          {% if r.state == 'QUALIFIED' and ev.qualifies %}<button class="obtn g gov-act" data-a="approve" data-scope="{{ r.scope }}">Approve</button>{% endif %}
+          {% if r.state == 'APPROVED' %}<button class="obtn gov-act" data-a="revoke" data-scope="{{ r.scope }}">Revoke</button>{% endif %}
+          {% if r.state in ('SHADOW', 'QUALIFIED', 'DISCOVERED', 'HISTORICAL_VALIDATION') and not r.exception %}<button class="obtn gov-act" data-a="exception" data-scope="{{ r.scope }}" title="See it as WATCH (demo / paper only) for up to {{ GP.EXCEPTION_MAX_DAYS }} days">Watch</button>{% endif %}
+          {% if r.exception %}<button class="obtn gov-act" data-a="end_exception" data-scope="{{ r.scope }}">End watch</button>{% endif %}
+          {% if r.state in ('APPROVED', 'QUALIFIED', 'SHADOW') %}<button class="obtn r gov-act" data-a="quarantine" data-scope="{{ r.scope }}">Quarantine</button>{% endif %}
+          {% if r.state in ('QUARANTINED', 'RETIRED') %}<button class="obtn gov-act" data-a="reinstate" data-scope="{{ r.scope }}" title="Back to shadow: it has to qualify again">To shadow</button>{% endif %}
+          {% if r.state != 'RETIRED' %}<button class="obtn gov-act" data-a="retire" data-scope="{{ r.scope }}">Retire</button>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}<div class="empty">No setup has a forward record on the current simulator yet. Kora records every A/B plan as it happens; this fills in as those plans resolve against real candles.</div>{% endif %}
+  </div>
+
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));align-items:start">
+    <div class="panel">
+      <div class="ph"><h3 class="h3 lg">Latest decisions</h3><span class="r">{% for k, v in counts.items() %}{{ GP.LABEL.get(k, k) }} {{ v }}{{ ' · ' if not loop.last }}{% endfor %}</span></div>
+      {% if decs %}
+      <div class="gov-list">
+      {% for d in decs[:25] %}
+        <div class="gov-row">
+          <span class="tint {{ GP.TONE.get(d.status, 'm') }}">{{ GP.LABEL.get(d.status, d.status) }}</span>
+          <b>{{ d.code }}</b>{% if d.scope %}<span class="faint mono" style="font-size:11.5px">{{ d.scope.split('|')[0] }}</span>{% endif %}
+          <span class="faint" style="margin-left:auto;font-size:11.5px" data-localtime="{{ d.evaluated_at }}" data-fmt="datetime"></span>
+          <span data-fb="decision" data-fb-id="{{ d.decision_id }}" data-fb-code="{{ d.code }}" data-fb-signal="{{ d.signal_id or '' }}"></span>
+          {% if d.reasons %}<div class="gov-why">{{ d.reasons[0].message }}{% if d.reasons|length > 1 %} <span class="faint">+{{ d.reasons|length - 1 }} more</span>{% endif %}</div>{% endif %}
+        </div>
+      {% endfor %}
+      </div>
+      {% else %}<div class="empty">No decisions yet. The Kora service records one for every candidate on each scan.</div>{% endif %}
+    </div>
+    <div class="panel">
+      <div class="ph"><h3 class="h3 lg">Audit trail</h3><span class="r">Append-only: entries can't be edited or deleted</span></div>
+      {% if events %}
+      <div class="gov-list">
+      {% for e in events %}
+        <div class="gov-row">
+          <span class="tint {{ 'b' if e.actor == 'user' else 'm' }}">{{ 'You' if e.actor == 'user' else 'Kora' }}</span>
+          {% if e.scope.startswith('policy|') %}<b>Your limits</b>{% else %}<b>{{ e.scope.split('|')[1] if '|' in e.scope else e.scope }}</b><span class="faint mono" style="font-size:11.5px">{{ e.scope.split('|')[0] }}</span>{% endif %}
+          {% if e.to_state %}<span class="faint" style="font-size:12px">→ {{ ST_LABEL.get(e.to_state, e.to_state) }}</span>{% else %}<span class="faint" style="font-size:12px">{{ e.kind|replace('_', ' ') }}</span>{% endif %}
+          <span class="faint" style="margin-left:auto;font-size:11.5px" data-localtime="{{ e.created_at }}" data-fmt="datetime"></span>
+          <div class="gov-why">{{ e.reason }}</div>
+        </div>
+      {% endfor %}
+      </div>
+      {% else %}<div class="empty">Nothing recorded yet.</div>{% endif %}
+    </div>
+  </div>
+  <div class="note">Versions: policy {{ health.policy_version }} · simulator {{ health.engine_version }} · features {{ health.feature_schema_version }}. Kora is analysis-only: nothing on this page places, changes or closes a trade.</div>
+</div>
+<style>
+.screen .ph{flex-wrap:wrap;gap:4px 12px}
+.gov-tbl td{vertical-align:top}
+.gov-tbl .obtn{margin-left:4px;padding:5px 10px;font-size:12px}
+.gov-bar{height:4px;border-radius:3px;background:rgba(255,255,255,.07);margin:6px 0 4px;max-width:220px}
+.gov-bar span{display:block;height:100%;border-radius:3px;background:var(--b)}
+.gov-list{display:flex;flex-direction:column}
+.gov-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--line)}
+.gov-row:last-child{border-bottom:0}
+.gov-why{flex-basis:100%;font-size:12.5px;color:var(--muted)}
+.gov-lim-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--line)}
+.gov-lim-row:last-of-type{border-bottom:0}
+.gov-pause{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}
+.gov-pause .chip{white-space:normal;text-align:left}
+@media (max-width:520px){.gov-lim-row{flex-direction:column;align-items:stretch}}
+@media (max-width:760px){
+  .gov-tbl thead{display:none}
+  .gov-tbl,.gov-tbl tbody,.gov-tbl tr,.gov-tbl td{display:block;width:100%;max-width:none!important;min-width:0!important}
+  .gov-tbl tr{padding:12px 0;border-bottom:1px solid var(--line)}
+  .gov-tbl td{border:0!important;padding:4px 0!important;text-align:left!important;white-space:normal!important}
+  .gov-tbl .obtn{margin:6px 6px 0 0}
+}
+</style>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const K = window.KORA;
+  const ASK = {
+    approve: 'Approve this setup on this market for your live account? Write your reason (kept in the audit trail):',
+    revoke: 'Revoke the approval? Reason:', quarantine: 'Quarantine (suppress) this setup? Reason:',
+    retire: 'Retire this setup? Reason:', reinstate: 'Send it back to shadow? It will have to qualify again. Reason:',
+    exception: 'Watch this unapproved setup for 14 days (demo / paper only, never eligible for live)? Reason:',
+    end_exception: 'End the watch exception? Reason:',
+  };
+  const policy = async (body, ask) => {
+    const why = prompt(ask);
+    if (why === null) return false;
+    if (why.trim().length < 4) { K.toast('Write a short reason first.'); return false; }
+    const r = await K.post('/api/governance', { action: 'policy', reason: why.trim(), ...body });
+    if (!r.ok) K.toast(r.message || 'Not saved');
+    return r.ok;
+  };
+  const kill = document.getElementById('gov-kill');
+  if (kill) kill.onclick = async () => {
+    const on = !kill.classList.contains('on');
+    if (await policy({ kill_switch: on }, on ? 'Turn the kill switch ON? Reason:' : 'Turn the kill switch OFF? Reason:')) location.reload();
+  };
+  const pz = async (action, kind, scope) => {
+    const why = prompt(action === 'pause' ? (kind === 'emergency' ? 'Emergency pause: why?' : 'Pause new setup alerts: why?')
+                                          : (kind === 'emergency' ? 'Lift the emergency pause: reason (10+ characters)?' : 'Resume: reason?'));
+    if (why === null) return;
+    const r = await K.post('/api/pause', { action, kind, scope: scope || '*', reason: why.trim() });
+    if (r.ok) location.reload(); else K.toast(r.message || 'Not saved');
+  };
+  const pb = document.getElementById('gov-pause'); if (pb) pb.onclick = () => pz('pause', 'manual');
+  const eb = document.getElementById('gov-epause'); if (eb) eb.onclick = () => pz('pause', 'emergency');
+  for (const b of document.querySelectorAll('.gov-resume')) b.onclick = () => pz('resume', b.dataset.kind, b.dataset.scope);
+  const lcs = document.getElementById('gov-lc-save');
+  if (lcs) lcs.onclick = async () => {
+    const h = Number(document.getElementById('gov-lc').value || 0);
+    if (await policy({ loss_cooldown_h: h }, `Set the cooldown after a losing live trade to ${h} h? Reason:`)) location.reload();
+  };
+  const dds = document.getElementById('gov-dd-save');
+  if (dds) dds.onclick = async () => {
+    const v = Number(document.getElementById('gov-dd').value || 0);
+    if (await policy({ drawdown_pause_pct: v }, v ? `Pause new setups when the live account is ${v}% below its high? Reason:` : 'Switch the drawdown pause off? Reason:')) location.reload();
+  };
+  for (const b of document.querySelectorAll('.gov-act')) {
+    b.onclick = async () => {
+      const why = prompt(ASK[b.dataset.a] || 'Reason:');
+      if (why === null) return;
+      if (why.trim().length < 4) { K.toast('Write a short reason first.'); return; }
+      b.disabled = true;
+      const r = await K.post('/api/governance', { scope: b.dataset.scope, action: b.dataset.a, reason: why.trim() });
+      if (r.ok) location.reload(); else { b.disabled = false; K.toast(r.message || 'Not allowed'); }
+    };
+  }
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% macro row(e) %}
+<div class="pbrow">
+  <div class="pbname"><b>{{ e.name }}</b>
+    <span class="tag">{{ e.kind }}</span><span class="tag sty-{{ e.style }}">{{ e.style|title }}</span>
+    <div class="note">{{ e.evidence }}</div></div>
+  <div class="pbfwd" title="Forward-tested results (Kora's plans / your strategy's signals). No number of results moves a setup by itself.">
+    <div class="note">{{ e.forward.n }} forward result{{ '' if e.forward.n == 1 else 's' }}{% if e.forward.n %} · {{ e.forward.won }} won · {{ '%+.2f'|format(e.forward.avg_r) }}R avg{% endif %}</div></div>
+  <div class="seg pbseg" data-setup="{{ e.setup }}" data-code="{{ e.code }}">{% for s in PB.STATUSES %}<button type="button" data-v="{{ s }}" class="{{ 'on' if e.status == s }} s-{{ s }}">{{ {'live': 'Live', 'training': 'Training', 'off': 'Off'}[s] }}</button>{% endfor %}</div>
+</div>
+{% endmacro %}
+{% block content %}
+{% from "_macros.html" import engine_tag %}
+<div class="screen">
+  <div class="panel hero">
+    <div class="ph"><h3 class="h3 lg">Your playbook</h3><span class="r">{% if not decided %}<button class="btn-pri" id="pb-apply">Use Kora's proposal</button>{% endif %}</span></div>
+    <div class="note" style="line-height:1.6"><b>Live</b>: you want it considered for your live account (alerts still need its record to qualify and your approval). <b>Training</b>: Kora keeps forward-testing it on paper (she still learns), but it never reaches your phone. <b>Off</b>: ignored.
+      No count of results or research score promotes anything. Kora may suggest switching a live setup back to Training after {{ PB.DEMOTE_N }} results below zero or {{ PB.DEMOTE_STREAK }} losses in a row.
+      Under policy P1 nothing reaches your live account until its fresh forward record passes every check and you approve it on the <a href="/governance">Approvals</a> tab. Setting a row to Live here is a request, not an approval.</div>
+    <div class="seg" style="margin-top:12px"><button type="button" class="{{ 'on' if view != 'incubator' }}" onclick="location.href='/playbook'">Board</button><button type="button" class="{{ 'on' if view == 'incubator' }}" onclick="location.href='/playbook?view=incubator'">Incubator</button></div>
+  </div>
+
+  {% if view == 'incubator' %}
+  {% for g in INC.GROUPS %}{% set rows = inc[g] %}
+  <div class="panel">
+    <div class="ph"><h3 class="h3 lg">{{ INC.GROUP_LABEL[g] }}</h3><span class="r note">{{ rows|length }}</span></div>
+    {% if g == 'frozen_observation' %}<div class="note">Not enough independent forward outcomes yet and nothing else has failed. These checks stay unknown until there is enough data: {{ INC.LATER_CHECKS|join(' · ') }}.</div>
+    {% elif g == 'blocked_investigation' %}<div class="note">Something other than sample size failed, or it was quarantined. Waiting alone won't clear it.</div>
+    {% elif g == 'approved' %}<div class="note">Approved by you for this frozen version on this market. Any rule change needs a fresh review.</div>{% endif %}
+    {% for e in rows[:80] %}{% set i = e.incubator %}
+    <div class="pbrow incrow">
+      <div class="pbname"><b>{{ e.name }}</b> <span class="tag">{{ e.code }}</span> <span class="tag">{{ e.kind }}</span> <span class="tag faint">{{ e.setup }}</span> <span class="tag">{{ e.status|title }}</span>
+        <div class="note">{{ i.reasons|join('; ') }}</div>
+        {% set extra = i.unknown_checks|reject('in', INC.LATER_CHECKS)|list %}
+        {% if i.unknown_checks %}<div class="note faint" title="{{ i.unknown_checks|join(' · ') }}">{{ i.unknown_checks|length }} check{{ '' if i.unknown_checks|length == 1 else 's' }} unknown until there is enough data{% if extra %}: {{ extra|join(' · ') }}{% endif %}</div>{% endif %}</div>
+      <div class="note inc-facts">
+        {{ i.mature_outcomes }} mature outcome{{ '' if i.mature_outcomes == 1 else 's' }} · {{ i.exposure_episodes }} distinct setup{{ '' if i.exposure_episodes == 1 else 's' }} · {{ i.unresolved }} unresolved · {{ i.no_fill }} no-fill<br>
+        First eligible event: {% if i.first_eligible_event %}<span data-localtime="{{ i.first_eligible_event }}" data-fmt="date"></span>{% else %}none yet{% endif %}
+        · regimes: {{ i.regimes|join(', ') if i.regimes else 'none recorded' }}<br>
+        {% if i.uncertainty.lo is not none %}95% range from {{ '%+.2f'|format(i.uncertainty.lo) }}R{% if i.uncertainty.hi is not none %} to {{ '%+.2f'|format(i.uncertainty.hi) }}R{% endif %} · {% endif %}next review <span data-localtime="{{ i.next_review }}" data-fmt="date"></span>
+      </div>
+    </div>{% endfor %}
+    {% if not rows %}<div class="note">Nothing here.</div>{% endif %}
+  </div>
+  {% endfor %}
+  {% else %}
+
+  {% set L = lab.log.last or {} %}
+  <div class="panel" id="lab">
+    <div class="ph"><h3 class="h3 lg">Kora's lab</h3>
+      <span class="r"><button class="btn-pri" id="lab-run" {{ 'disabled' if lab.running }}>{{ 'Queued…' if lab.running else 'Run now' }}</button></span></div>
+    <div class="note" style="line-height:1.6">Kora invents strategies from building blocks (trend filters, triggers, stops, exits; plus ideas from Claude when connected),
+      and tests each one on the first half of the history. Survivors must hold up when their numbers are nudged, then on a validation slice, then on a final holdout slice
+      it has never seen. The few that pass go into <b>Training</b> and are forward-tested on every new candle. She never places a trade.</div>
+    <div class="labstats">
+      <div><span class="note">Last run</span><b>{{ ((L.at or '')[:16].replace('T', ' ') ~ ' UTC') if L.at else 'never' }}</b>{% if L.minutes %}<span class="note">{{ L.minutes }} min</span>{% endif %}</div>
+      <div><span class="note">Ideas tested</span><b>{{ L.tried or 0 }}</b><span class="note">{{ L.claude_ideas or 0 }} from Claude</span></div>
+      <div><span class="note">Passed each stage</span><b>{{ L.discovery or 0 }} → {{ L.robust or 0 }} → {{ L.validated or 0 }} → {{ (L.born or [])|length }}</b><span class="note">discovery → robust → validation → holdout</span></div>
+      <div><span class="note">Active strategies</span><b>{{ lab.strats|selectattr('status', 'in', ['training', 'live'])|list|length }}</b><span class="note">{{ lab.strats|selectattr('status', 'equalto', 'live')|list|length }} graduated</span></div>
+    </div>
+    {% if lab.strats %}
+    <details {{ 'open' if lab.strats|length < 8 }}><summary class="pbgroup" style="cursor:pointer">Kora-made strategies ({{ lab.strats|length }})</summary>
+    {% for s in lab.strats[:60] %}{% set f = s.forward or {} %}
+    <div class="pbrow labrow">
+      <div class="pbname"><b>{{ s.code }} · {{ s.tf }}</b><span class="tag">{{ s.status|title }}</span><span class="tag">{{ s.origin }}</span>{{ engine_tag(s.engine_version) }}
+        <div class="note">{{ s.label }}</div>
+        <div class="note">Holdout {{ '%+.2f'|format(s.evidence.holdout.expectancy or 0) }}R over {{ s.evidence.holdout.n }} unseen trades · validation {{ '%+.2f'|format(s.evidence.validation.expectancy or 0) }}R / {{ s.evidence.validation.n }} · holdout bootstrap confidence {{ s.evidence.confidence }}% (that the average is above zero)</div></div>
+      <div class="pbfwd"><div class="note">Forward {{ f.n or 0 }} result{{ '' if (f.n or 0) == 1 else 's' }}{% if f.n %} · {{ f.won }} won · {{ '%+.2f'|format(f.avg_r or 0) }}R{% endif %}</div></div>
+      <div>{% if s.status in ['training', 'live'] %}<button class="obtn lab-act" data-id="{{ s.id }}" data-a="retire">Retire</button>{% else %}<button class="obtn lab-act" data-id="{{ s.id }}" data-a="restore">Restore</button>{% endif %}</div>
+    </div>{% endfor %}
+    </details>
+    {% else %}<div class="note" style="margin-top:10px">No Kora-made strategies yet. Most ideas fail; that's the point of testing them. The lab runs once a day.</div>{% endif %}
+    <details><summary class="pbgroup" style="cursor:pointer">Lab settings</summary>
+      <div class="labset">
+        <label><input type="checkbox" id="lab-en" {{ 'checked' if lab.settings.enabled }}> Run the lab automatically</label>
+        <label><input type="checkbox" id="lab-ap" {{ 'checked' if lab.settings.auto_promote }}> Let Kora demote (switch off) losing setups by the agreed numbers - she never promotes</label>
+        <label>Every <input type="number" id="lab-every" min="3" max="168" value="{{ lab.settings.every_hours or 24 }}" style="width:64px"> hours, for up to
+          <input type="number" id="lab-budget" min="2" max="60" value="{{ lab.settings.budget_minutes or 12 }}" style="width:56px"> minutes</label>
+        <div class="note" style="margin-top:8px">Research universe (markets Kora studies but doesn't alert on, besides your watchlist):</div>
+        <div class="chips" id="lab-uni">{% for c in lab.catalog %}<button type="button" class="chip {{ 'on' if c in lab.universe }}" data-c="{{ c }}">{{ c }}</button>{% endfor %}</div>
+        <button class="obtn g" id="lab-save" style="margin-top:10px">Save lab settings</button>
+      </div>
+    </details>
+  </div>
+
+  {% if sug %}
+  <div class="panel">
+    <div class="ph"><h3 class="h3">Kora suggests</h3><span class="r note">based on the numbers above</span></div>
+    {% for s in sug %}<div class="pbsug"><span><b>{{ s.name }}</b> on {{ s.code }}: {{ s.status }} → <b>{{ s.to }}</b>. {{ s.why }}</span>
+      <button class="obtn g pb-ok" data-setup="{{ s.setup }}" data-code="{{ s.code }}" data-v="{{ s.to }}">Approve</button></div>{% endfor %}
+  </div>
+  {% endif %}
+
+  {% for code, ents in by_code.items() %}
+  {% set live = ents|selectattr('status', 'equalto', 'live')|list %}
+  {% set watch = ents|rejectattr('status', 'equalto', 'live')|selectattr('forward.n')|list %}
+  {% set rest = ents|rejectattr('status', 'equalto', 'live')|rejectattr('forward.n')|list %}
+  <div class="panel">
+    <div class="ph"><h3 class="h3 lg">{{ code }}</h3><span class="r note">{{ live|length }} live · {{ ents|length - live|length }} training/off</span></div>
+    <div class="pbstyles">
+      {% for st in ['scalp', 'intraday', 'swing'] %}{% set b = styles[code].get(st) %}
+      <div class="pbst"><span class="note">Best {{ st }} setup in research</span>
+        {% if b %}<b>{{ b.name }}</b><span class="{{ 'c-g' if b.promoted else ('c-a' if (b.oos_stats.expectancy or 0) > 0 else 'c-r') }}" style="font-size:12px">{{ '%+.2f'|format(b.oos_stats.expectancy) }}R over {{ b.oos_stats.n }} unseen trades · {{ b.tf }}{% if b.promoted %} · passed research (not live evidence){% elif (b.oos_stats.expectancy or 0) > 0 %} · not proven yet{% else %} · loses{% endif %}</span>
+        {% else %}<b class="faint">Not tested yet</b><span class="note">runs with the next research pass</span>{% endif %}</div>
+      {% endfor %}
+    </div>
+    {% if live %}<div class="pbgroup">Live</div>{% for e in live %}{{ row(e) }}{% endfor %}{% else %}<div class="note" style="margin:8px 0">Nothing live on {{ code }}. That's fine: no proven edge means no trade.</div>{% endif %}
+    {% if watch %}<div class="pbgroup">In training with results</div>{% for e in watch %}{{ row(e) }}{% endfor %}{% endif %}
+    {% if rest %}<details><summary class="pbgroup" style="cursor:pointer">Everything else ({{ rest|length }})</summary>{% for e in rest %}{{ row(e) }}{% endfor %}</details>{% endif %}
+  </div>
+  {% endfor %}
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  const K = window.KORA;
+  K.$$('.pbseg').forEach((g) => g.addEventListener('click', async (e) => {
+    const b = e.target.closest('button'); if (!b || b.classList.contains('on')) return;
+    const r = await K.post('/api/playbook', { setup: g.dataset.setup, code: g.dataset.code, status: b.dataset.v });
+    if (!r.ok) return K.toast('Could not save');
+    g.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); K.toast(`${g.dataset.code}: ${b.textContent}`);
+  }));
+  K.$$('.pb-ok').forEach((b) => b.onclick = async () => {
+    const r = await K.post('/api/playbook', { setup: b.dataset.setup, code: b.dataset.code, status: b.dataset.v });
+    if (r.ok) { b.parentElement.remove(); K.toast('Approved'); }
+  });
+  const run = K.$('#lab-run');
+  if (run) run.onclick = async () => { const r = await K.post('/api/autopilot', { action: 'run_now' }); run.disabled = true; run.textContent = 'Queued…'; K.toast(r.message || 'Queued'); };
+  K.$$('.lab-act').forEach((b) => b.onclick = async () => {
+    const r = await K.post('/api/autopilot', { action: b.dataset.a, id: b.dataset.id }); if (r.ok) location.reload();
+  });
+  K.$$('#lab-uni .chip').forEach((c) => c.onclick = () => c.classList.toggle('on'));
+  const save = K.$('#lab-save');
+  if (save) save.onclick = async () => {
+    const r = await K.post('/api/settings', {
+      autopilot: { enabled: K.$('#lab-en').checked, auto_promote: K.$('#lab-ap').checked,
+                   every_hours: +K.$('#lab-every').value, budget_minutes: +K.$('#lab-budget').value },
+      research_universe: K.$$('#lab-uni .chip.on').map((c) => c.dataset.c) });
+    K.toast(r.ok ? 'Lab settings saved' : 'Could not save');
+  };
+  const ap = K.$('#pb-apply');
+  if (ap) ap.onclick = async () => { const r = await K.post('/api/playbook', { action: 'apply_proposal' }); K.toast(`Applied to ${r.n} setups`); setTimeout(() => location.reload(), 400); };
+})();
+</script>
+{% endblock %}

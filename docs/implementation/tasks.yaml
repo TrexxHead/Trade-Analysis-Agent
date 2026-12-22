@@ -1,0 +1,2656 @@
+meta:
+  brief: Kora-Next-Implementation-Prompt.md (received 19 Dec 2026)
+  review_reconciliation: 'done 19 Dec 2026: docs/implementation/review_map.yaml (134 covered, 17 deferred, 10 excluded); see
+    S0.08'
+  defaults:
+    owner: claude (code in this repo); jowayne where marked
+    cost: 'none: local code on existing PC, no new paid service'
+    review: re-verify when any file in paths changes (stale-proof check), at every stage boundary, and each session start
+  notes:
+  - Authoritative implementation record for the Dec 2026 brief. Checked by scripts/check_implementation.py.
+  - 'States: OPEN, READY, IN PROGRESS, BLOCKED, FAILED, AWAITING EVIDENCE, VERIFIED. Only VERIFIED earns a tick.'
+  - 'claims: code -> tests -> integration -> evidence (prospective) -> release (your approval), each tracked separately.'
+  - 'proof: content hash of `paths` at verification; if those files change the proof is stale and the task is re-verified.'
+requirements:
+- id: Q0.1
+  text: Persistent checklist in docs/KORA-IMPLEMENTATION.md, reused and kept current
+  tasks:
+  - S0.01
+- id: Q0.2
+  text: 'Coverage check: unmapped, unchecked deps, waived tests, missing evidence, stale proof; checker tested'
+  tasks:
+  - S0.02
+- id: Q0.3
+  text: Inventory services, DBs, providers, agent roles, versions; trace full decision + feedback cycle
+  tasks:
+  - S0.03
+  - S0.04
+- id: Q0.4
+  text: Record tests, costs, scan delay, storage growth, coverage, recovery; label unknowns
+  tasks:
+  - S0.05
+- id: Q0.5
+  text: Capability matrix with file/function, status, defect, test, patch; duplicate rule paths, mismatched statuses
+  tasks:
+  - S0.06
+- id: Q0.6
+  text: Requirement map, dependency order, blocker register, evidence index
+  tasks:
+  - S0.07
+- id: Q0.7
+  text: Reconcile all 161 review IDs or mark pending
+  tasks:
+  - S0.08
+- id: Q0.8
+  text: Sanitized fixtures and disposable DBs; never invent live verification
+  tasks:
+  - S0.09
+- id: Q1.1
+  text: Map 14 research functions onto existing modules; no new services or AI subscriptions
+  tasks:
+  - S1.01
+- id: Q1.2
+  text: Record author/reviewer per hypothesis; route challenge away from the originator; both contributors -> separate human
+    review; evaluator independent
+  tasks:
+  - S1.02
+- id: Q1.3
+  text: Blind first assessments on the same immutable redacted snapshot; store model/prompt versions, snapshot, evidence IDs,
+    objection, missing inputs, expiry, latency; no chain-of-thought
+  tasks:
+  - S1.03
+- id: Q1.4
+  text: 'One bounded reconciliation: factual -> source verification, methodological -> research, unresolved critical -> blocked
+    review'
+  tasks:
+  - S1.04
+- id: Q1.5
+  text: Timeout = unavailable review; required-review policy applies; missing never shown as agreement
+  tasks:
+  - S1.05
+- id: Q1.6
+  text: 'Persist dimensions: maturity, trigger, account feasibility, feed health, review availability; one derived decision'
+  tasks:
+  - S1.06
+- id: Q1.7
+  text: No vote, score or return bypasses a blocker
+  tasks:
+  - S1.07
+- id: Q1.8
+  text: No unapproved entry instructions in chat or notification previews
+  tasks:
+  - S1.08
+- id: Q1.9
+  text: Persistent global and per-scope pause, checked right before delivery incl. retries; cause/scope/actor/time/recovery
+    logged
+  tasks:
+  - S1.09
+- id: Q1.10
+  text: Manual emergency pause needs explicit authorised reset; blockers rechecked; expired queued alerts stay expired
+  tasks:
+  - S1.10
+- id: Q1.11
+  text: Collection, risk warnings, offline feedback, shadow runs continue during a pause
+  tasks:
+  - S1.11
+- id: Q1.12
+  text: 'Acceptance: unapproved, stale feed, wrong account, paused after enqueue, conflicting agents, missing required review,
+    both approve a hard failure, restart during pause; all surfaces agree'
+  tasks:
+  - S1.12
+- id: Q2.1
+  text: 'Per input: event time, source, first available, ingestion time, revision, quality'
+  tasks:
+  - S2.01
+- id: Q2.2
+  text: Decision uses only inputs available by decision time; late closed bar unavailable before arrival
+  tasks:
+  - S2.02
+- id: Q2.3
+  text: Never forward-fill an unknown HTF close; provisional indicators named separately or excluded
+  tasks:
+  - S2.03
+- id: Q2.4
+  text: Unknown historical arrival times labelled; reconstructions separate from prospective data
+  tasks:
+  - S2.04
+- id: Q2.5
+  text: MTF replay test at 10:35 and byte-equivalence when later quotes change
+  tasks:
+  - S2.05
+- id: Q2.6
+  text: 'Tests: late bars, missing ticks, revisions, backfill, provider change, weekend gaps, DST, unconfirmed pivots, simultaneous
+    closes'
+  tasks:
+  - S2.06
+- id: Q2.7
+  text: UTC internally, Jamaica display; broker sessions, release availability, DST explicit
+  tasks:
+  - S2.07
+- id: Q2.8
+  text: Stable parent IDs; scans, retries and restarts don't inflate independent n
+  tasks:
+  - S2.08
+- id: Q2.9
+  text: Separate trigger, eligible intent, no fill, cancellation, expiry, open, resolved, ambiguous, censored
+  tasks:
+  - S2.09
+- id: Q2.10
+  text: Preserve meaningful rejected candidates and reason codes
+  tasks:
+  - S2.10
+- id: Q3.1
+  text: Unify remaining legacy simulator consumers before comparing
+  tasks:
+  - S3.01
+  - S3.11
+- id: Q3.2
+  text: Executable bid/ask, delayed availability, specs, financing, conversion, spread, partials, unfilled limits, gaps, overshoot
+  tasks:
+  - S3.03
+- id: Q3.3
+  text: 'Unknowable intrabar order: label ambiguity, report conservative and alternative bounds'
+  tasks:
+  - S3.02
+- id: Q3.4
+  text: Per-leg ledger with intent/leg IDs, side, versions, benchmark quote, expected/paper/actual fills, pseudonymised refs,
+    fees, currency, planned risk, match method/quality
+  tasks:
+  - S3.04
+- id: Q3.5
+  text: Track exits, split deals, partial closes, stops, reversals, unmatched; exact links first; uncertain -> unmatched/review;
+    never invent fills
+  tasks:
+  - S3.05
+- id: Q3.6
+  text: Signed adverse error, conversion, R by planned cash risk, VWAP, no double counting
+  tasks:
+  - S3.06
+- id: Q3.7
+  text: Separate decision-to-user delay from broker execution or label combined implementation shortfall
+  tasks:
+  - S3.07
+- id: Q3.8
+  text: Report matched share, missing refs, count, median, p90/p95 with support warnings, net R, assumed vs observed by segment
+  tasks:
+  - S3.08
+- id: Q3.9
+  text: Tail violations open investigations; versioned recalibration; originals kept side by side; materiality rules
+  tasks:
+  - S3.09
+- id: Q3.10
+  text: Fixtures +1/+1/-1/unknown, gap, partial, account mismatch, tick-value conversion, delay, duplicate, unmatched, missing
+    risk
+  tasks:
+  - S3.10
+- id: Q3.11
+  text: Actual matched coverage recorded separately from fixtures
+  tasks:
+  - S3.12
+- id: Q4.1
+  text: Register hypothesis, baseline, rationale, family/parent, budget, metric, min effect, regimes, risk, design, stopping,
+    review dates, failure criteria before a formal test
+  tasks:
+  - S4.01
+- id: Q4.2
+  text: Record failed and abandoned trials incl. variants and related searches across days
+  tasks:
+  - S4.02
+- id: Q4.3
+  text: Detect identical and near-duplicate hypotheses; reopen only with new evidence or a named change
+  tasks:
+  - S4.03
+- id: Q4.4
+  text: Frozen fingerprint vs run ID; edits create linked versions; renaming doesn't reset trial counts
+  tasks:
+  - S4.04
+- id: Q4.5
+  text: Chronological validation, purge, info-horizon gaps, calendar-time splits; document when training/threshold selection
+    stops
+  tasks:
+  - S4.05
+- id: Q4.6
+  text: Reserved final windows isolated from agents/dashboards/exports/research; evaluator identity; atomic logged access;
+    audited recovery; overlap tracking; inspected = development
+  tasks:
+  - S4.06
+- id: Q4.7
+  text: Incubator filter on the Playbook with routing and fields; no progress bar implying automatic promotion
+  tasks:
+  - S4.07
+  - S4.13
+- id: Q4.8
+  text: Evaluation metrics incl. per opportunity/per fill, tails, concentration ex-best, cost stress, controls
+  tasks:
+  - S4.08
+- id: Q4.9
+  text: Uncertainty with aligned time blocks incl. inactive periods; block bootstrap documented; unreliable flagged
+  tasks:
+  - S4.09
+- id: Q4.10
+  text: Multiple comparisons and interim looks under a documented plan; whole search on null data
+  tasks:
+  - S4.10
+- id: Q4.11
+  text: Reject automatic promotion on simple counts; TSLA policy fixtures
+  tasks:
+  - S4.11
+- id: Q4.12
+  text: 'Tests: repeat holdout access, simultaneous workers, future contamination, renamed trials, mutation after freeze'
+  tasks:
+  - S4.12
+- id: Q5.1
+  text: Freeze current 4H/1H/15m rule, costs and exits (or document the gap); Model D separate comparator
+  tasks:
+  - S5.01
+- id: Q5.2
+  text: Trend-pullback family on closed 4H/1H EMA20/50 order + slope, ADX strength, neutral/conflict
+  tasks:
+  - S5.02
+- id: Q5.3
+  text: Objective 15m retracement, invalidation, expiry, late entry; RSI then activity individually; unsupported VWAP disabled
+  tasks:
+  - S5.03
+- id: Q5.4
+  text: Paired control vs 5m confirmation per 15m parent with full opportunity accounting
+  tasks:
+  - S5.04
+- id: Q5.5
+  text: Exit comparisons after freezing entries with matched risk; no impossible partials; no retroactive trail
+  tasks:
+  - S5.05
+- id: Q5.6
+  text: Bounded preregistered series; incremental contribution first; record every attempt; stop at budget
+  tasks:
+  - S5.06
+  - S5.07
+- id: Q5.7
+  text: XAGUSD linked to gold in stress; synthetics separate with drift/holding controls; no spike countdowns; no auto venue
+    adoption
+  tasks:
+  - S5.08
+  - S5.09
+- id: Q6.1
+  text: Kora-only baseline logged before Atlas critique; random preselected rejects; identical hard checks
+  tasks:
+  - S6.01
+  - S6.02
+- id: Q6.2
+  text: Adjudication with hidden identity; error classes; outcome is not proof
+  tasks:
+  - S6.03
+- id: Q6.3
+  text: Metrics with paired uncertainty and selection weighting; narrowing proposals; no agreement boost
+  tasks:
+  - S6.04
+  - S6.05
+- id: Q6.4
+  text: Feedback carries candidate/version/decision/incident/reviewer/hypothesis/experiment/resolution links; raw immutable;
+    versioned corrections; unlinked notes
+  tasks:
+  - S6.06
+- id: Q6.5
+  text: 'Notion/Sheets: reconnection, idempotency, conflicts, restore; no holdout, secrets or broker IDs; feedback only triggers
+    review/experiment'
+  tasks:
+  - S6.07
+  - S6.08
+- id: Q6.6
+  text: Cause classification per review; retraining gate; never retrain on a loss alone
+  tasks:
+  - S6.09
+  - S6.10
+- id: Q6.7
+  text: Paired real evidence on Atlas
+  tasks:
+  - S6.11
+- id: Q7.1
+  text: 'Today: top position warning, pause, feed freshness, first blocker; zero-opportunity day valid'
+  tasks:
+  - S7.01
+- id: Q7.2
+  text: Workspace 4H/1H/15m + optional 5m; known-at-time view; confirmation, expiry, distance; actual vs hypothetical lines
+  tasks:
+  - S7.02
+- id: Q7.3
+  text: 'Research: frozen candidates, failed checks, history, next review, prior failures; sample and uncertainty'
+  tasks:
+  - S7.03
+- id: Q7.4
+  text: 'Portfolio: expected vs observed costs, coverage, exposure groups, adherence; actual/demo/paper/shadow separated'
+  tasks:
+  - S7.04
+- id: Q7.5
+  text: Knowledge links feedback to decision, critique, experiment, resolution
+  tasks:
+  - S7.05
+- id: Q7.6
+  text: 390px + desktop, keyboard, axis labels, offline; chart in 1 action, feedback in 2
+  tasks:
+  - S7.06
+- id: Q7.7
+  text: 'Benchmark concurrent workloads: p95 scan delay, memory, contention, storage, queue age, spend; no stack migration'
+  tasks:
+  - S7.07
+- id: QC.1
+  text: Cost register with alternatives, first-year incremental cash cost, pricing dates; no invented prices
+  tasks:
+  - S7.08
+- id: QC.2
+  text: Daily/weekly/monthly/quarterly reviews via existing scheduling; last run, next due, owner, failure response
+  tasks:
+  - S7.09
+- id: QC.3
+  text: 'Session record: revision, IDs, assumptions, costs, next ready task; resume from earliest unresolved dependency'
+  tasks:
+  - S7.10
+- id: QC.4
+  text: Blocker register with economical remedies and proof to clear
+  tasks:
+  - S0.07
+- id: Q8.1
+  text: Sample decision traces raw quote -> simulation -> objections -> status -> feedback -> review, incl. an adverse one
+  tasks:
+  - S8.01
+- id: Q8.2
+  text: Old records readable; no order path; no new strategy auto-eligible; missing providers fail safe
+  tasks:
+  - S8.05
+- id: Q8.3
+  text: Read-only boundary, migration safety and rollback confirmed
+  tasks:
+  - S8.02
+- id: Q8.4
+  text: Reconcile every requirement; rerun critical tests on final revision
+  tasks:
+  - S8.03
+- id: Q8.5
+  text: Final table, commands, config names, access needs, next evidence review, readiness per capability
+  tasks:
+  - S8.04
+- id: QX.1
+  text: Actual economic release figures for post-news reactions (free source)
+  tasks:
+  - X1
+- id: QX.2
+  text: Windows VPS guide for running Kora with the PC off
+  tasks:
+  - X2
+- id: QX.3
+  text: More history depth (M5)
+  tasks:
+  - X3
+- id: QX.4
+  text: Mobile layout polish
+  tasks:
+  - X4
+tasks:
+- id: S0.01
+  stage: S0
+  title: 'Persistent tracker: docs/KORA-IMPLEMENTATION.md + this file'
+  needs: []
+  status: VERIFIED
+  acceptance: files exist, referenced from CLAUDE.md and CHECKLIST.md
+  evidence:
+  - docs/KORA-IMPLEMENTATION.md
+  - docs/implementation/tasks.yaml
+  paths:
+  - src/ops/tracker.py
+  - scripts/check_implementation.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 9ab7bbc016adb94a
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S0.02
+  stage: S0
+  title: Coverage checker with tests (missing ID, cycle, false completion, stale proof)
+  needs:
+  - S0.01
+  status: VERIFIED
+  acceptance: tests/test_tracker.py passes
+  evidence:
+  - tests/test_tracker.py
+  paths:
+  - src/ops/tracker.py
+  - scripts/check_implementation.py
+  - tests/test_tracker.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: c00354f3652521b6
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S0.03
+  stage: S0
+  title: 'Inventory: services, databases, providers, agent roles, versions'
+  needs:
+  - S0.01
+  status: VERIFIED
+  acceptance: docs/implementation/baseline.md inventory section, traced from code
+  evidence:
+  - docs/implementation/baseline.md
+  paths:
+  - docs/implementation/baseline.md
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 6f68ecd215f01604
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S0.04
+  stage: S0
+  title: Trace a full decision and feedback cycle on a sanitized fixture
+  needs:
+  - S0.09
+  status: VERIFIED
+  acceptance: scripts/trace_decision.py writes traces; tests/test_trace.py
+  evidence:
+  - tests/test_trace.py
+  - docs/implementation/traces/trace_eligible.json
+  - docs/implementation/traces/trace_blocked.json
+  paths:
+  - scripts/trace_decision.py
+  - tests/test_trace.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 49df92ece50027d6
+    rev: e2f877b
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-22'
+- id: S0.05
+  stage: S0
+  title: 'Baseline metrics: tests, costs, scan delay, storage, coverage, recovery (unknowns labelled)'
+  needs:
+  - S0.03
+  status: VERIFIED
+  acceptance: baseline.md metrics table
+  evidence:
+  - docs/implementation/baseline.md
+  paths:
+  - docs/implementation/baseline.md
+  next: PC-only figures (scan time, storage, drill) come from kora_audit.py and backup_kora.py --drill
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 6f68ecd215f01604
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S0.06
+  stage: S0
+  title: Capability matrix with defects, planned tests and patches
+  needs:
+  - S0.03
+  status: VERIFIED
+  acceptance: baseline.md capability matrix
+  evidence:
+  - docs/implementation/baseline.md
+  paths:
+  - docs/implementation/baseline.md
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 6f68ecd215f01604
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S0.07
+  stage: S0
+  title: Requirement map, dependency order, blocker register, evidence index
+  needs:
+  - S0.02
+  status: VERIFIED
+  acceptance: KORA-IMPLEMENTATION.md sections + checker clean
+  evidence:
+  - docs/KORA-IMPLEMENTATION.md
+  - tests/test_tracker.py
+  paths:
+  - src/ops/tracker.py
+  - scripts/check_implementation.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 9ab7bbc016adb94a
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S0.08
+  stage: S0
+  title: Reconcile the 161 review IDs from Kora-Feedback-Review.md
+  needs:
+  - S0.01
+  status: VERIFIED
+  owner: claude
+  acceptance: every ID mapped, excluded with scope reason, or deferred
+  evidence:
+  - tests/test_review_map.py::test_all_161_ids_once_in_order
+  - tests/test_review_map.py::test_every_piece_of_evidence_exists
+  - tests/test_review_map.py::test_every_item_has_a_valid_outcome_and_what_it_needs
+  - tests/test_review_map.py::test_gaps_found_here_were_built_and_counts_add_up
+  - tests/test_review_gaps.py::test_drawdown_pause_is_off_by_default_and_blocks_only_new_setups_when_on
+  - tests/test_review_gaps.py::test_adding_to_a_losing_position_is_flagged_but_adding_to_a_winner_is_not
+  - tests/test_review_gaps.py::test_abnormal_bar_uses_the_markets_own_history_and_turns_the_decision_to_watch
+  paths:
+  - docs/implementation/review_map.yaml
+  - src/governance/drawdown.py
+  - src/analysis/rules.py
+  - src/ingest/quality.py
+  - src/governance/decision.py
+  - src/governance/policy.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 12056425b7469690
+    rev: e2f877b
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-22'
+- id: S0.09
+  stage: S0
+  title: Sanitized disposable fixtures that refuse Kora's real databases
+  needs: []
+  status: VERIFIED
+  acceptance: src/ops/sandbox.py guard test
+  evidence:
+  - tests/test_trace.py
+  paths:
+  - src/ops/sandbox.py
+  - tests/conftest.py
+  - src/store/db.py
+  - src/store/candles.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 8768879804569d57
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S1.01
+  stage: S1
+  title: 'Role map: 14 research functions onto existing modules'
+  needs:
+  - S0.03
+  status: VERIFIED
+  acceptance: docs/implementation/roles.md
+  evidence:
+  - docs/implementation/roles.md
+  paths:
+  - docs/implementation/roles.md
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: dde1cdaff8a03dcb
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S1.02
+  stage: S1
+  title: Authorship + reviewer routing (independence, contributors, human review)
+  needs:
+  - S1.01
+  status: VERIFIED
+  acceptance: tests in tests/test_governance_s1.py
+  evidence: &id001
+  - tests/test_governance_s1.py
+  paths:
+  - src/governance/authorship.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: fe22f29542d4f239
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S1.03
+  stage: S1
+  title: Blind assessments on one immutable redacted snapshot with full metadata
+  needs:
+  - S1.02
+  status: VERIFIED
+  acceptance: snapshot_id shared by Kora and Atlas rows; versions, latency, expiry stored
+  evidence: *id001
+  paths:
+  - src/agents/ledger.py
+  - src/agents/context.py
+  - src/agents/orchestrator.py
+  - src/agents/atlas.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 57ae49b17c115e16
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S1.04
+  stage: S1
+  title: Bounded reconciliation classifies and routes disagreements
+  needs:
+  - S1.03
+  status: VERIFIED
+  acceptance: factual/methodological/critical routing test
+  evidence: *id001
+  paths:
+  - src/agents/review.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 2d9f96c2b0d8d5f9
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S1.05
+  stage: S1
+  title: Unavailable reviews and the required-review policy
+  needs:
+  - S1.03
+  status: VERIFIED
+  acceptance: timeout -> unavailable; required + missing -> REVIEW_UNAVAILABLE (watch)
+  evidence: *id001
+  paths:
+  - src/governance/decision.py
+  - src/governance/gate.py
+  - src/agents/providers.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 9a6d29ad0c78003f
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S1.06
+  stage: S1
+  title: Persisted decision dimensions with one derived status
+  needs:
+  - S0.06
+  status: VERIFIED
+  acceptance: status == derive(dimensions) for every reason code
+  evidence:
+  - tests/test_governance_s1.py
+  - tests/test_governance.py
+  paths:
+  - src/governance/decision.py
+  - src/governance/policy.py
+  - src/governance/ledger.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 83e8858071d4d05d
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S1.07
+  stage: S1
+  title: No bypass of blockers by score, votes or returns
+  needs:
+  - S1.06
+  status: VERIFIED
+  acceptance: property test
+  evidence: *id001
+  paths:
+  - src/governance/decision.py
+  - src/governance/policy.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: a6f20c0e6eec06bd
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S1.08
+  stage: S1
+  title: No unapproved entry instructions in notification previews or chat
+  needs:
+  - S1.06
+  status: VERIFIED
+  acceptance: message tests; chat packet flag
+  evidence: *id001
+  paths:
+  - src/governance/presentation.py
+  - src/analyst/notify.py
+  - src/analyst/tutor.py
+  - src/analyst/telegram_bot.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: e5d5e1037c6b0c29
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S1.09
+  stage: S1
+  title: Persistent global/per-scope pause checked at delivery, logged
+  needs:
+  - S0.06
+  status: VERIFIED
+  acceptance: pause tests incl. retry and restart
+  evidence: *id001
+  paths:
+  - src/governance/pause.py
+  - src/analyst/service.py
+  - src/dashboard/app.py
+  - src/dashboard/templates/governance.html
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 5977902d3080172b
+    rev: e2f877b
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-22'
+- id: S1.10
+  stage: S1
+  title: Emergency pause reset rules; expired queued alerts stay expired
+  needs:
+  - S1.09
+  status: VERIFIED
+  acceptance: reset requires reason; re-decision before send
+  evidence: *id001
+  paths:
+  - src/governance/pause.py
+  - src/analyst/service.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: be99d5d955477196
+    rev: c24c533
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-22'
+- id: S1.11
+  stage: S1
+  title: 'During a pause: collection, position warnings, feedback, shadow continue'
+  needs:
+  - S1.09
+  status: VERIFIED
+  acceptance: test
+  evidence: *id001
+  paths:
+  - src/analyst/service.py
+  - src/governance/pause.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: be99d5d955477196
+    rev: c24c533
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-22'
+- id: S1.12
+  stage: S1
+  title: S1 acceptance suite and surface agreement
+  needs:
+  - S1.05
+  - S1.07
+  - S1.10
+  - S1.11
+  status: VERIFIED
+  acceptance: 8 scenarios pass; hub/Telegram/brief agree
+  evidence:
+  - tests/test_governance_s1.py
+  - tests/test_governance.py
+  - tests/test_trace.py
+  paths:
+  - tests/test_governance_s1.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: a2a01fceb0cfd49c
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S2.01
+  stage: S2
+  title: Candle provenance columns and revision log (additive)
+  needs:
+  - S0.06
+  status: VERIFIED
+  acceptance: migration test on a disposable copy
+  evidence:
+  - tests/test_timeline.py::test_candle_provenance_migration_keeps_old_rows
+  - tests/test_timeline.py::test_forming_updates_are_not_revisions_but_finished_changes_are
+  paths:
+  - src/store/candles.py
+  - docs/governance/data_dictionary.md
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 1d50aa10f5f07bcc
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S2.02
+  stage: S2
+  title: 'As-of loader: only inputs available by decision time'
+  needs:
+  - S2.01
+  status: VERIFIED
+  acceptance: late bar test
+  evidence:
+  - tests/test_timeline.py::test_late_bar_is_unavailable_before_it_arrives
+  - tests/test_timeline.py::test_at_1035_the_forming_h1_and_todays_daily_bar_are_invisible
+  paths:
+  - src/store/candles.py
+  - src/ingest/asof.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: b2cc9f1a50d88ea3
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S2.03
+  stage: S2
+  title: No forward-filled HTF close; provisional values named or excluded
+  needs:
+  - S2.02
+  status: VERIFIED
+  acceptance: test
+  evidence:
+  - tests/test_timeline.py::test_closed_bars_never_lets_a_future_or_forming_bar_through
+  paths:
+  - src/ingest/asof.py
+  - src/ingest/quality.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 62b620d071cfbcb4
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S2.04
+  stage: S2
+  title: Reconstructed vs prospective inputs labelled
+  needs:
+  - S2.01
+  status: VERIFIED
+  acceptance: test
+  evidence:
+  - tests/test_timeline.py::test_backfill_is_labelled_and_kept_out_of_earlier_prospective_views
+  - tests/test_timeline.py::test_candle_provenance_migration_keeps_old_rows
+  paths:
+  - src/ingest/asof.py
+  - src/store/candles.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: b2cc9f1a50d88ea3
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S2.05
+  stage: S2
+  title: MTF replay test (10:35) + byte-equivalence under future mutation
+  needs:
+  - S2.02
+  status: VERIFIED
+  acceptance: tests/test_timeline.py
+  evidence:
+  - tests/test_timeline.py::test_at_1035_the_forming_h1_and_todays_daily_bar_are_invisible
+  - tests/test_timeline.py::test_earlier_decisions_are_byte_identical_whatever_happens_later
+  paths:
+  - src/ingest/asof.py
+  - tests/test_timeline.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: a344a7eb68af9658
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S2.06
+  stage: S2
+  title: Timeline edge tests
+  needs:
+  - S2.05
+  status: VERIFIED
+  acceptance: tests/test_timeline.py
+  evidence:
+  - tests/test_timeline.py::test_late_bar_is_unavailable_before_it_arrives
+  - tests/test_timeline.py::test_backfill_is_labelled_and_kept_out_of_earlier_prospective_views
+  - tests/test_timeline.py::test_provider_change_keeps_sources_apart
+  - tests/test_timeline.py::test_simultaneous_closes_are_all_available_at_the_boundary
+  - tests/test_timeline.py::test_missing_bars_are_not_filled_and_weekend_gaps_are_expected
+  - tests/test_timeline.py::test_a_swing_is_not_known_until_its_confirming_bars_close
+  paths:
+  - tests/test_timeline.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 869b5eb43a128cea
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S2.07
+  stage: S2
+  title: Timezone conventions explicit and tested
+  needs:
+  - S2.02
+  status: VERIFIED
+  acceptance: docs + DST tests
+  evidence:
+  - tests/test_timeline.py::test_new_york_dst_and_jamaica_fixed_offset
+  - docs/implementation/timeline.md
+  paths:
+  - docs/implementation/timeline.md
+  - tests/test_timeline.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 428a6e67286e22e2
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S2.08
+  stage: S2
+  title: Stable parent IDs; independent n counts parents
+  needs:
+  - S2.02
+  status: VERIFIED
+  acceptance: retry/restart test
+  evidence:
+  - tests/test_timeline.py::test_lower_timeframe_redetection_keeps_one_parent
+  - tests/test_timeline.py::test_evidence_counts_parents_not_redetections
+  - tests/test_timeline.py::test_parent_survives_retry_and_restart
+  paths:
+  - src/governance/ledger.py
+  - src/governance/evidence.py
+  - src/governance/gate.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 00aca18f64bd5fa4
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S2.09
+  stage: S2
+  title: Outcome taxonomy separated
+  needs:
+  - S2.08
+  status: VERIFIED
+  acceptance: classification test
+  evidence:
+  - tests/test_timeline.py::test_outcome_taxonomy_labels_every_stage
+  paths:
+  - src/governance/outcomes.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: aa4b8e8932a6d009
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S2.10
+  stage: S2
+  title: Rejected candidates and reason codes preserved
+  needs:
+  - S0.06
+  status: VERIFIED
+  acceptance: existing ledger test re-run
+  evidence:
+  - tests/test_timeline.py::test_rejected_candidates_are_recorded_with_their_reasons
+  paths:
+  - src/governance/gate.py
+  - src/governance/ledger.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 4ab30fd50917cad5
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S3.01
+  stage: S3
+  title: Inventory and unify remaining simulator consumers
+  needs:
+  - S0.06
+  status: VERIFIED
+  acceptance: consumer list; legacy quote-paper labelled
+  evidence:
+  - tests/test_execution.py::test_quote_sampled_paper_is_practice_not_evidence
+  - docs/implementation/execution.md
+  paths:
+  - src/analyst/paper.py
+  - src/backtest/engine.py
+  - src/backtest/report.py
+  - docs/implementation/execution.md
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: b71dfa8da0177f65
+    rev: e2f877b
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-22'
+- id: S3.02
+  stage: S3
+  title: Conservative and alternative bounds for ambiguous bars
+  needs:
+  - S3.01
+  status: VERIFIED
+  acceptance: bounds test
+  evidence:
+  - tests/test_execution.py::test_ambiguous_bar_reports_both_bounds
+  paths:
+  - src/sim/engine.py
+  - src/governance/forward.py
+  - src/governance/evidence.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 3ecf0a6e5046a9f6
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S3.03
+  stage: S3
+  title: Execution realism inventory (what the simulator models and doesn't)
+  needs:
+  - S3.01
+  status: VERIFIED
+  acceptance: docs table + tests for modelled items
+  evidence:
+  - docs/implementation/execution.md
+  - tests/test_execution.py::test_gap_through_stop_is_measured_not_assumed
+  - tests/test_execution.py::test_scale_out_and_overshoot_are_modelled
+  paths:
+  - docs/implementation/execution.md
+  - src/sim/engine.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 0af923d8a88d4512
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S3.04
+  stage: S3
+  title: Per-leg execution ledger (append-only, pseudonymised refs)
+  needs:
+  - S3.01
+  status: VERIFIED
+  acceptance: schema + append-only test
+  evidence:
+  - tests/test_execution.py::test_ledger_is_append_only
+  - tests/test_execution.py::test_duplicates_are_one_leg_and_no_broker_identifiers_are_stored
+  paths:
+  - src/governance/execution.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: db458a71ef7ca6de
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S3.05
+  stage: S3
+  title: Leg building from read-only deals with honest matching
+  needs:
+  - S3.04
+  status: VERIFIED
+  acceptance: tests
+  evidence:
+  - tests/test_execution.py::test_partial_exits_vwap_gap_and_no_invented_fills
+  - tests/test_execution.py::test_account_mismatch_unmatched_and_ambiguous_match_go_to_review
+  - tests/test_execution.py::test_reversal_deal_is_always_review
+  paths:
+  - src/governance/execution.py
+  - src/ingest/mt5_local.py
+  - src/analyst/service.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 0fa081793afd0bfe
+    rev: c24c533
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-22'
+- id: S3.06
+  stage: S3
+  title: Signed adverse fill error, conversion, R, VWAP
+  needs:
+  - S3.05
+  status: VERIFIED
+  acceptance: fixtures
+  evidence:
+  - tests/test_execution.py::test_signed_adverse_error_plus_plus_minus_unknown
+  - tests/test_execution.py::test_tick_value_conversion_and_missing_risk
+  - tests/test_execution.py::test_vwap_and_intent_totals_count_each_leg_once
+  paths:
+  - src/governance/execution.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: db458a71ef7ca6de
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S3.07
+  stage: S3
+  title: Delay separation vs combined implementation shortfall
+  needs:
+  - S3.06
+  status: VERIFIED
+  acceptance: test
+  evidence:
+  - tests/test_execution.py::test_delay_is_separated_when_known_and_combined_otherwise
+  paths:
+  - src/governance/execution.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: db458a71ef7ca6de
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S3.08
+  stage: S3
+  title: Execution report by segment with support warnings
+  needs:
+  - S3.06
+  status: VERIFIED
+  acceptance: test + Data health section
+  evidence:
+  - tests/test_execution.py::test_report_support_warnings_then_investigation_then_versioned_recalibration
+  - tests/test_execution.py::test_data_health_page_shows_execution_section
+  - tests/test_execution.py::test_empty_report_says_why
+  paths:
+  - src/governance/execution.py
+  - src/dashboard/templates/data.html
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 8853a39ab8f6986c
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S3.09
+  stage: S3
+  title: Investigations on tail violations; versioned recalibration
+  needs:
+  - S3.08
+  status: VERIFIED
+  acceptance: test
+  evidence:
+  - tests/test_execution.py::test_report_support_warnings_then_investigation_then_versioned_recalibration
+  paths:
+  - src/governance/execution.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: db458a71ef7ca6de
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S3.10
+  stage: S3
+  title: Execution fixtures from the brief
+  needs:
+  - S3.06
+  status: VERIFIED
+  acceptance: tests/test_execution.py
+  evidence:
+  - tests/test_execution.py
+  paths:
+  - tests/test_execution.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 5518db1f69d508f9
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S3.11
+  stage: S3
+  title: All simulator consumers identical on a fixed input
+  needs:
+  - S3.01
+  status: VERIFIED
+  acceptance: tests/test_sim_consumers.py
+  evidence:
+  - tests/test_sim_consumers.py::test_forward_resolver_matches_the_engine
+  - tests/test_sim_consumers.py::test_market_intent_identical_in_every_consumer
+  paths:
+  - tests/test_sim_consumers.py
+  - src/governance/forward.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 5d649aa860448d75
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S3.12
+  stage: S3
+  title: Real matched coverage from your MT5 deals
+  needs:
+  - S3.08
+  status: AWAITING EVIDENCE
+  owner: jowayne
+  next: update and run Kora on the PC; report shows matched share
+  acceptance: report from real data
+  next_action: 'On the PC: let the service run its trade sync, then open Data health → Execution quality; record the matched
+    share and legs here.'
+- id: S4.01
+  stage: S4
+  title: Hypothesis preregistration enforced before formal tests
+  needs:
+  - S0.06
+  status: VERIFIED
+  acceptance: tests/test_research_protect.py
+  evidence:
+  - tests/test_research_protect.py::test_preregistration_is_required_and_complete
+  - tests/test_research_protect.py::test_only_the_evaluator_can_open_a_window_and_only_with_a_prereg
+  paths:
+  - src/governance/protect.py
+  - src/analyst/autopilot.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 8954ec5eefb1d175
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S4.02
+  stage: S4
+  title: Failed and abandoned trial history
+  needs:
+  - S4.01
+  status: VERIFIED
+  acceptance: test
+  evidence:
+  - tests/test_research_protect.py::test_failed_abandoned_and_interrupted_trials_are_kept
+  paths:
+  - src/governance/protect.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 8c109981ec867d45
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S4.03
+  stage: S4
+  title: Duplicate / near-duplicate detection; reopen rules
+  needs:
+  - S4.04
+  status: VERIFIED
+  acceptance: test
+  evidence:
+  - tests/test_research_protect.py::test_identical_and_near_duplicates_of_a_failure_need_a_reason_to_reopen
+  paths:
+  - src/governance/protect.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 8c109981ec867d45
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S4.04
+  stage: S4
+  title: Strategy fingerprint vs run ID; linked versions
+  needs:
+  - S4.01
+  status: VERIFIED
+  acceptance: rename-invariance test
+  evidence:
+  - tests/test_research_protect.py::test_renaming_and_reordering_keep_the_fingerprint_but_edits_do_not
+  paths:
+  - src/governance/protect.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 8c109981ec867d45
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S4.05
+  stage: S4
+  title: Chronological validation documented (purge, gaps, when selection stops)
+  needs:
+  - S4.01
+  status: VERIFIED
+  acceptance: docs + existing purge tests
+  evidence:
+  - docs/implementation/research_protection.md
+  - tests/test_research_science.py::test_walk_forward_purge_and_embargo
+  paths:
+  - docs/implementation/research_protection.md
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 7bb2380c20336f55
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S4.06
+  stage: S4
+  title: Reserved final windows with evaluator identity and atomic logged access
+  needs:
+  - S4.04
+  status: VERIFIED
+  acceptance: tests incl. concurrent workers
+  evidence:
+  - tests/test_research_protect.py::test_simultaneous_workers_get_one_fresh_access
+  - tests/test_research_protect.py::test_reserved_observations_never_reach_research
+  - tests/test_research_protect.py::test_interrupted_attempt_is_logged_and_recovery_is_audited
+  paths:
+  - src/governance/protect.py
+  - src/analyst/refine.py
+  - scripts/research.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 2e17881dd0772828
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S4.07
+  stage: S4
+  title: Incubator filter on the Playbook
+  needs:
+  - S4.08
+  - S4.13
+  status: VERIFIED
+  acceptance: routing tests + page check
+  evidence:
+  - tests/test_research_protect.py::test_incubator_routes_by_evidence_and_shows_unknown_checks
+  - tests/test_research_protect.py::test_playbook_page_has_incubator_and_no_count_promotion_wording
+  paths:
+  - src/governance/incubator.py
+  - src/dashboard/templates/playbook.html
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: a053e39659cf99dd
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S4.08
+  stage: S4
+  title: Evaluation metrics suite with controls
+  needs:
+  - S4.09
+  status: VERIFIED
+  acceptance: tests
+  evidence:
+  - tests/test_research_protect.py::test_metrics_keep_no_fills_apart_from_missing_and_report_concentration
+  - tests/test_research_protect.py::test_random_entry_control_on_the_shared_simulator
+  paths:
+  - src/governance/evaluate.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 88fac629befd0f52
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S4.09
+  stage: S4
+  title: Aligned time-block uncertainty; bootstrap documentation; unreliable flag
+  needs:
+  - S4.01
+  status: VERIFIED
+  acceptance: tests
+  evidence:
+  - tests/test_research_protect.py::test_aligned_blocks_count_inactive_as_zero_and_exclude_missing
+  - tests/test_research_protect.py::test_block_bootstrap_documents_itself
+  paths:
+  - src/governance/evaluate.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 88fac629befd0f52
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S4.10
+  stage: S4
+  title: Multiple comparisons + interim looks plan
+  needs:
+  - S4.09
+  status: VERIFIED
+  acceptance: docs + test
+  evidence:
+  - tests/test_research_protect.py::test_multiple_comparisons_on_null_data_find_little
+  - docs/implementation/research_protection.md
+  paths:
+  - src/governance/evaluate.py
+  - docs/implementation/research_protection.md
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 2acc76769437f2bc
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S4.11
+  stage: S4
+  title: Policy fixtures rejecting count-based promotion (incl. TSLA)
+  needs:
+  - S4.08
+  status: VERIFIED
+  acceptance: tests
+  evidence:
+  - tests/test_research_protect.py::test_tsla_fixture_shows_small_sample_and_failed_robustness
+  - tests/test_research_protect.py::test_no_summary_ever_qualifies
+  - tests/test_research_protect.py::test_playbook_and_lab_never_promote_on_counts
+  paths:
+  - src/governance/evaluate.py
+  - src/analyst/playbook.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 5eaa34cbe8c8eb61
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S4.12
+  stage: S4
+  title: Holdout reuse, concurrency, contamination, renaming, mutation tests
+  needs:
+  - S4.06
+  status: VERIFIED
+  acceptance: tests
+  evidence:
+  - tests/test_research_protect.py::test_repeat_access_renamed_trial_and_new_hash_are_never_fresh
+  - tests/test_research_protect.py::test_future_contamination_overlapping_windows_share_inspection
+  - tests/test_research_protect.py::test_frozen_strategy_cannot_be_mutated
+  - tests/test_research_protect.py::test_window_reserved_after_discovery_is_not_unseen
+  paths:
+  - src/governance/protect.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 8c109981ec867d45
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S4.13
+  stage: S4
+  title: 'Defect: Playbook says ''earned live status'' and shows a count progress bar'
+  needs:
+  - S0.06
+  status: VERIFIED
+  acceptance: wording + test
+  evidence:
+  - tests/test_research_protect.py::test_playbook_page_has_incubator_and_no_count_promotion_wording
+  - tests/test_playbook.py::test_promotion_and_demotion_suggestions
+  paths:
+  - src/analyst/playbook.py
+  - src/dashboard/templates/playbook.html
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: fbdd29b3dce135a5
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S5.01
+  stage: S5
+  title: Freeze the 4H/1H/15m baseline (or document the gap); Model D comparator
+  needs:
+  - S4.01
+  - S3.02
+  status: VERIFIED
+  acceptance: frozen fingerprint registered
+  evidence:
+  - tests/test_mtf_study.py::test_series_is_bounded_preregistered_and_corrected
+  - docs/research/xau_mtf_study.md
+  paths:
+  - src/analyst/mtf_study.py
+  - docs/research/xau_mtf_study.md
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 5b210ec363aa7fec
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S5.02
+  stage: S5
+  title: Trend-pullback family definition
+  needs:
+  - S5.01
+  status: VERIFIED
+  acceptance: code + tests
+  evidence:
+  - tests/test_mtf_study.py::test_htf_state_neutral_conflict_and_closed_bars_only
+  paths:
+  - src/analyst/mtf_study.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 7a901ca8c2f0ce3a
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S5.03
+  stage: S5
+  title: 15m definitions; RSI and activity features individually; VWAP gating
+  needs:
+  - S5.02
+  status: VERIFIED
+  acceptance: tests
+  evidence:
+  - tests/test_mtf_study.py::test_parents_have_explicit_fates_and_triggered_ones_have_plans
+  - tests/test_mtf_study.py::test_parents_never_see_the_future
+  - tests/test_mtf_study.py::test_vwap_is_explicitly_disabled_and_proxies_are_labelled
+  paths:
+  - src/analyst/mtf_study.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 7a901ca8c2f0ce3a
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S5.04
+  stage: S5
+  title: Paired control vs 5m confirmation per parent
+  needs:
+  - S5.03
+  - S2.08
+  status: VERIFIED
+  acceptance: tests
+  evidence:
+  - tests/test_mtf_study.py::test_five_minute_variant_is_paired_and_records_no_fills
+  paths:
+  - src/analyst/mtf_study.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 7a901ca8c2f0ce3a
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S5.05
+  stage: S5
+  title: Exit comparisons after frozen entries
+  needs:
+  - S5.03
+  status: VERIFIED
+  acceptance: tests
+  evidence:
+  - tests/test_mtf_study.py::test_exit_variants_use_frozen_entries_and_their_own_risk
+  - tests/test_mtf_study.py::test_trail_never_protects_the_bar_it_was_computed_on
+  paths:
+  - src/analyst/mtf_study.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 7a901ca8c2f0ce3a
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S5.06
+  stage: S5
+  title: Bounded preregistered comparison series
+  needs:
+  - S5.04
+  - S5.05
+  - S4.10
+  status: VERIFIED
+  acceptance: runner + registry rows
+  evidence:
+  - tests/test_mtf_study.py::test_series_is_bounded_preregistered_and_corrected
+  - tests/test_mtf_study.py::test_filters_count_skipped_opportunities_as_zero
+  paths:
+  - src/analyst/mtf_study.py
+  - scripts/xau_mtf_study.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: d57d7327891bc576
+    rev: e2f877b
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-22'
+- id: S5.07
+  stage: S5
+  title: Run the study on available data and report honestly
+  needs:
+  - S5.06
+  status: VERIFIED
+  acceptance: docs/research/xau_mtf_study.md
+  evidence:
+  - docs/research/xau_mtf_study.md
+  - docs/research/xau_mtf_study.json
+  paths:
+  - docs/research/xau_mtf_study.md
+  - docs/research/xau_mtf_study.json
+  - scripts/backfill_history.py
+  claims:
+    code: true
+    tests: true
+    integration: true
+    evidence: true
+    release: n/a
+  cost: free (Deriv public feed)
+  note: Ran on Deriv data 19 Dec 2025-18 Dec 2026; B0 -0.173R over 145 trades; no component survives Holm; development evidence
+    only (prior access unknown).
+  proof:
+    hash: 3a480aac4e0af1d2
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S5.08
+  stage: S5
+  title: Gold/silver linked stress; synthetics separate with controls
+  needs:
+  - S5.06
+  status: VERIFIED
+  acceptance: tests
+  evidence:
+  - tests/test_mtf_study.py::test_gold_and_silver_exposure_is_linked
+  - tests/test_mtf_study.py::test_synthetics_refuse_spike_countdowns_and_get_matched_controls
+  paths:
+  - src/analyst/mtf_study.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 7a901ca8c2f0ce3a
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S5.09
+  stage: S5
+  title: No automatic adoption of new universes or venues
+  needs:
+  - S0.06
+  status: VERIFIED
+  acceptance: test
+  evidence:
+  - tests/test_mtf_study.py::test_no_automatic_adoption_of_new_universes_or_venues
+  paths:
+  - src/analyst/mtf_study.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 7a901ca8c2f0ce3a
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S6.01
+  stage: S6
+  title: Kora-only baseline logged before Atlas critique
+  needs:
+  - S1.03
+  status: VERIFIED
+  acceptance: timestamp order test
+  evidence:
+  - tests/test_atlas_eval.py::test_kora_baseline_is_logged_before_atlas_is_asked
+  - docs/implementation/atlas_evaluation.md
+  paths:
+  - src/agents/orchestrator.py
+  - src/agents/ledger.py
+  - docs/implementation/atlas_evaluation.md
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 19a5be2e8684087c
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S6.02
+  stage: S6
+  title: Preselected random sample of rejects
+  needs:
+  - S6.01
+  status: VERIFIED
+  acceptance: deterministic sampling test
+  evidence:
+  - tests/test_atlas_eval.py::test_reject_sample_is_deterministic_preselected_and_fixed
+  - tests/test_atlas_eval.py::test_pick_reviews_sampled_rejects_with_their_probability_and_cap
+  - docs/implementation/atlas_evaluation.md
+  paths:
+  - src/agents/evaluation.py
+  - src/agents/orchestrator.py
+  - docs/implementation/atlas_evaluation.md
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: c406ccfecd893361
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S6.03
+  stage: S6
+  title: Blinded adjudication and error classes
+  needs:
+  - S6.01
+  status: VERIFIED
+  acceptance: tests
+  evidence:
+  - tests/test_atlas_eval.py::test_adjudication_is_blind_and_mapped_back_afterwards
+  - tests/test_atlas_eval.py::test_case_values_count_catches_false_objections_and_missed_critical
+  - tests/test_atlas_eval.py::test_agents_page_shows_blind_checks_and_the_judge_page_saves_one
+  - docs/implementation/atlas_evaluation.md
+  paths:
+  - src/agents/evaluation.py
+  - src/dashboard/templates/agents_judge.html
+  - docs/implementation/atlas_evaluation.md
+  claims:
+    code: true
+    tests: true
+    integration: true
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 4c14f276b7d4974a
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S6.04
+  stage: S6
+  title: Atlas metrics with paired uncertainty and selection weighting
+  needs:
+  - S6.03
+  - S4.09
+  status: VERIFIED
+  acceptance: tests
+  evidence:
+  - tests/test_atlas_eval.py::test_metrics_weight_random_rejects_by_inverse_probability
+  - tests/test_atlas_eval.py::test_metrics_give_a_paired_day_clustered_range_with_enough_cases
+  - docs/implementation/atlas_evaluation.md
+  paths:
+  - src/agents/evaluation.py
+  - src/dashboard/templates/agents.html
+  - docs/implementation/atlas_evaluation.md
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: df61552b458a5e86
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S6.05
+  stage: S6
+  title: Routing-narrowing proposals; no agreement boost
+  needs:
+  - S6.04
+  status: VERIFIED
+  acceptance: tests
+  evidence:
+  - tests/test_atlas_eval.py::test_routing_proposals_narrow_where_atlas_adds_nothing_and_a_person_decides
+  - tests/test_atlas_eval.py::test_agreement_never_boosts_a_decision_score_or_confidence
+  - docs/implementation/atlas_evaluation.md
+  paths:
+  - src/agents/evaluation.py
+  - src/agents/review.py
+  - docs/implementation/atlas_evaluation.md
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: cb2339a0752b848d
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S6.06
+  stage: S6
+  title: Feedback link fields; immutable raw; versioned corrections
+  needs:
+  - S0.06
+  status: VERIFIED
+  acceptance: tests
+  evidence:
+  - tests/test_atlas_eval.py::test_feedback_links_are_optional_versioned_and_the_raw_note_never_changes
+  - docs/implementation/atlas_evaluation.md
+  paths:
+  - src/feedback/store.py
+  - docs/implementation/atlas_evaluation.md
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 0a97c43ad069861d
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S6.07
+  stage: S6
+  title: Mirror adapters carry links; idempotency/reconnect/conflict/restore (mock)
+  needs:
+  - S6.06
+  status: VERIFIED
+  acceptance: tests
+  evidence:
+  - tests/test_atlas_eval.py::test_mirror_rows_carry_links_and_never_secrets_broker_ids_or_held_out_results
+  - tests/test_atlas_eval.py::test_mirror_reconnect_idempotency_conflict_and_restore
+  - tests/test_atlas_eval.py::test_mirror_edits_only_touch_triage_fields_never_decisions
+  - docs/implementation/atlas_evaluation.md
+  paths:
+  - src/feedback/store.py
+  - src/feedback/outbox.py
+  - src/feedback/adapters.py
+  - src/feedback/provision.py
+  - docs/implementation/atlas_evaluation.md
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: b92d236577f4ca5a
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S6.08
+  stage: S6
+  title: Connect your real Notion workspace and Google Sheet
+  needs:
+  - S6.07
+  status: BLOCKED
+  owner: jowayne
+  next: approve the account, workspace and data scope
+  acceptance: each destination verified separately
+- id: S6.09
+  stage: S6
+  title: Cause classification per review
+  needs:
+  - S6.03
+  status: VERIFIED
+  acceptance: tests
+  evidence:
+  - tests/test_atlas_eval.py::test_cause_classification
+  - tests/test_atlas_eval.py::test_cause_is_recorded_for_a_review_and_kept
+  - tests/test_atlas_eval.py::test_every_resolved_review_gets_a_cause_once_without_atlas
+  - docs/implementation/atlas_evaluation.md
+  paths:
+  - src/agents/evaluation.py
+  - docs/implementation/atlas_evaluation.md
+  claims:
+    code: true
+    tests: true
+    integration: true
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 59f2147fa50fc7e7
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S6.10
+  stage: S6
+  title: Retraining gate
+  needs:
+  - S6.09
+  status: VERIFIED
+  acceptance: tests
+  evidence:
+  - tests/test_atlas_eval.py::test_retraining_gate_needs_all_five_and_never_a_loss_alone
+  - docs/implementation/atlas_evaluation.md
+  paths:
+  - src/agents/evaluation.py
+  - docs/implementation/atlas_evaluation.md
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 59f2147fa50fc7e7
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S6.11
+  stage: S6
+  title: Real paired evidence on Atlas
+  needs:
+  - S6.04
+  status: AWAITING EVIDENCE
+  owner: jowayne
+  next: OPENAI_API_KEY is in your .env (you confirmed); run Kora on the PC, then do the blind checks on Agents
+  acceptance: scorecard with enough cases
+- id: S7.01
+  stage: S7
+  title: Today additions
+  needs:
+  - S1.09
+  - S1.06
+  status: VERIFIED
+  acceptance: page test + screenshots
+  evidence:
+  - tests/test_step7.py::test_today_reads_first_pause_feed_and_first_blocker
+  - tests/test_step7.py::test_today_first_blocker_is_the_gate_reason_and_a_quiet_day_is_valid
+  - tests/test_step7.py::test_today_top_position_warning_ranks_close_above_no_stop
+  - tests/test_step7.py::test_today_page_shows_the_strip
+  - docs/implementation/screens/today-1280.jpg
+  paths:
+  - src/dashboard/today.py
+  - src/dashboard/templates/today.html
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: ae99556778f8684a
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S7.02
+  stage: S7
+  title: Workspace additions
+  needs:
+  - S2.05
+  status: VERIFIED
+  acceptance: page test
+  evidence:
+  - tests/test_step7.py::test_workspace_facts_confirmation_expiry_and_distance
+  - tests/test_step7.py::test_chart_as_of_shows_only_what_was_known_and_the_decision_then
+  - tests/test_step7.py::test_workspace_hides_the_current_decision_while_showing_a_past_time
+  paths:
+  - src/dashboard/app.py
+  - src/dashboard/templates/charts_mtf.html
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: afc4f26766365129
+    rev: e2f877b
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-22'
+- id: S7.03
+  stage: S7
+  title: Research additions
+  needs:
+  - S4.07
+  status: VERIFIED
+  acceptance: page test
+  evidence:
+  - tests/test_step7.py::test_research_shows_frozen_candidates_with_history_review_and_prior_failures
+  paths:
+  - src/governance/protect.py
+  - src/dashboard/templates/research.html
+  - src/analyst/research.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 9b7fc29e3b0ef123
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S7.04
+  stage: S7
+  title: Portfolio additions
+  needs:
+  - S3.08
+  status: VERIFIED
+  acceptance: page test
+  evidence:
+  - tests/test_step7.py::test_costs_tab_keeps_actual_demo_paper_and_shadow_apart
+  paths:
+  - src/dashboard/portfolio.py
+  - src/dashboard/templates/positions.html
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 1bd31a6d378d4453
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S7.05
+  stage: S7
+  title: Knowledge links
+  needs:
+  - S6.06
+  status: VERIFIED
+  acceptance: page test
+  evidence:
+  - tests/test_step7.py::test_knowledge_links_a_note_to_decision_critique_experiment_and_resolution
+  paths:
+  - src/dashboard/templates/knowledge.html
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 58fc5745c633e002
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S7.06
+  stage: S7
+  title: Mobile, keyboard, axis labels, offline, reachability checks
+  needs:
+  - S7.01
+  - S7.02
+  - S7.03
+  - S7.04
+  - S7.05
+  status: VERIFIED
+  acceptance: Playwright run
+  evidence:
+  - tests/test_step7.py::test_ui_audit_record_passes_every_check
+  - tests/test_step7.py::test_offline_note_and_focus_rings_are_in_the_shared_assets
+  - docs/implementation/ui_audit.md
+  paths:
+  - scripts/ui_audit.js
+  - docs/implementation/ui_audit.json
+  - src/dashboard/static/kora.js
+  - src/dashboard/static/kora.css
+  - src/dashboard/static/chart.js
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 4591ead669e579d7
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S7.07
+  stage: S7
+  title: Concurrent-load benchmark
+  needs:
+  - S0.05
+  status: VERIFIED
+  acceptance: scripts/bench_load.py results
+  evidence:
+  - tests/test_bench.py::test_committed_benchmark_has_every_measure
+  - tests/test_bench.py::test_verdict_prefers_cheap_remedies_and_never_names_a_migration
+  - docs/implementation/bench_load.md
+  - docs/implementation/bench_load_pc.md
+  - tests/test_bench.py::test_every_text_file_read_or_write_names_its_encoding
+  paths:
+  - scripts/bench_load.py
+  - docs/implementation/bench_load.json
+  - docs/implementation/bench_load_pc.json
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: measured on the PC on 2026-12-22 (Windows, 2 CPUs; simulated candles, stand-in Atlas)
+    release: n/a
+  proof:
+    hash: 3e83f8158d15e392
+    rev: e2f877b
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-22'
+- id: S7.08
+  stage: S7
+  title: Cost register
+  needs:
+  - S0.05
+  status: VERIFIED
+  acceptance: KORA-IMPLEMENTATION.md cost section
+  evidence:
+  - tests/test_step7.py::test_cost_register_lists_every_service_with_first_year_cost_and_no_secrets
+  paths:
+  - docs/KORA-IMPLEMENTATION.md
+  claims:
+    code: n/a
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 60290b6792edb7a3
+    rev: e2f877b
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-22'
+- id: S7.09
+  stage: S7
+  title: Review cadences
+  needs:
+  - S7.08
+  status: VERIFIED
+  acceptance: src/ops/reviews.py + tests
+  evidence:
+  - tests/test_step7.py::test_reviews_run_when_due_record_owner_and_raise_incidents
+  - tests/test_step7.py::test_reviews_panel_on_data_health
+  paths:
+  - src/ops/reviews.py
+  - src/dashboard/templates/data.html
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 38849bbbe8d777c5
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S7.10
+  stage: S7
+  title: Session record kept
+  needs:
+  - S0.01
+  status: VERIFIED
+  acceptance: session log section updated
+  evidence:
+  - docs/KORA-IMPLEMENTATION.md
+  paths:
+  - docs/KORA-IMPLEMENTATION.md
+  claims:
+    code: n/a
+    tests: n/a
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 60290b6792edb7a3
+    rev: e2f877b
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-22'
+- id: X1
+  stage: S7
+  title: Actual release figures (free source) with first-available timestamps
+  needs:
+  - S2.01
+  status: VERIFIED
+  acceptance: adapter + tests (mocked)
+  evidence:
+  - tests/test_releases.py::test_parse_derives_the_calendar_figures
+  - tests/test_releases.py::test_polls_only_after_a_release_and_keeps_the_first_seen_time
+  - tests/test_releases.py::test_daily_cap_and_stop_on_the_bls_limit
+  - tests/test_releases.py::test_calendar_page_shows_the_actual
+  paths:
+  - src/ingest/releases.py
+  - src/dashboard/templates/econ_calendar.html
+  claims:
+    code: true
+    tests: true
+    integration: 'mock only: live BLS polling not exercised (sandbox IP over BLS''s daily limit)'
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 6dca927bf1aa96a9
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: X2
+  stage: S7
+  title: Windows VPS guide
+  needs:
+  - S7.07
+  status: VERIFIED
+  acceptance: docs/vps_setup.md
+  evidence:
+  - docs/vps_setup.md
+  paths:
+  - docs/vps_setup.md
+  claims:
+    code: n/a
+    tests: n/a
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 45192f12b001c79d
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: X3
+  stage: S7
+  title: 'Deeper M5 history: archive, paging backfill, depth report'
+  needs:
+  - S2.01
+  status: VERIFIED
+  acceptance: tests + depth report
+  evidence:
+  - tests/test_history_depth.py::test_backfill_pages_back_survives_rate_limit_and_resumes
+  - tests/test_history_depth.py::test_depth_report_says_how_far_back_each_series_goes
+  - docs/research.md
+  paths:
+  - scripts/backfill_history.py
+  - src/ingest/quality.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: dd64da6cd0200483
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: X4
+  stage: S7
+  title: Mobile polish pass
+  needs:
+  - S7.06
+  status: VERIFIED
+  acceptance: no overflow at 320/390
+  evidence:
+  - tests/test_step7.py::test_ui_audit_record_passes_every_check
+  - docs/implementation/ui_audit.md
+  paths:
+  - scripts/ui_audit.js
+  - docs/implementation/ui_audit.json
+  - src/dashboard/static/kora.css
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: ee301531e4f4897b
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S8.01
+  stage: S8
+  title: Successful and adverse decision traces saved
+  needs:
+  - S0.04
+  - S1.12
+  - S3.06
+  - S6.06
+  status: VERIFIED
+  acceptance: docs/implementation/traces/
+  evidence:
+  - tests/test_trace.py::test_trace_eligible_and_blocked
+  - tests/test_trace.py::test_adverse_trace_is_reproducible_and_never_guesses_a_cause
+  - tests/test_trace.py::test_committed_traces_match_a_fresh_run
+  - docs/implementation/traces/trace_adverse.json
+  paths:
+  - scripts/trace_decision.py
+  - docs/implementation/traces/trace_eligible.json
+  - docs/implementation/traces/trace_blocked.json
+  - docs/implementation/traces/trace_adverse.json
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: b99336ca91792d2c
+    rev: e2f877b
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-22'
+- id: S8.02
+  stage: S8
+  title: Read-only boundary, migration safety, rollback
+  needs:
+  - S8.01
+  status: VERIFIED
+  acceptance: tests + docs
+  evidence:
+  - tests/test_final_boundary.py::test_old_database_opens_migrates_additively_and_keeps_its_rows
+  - tests/test_final_boundary.py::test_every_module_that_creates_tables_is_in_the_migration_check
+  - tests/test_final_boundary.py::test_no_order_capable_path_exists
+  - docs/KORA-IMPLEMENTATION.md
+  paths:
+  - tests/fixtures/db_3ecc609.sql
+  - tests/test_final_boundary.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 97b9b8bc892d65da
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S8.03
+  stage: S8
+  title: Requirement reconciliation; critical tests rerun on final revision
+  needs:
+  - S8.02
+  status: VERIFIED
+  acceptance: checker clean; full suite
+  evidence:
+  - tests/test_tracker.py::test_signoff_ticks_only_when_every_named_task_is_verified
+  - tests/test_tracker.py::test_real_tracker_structure
+  paths:
+  - src/ops/tracker.py
+  - scripts/check_implementation.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 9ab7bbc016adb94a
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+- id: S8.04
+  stage: S8
+  title: Operating instructions, costs, evidence index, readiness verdicts
+  needs:
+  - S8.03
+  status: VERIFIED
+  acceptance: KORA-IMPLEMENTATION.md final section
+  evidence:
+  - docs/KORA-IMPLEMENTATION.md
+  paths:
+  - docs/KORA-IMPLEMENTATION.md
+  claims:
+    code: n/a
+    tests: n/a
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 60290b6792edb7a3
+    rev: e2f877b
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-22'
+- id: S8.05
+  stage: S8
+  title: Old records readable; no order path; no auto-eligible strategy; providers fail safe
+  needs:
+  - S8.01
+  status: VERIFIED
+  acceptance: tests
+  evidence:
+  - tests/test_final_boundary.py::test_old_database_opens_migrates_additively_and_keeps_its_rows
+  - tests/test_final_boundary.py::test_hub_pages_render_on_the_old_database
+  - tests/test_final_boundary.py::test_no_order_capable_path_exists
+  - tests/test_final_boundary.py::test_no_new_strategy_becomes_eligible_by_itself
+  - tests/test_final_boundary.py::test_missing_or_failing_providers_fail_safe
+  paths:
+  - tests/test_final_boundary.py
+  - tests/test_no_order_paths.py
+  claims:
+    code: true
+    tests: true
+    integration: n/a
+    evidence: n/a
+    release: n/a
+  proof:
+    hash: 4ce81d81c31c8d4d
+    rev: b14f75d
+    env: Linux sandbox, Python 3.13.18
+    date: '2026-12-19'
+exclusions: []

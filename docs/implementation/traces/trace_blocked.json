@@ -1,0 +1,134 @@
+{
+  "case": "blocked",
+  "synthetic": true,
+  "head_status": "WATCH",
+  "final_status": "WATCH",
+  "fingerprint": "68e5abf63242138c",
+  "steps": [
+    {
+      "step": "fixture",
+      "note": "synthetic DB: fake live account, synthetic forward record, quote 20 s old",
+      "approved_scope": false
+    },
+    {
+      "step": "analysis",
+      "engine_candidates": 1,
+      "bias": "Bullish",
+      "forming_excluded": [],
+      "bar_closed": "2026-12-16T13:00:00+00:00"
+    },
+    {
+      "step": "candidate",
+      "source": "fixture plan (engine format)",
+      "entry": 2650.0,
+      "stop": 2640.0,
+      "tp1": 2670.0,
+      "direction": "long"
+    },
+    {
+      "step": "decision",
+      "status": "WATCH",
+      "label": "Watch only",
+      "blockers": [
+        "SCOPE_NOT_APPROVED"
+      ],
+      "signal_id": "ec4696f615070056",
+      "decision_id": "20ffa87e7c734a49a345fb555839041e",
+      "policy_version": "P1-2026.12",
+      "engine_version": "sim-1.0",
+      "evaluated_at": "2026-12-16T14:00:00+00:00",
+      "expires_at": "2026-12-16T15:00:00+00:00",
+      "actionable": false,
+      "dimensions": {
+        "control": {
+          "state": "OK",
+          "codes": []
+        },
+        "feed": {
+          "state": "OK",
+          "codes": []
+        },
+        "maturity": {
+          "state": "WATCH",
+          "codes": [
+            "SCOPE_NOT_APPROVED"
+          ]
+        },
+        "trigger": {
+          "state": "OK",
+          "codes": []
+        },
+        "account": {
+          "state": "OK",
+          "codes": []
+        },
+        "review": {
+          "state": "OK",
+          "codes": []
+        }
+      },
+      "reasons": [
+        "SCOPE_NOT_APPROVED"
+      ]
+    },
+    {
+      "step": "atlas_review",
+      "mode": "shadow",
+      "atlas_available": true,
+      "would_veto": false,
+      "status_after": "WATCH",
+      "result": null
+    },
+    {
+      "step": "delivery",
+      "channels": [],
+      "would_alert": false,
+      "sent": false,
+      "note": "sandbox has no channels configured"
+    },
+    {
+      "step": "paper_outcome",
+      "engine": "sim-1.0",
+      "status": "won",
+      "net_r": 1.5098,
+      "gross_r": 1.5686,
+      "cost_r": 0.0588
+    },
+    {
+      "step": "cause",
+      "inputs": {
+        "outcome_r": 1.5098,
+        "data_incidents": 0,
+        "quality_ok": true,
+        "setup_n": 3
+      },
+      "cause": "unresolved",
+      "supported": null,
+      "evidence": [
+        "no data, cost, execution or regime evidence; the setup's record is too short to call it normal"
+      ]
+    },
+    {
+      "step": "feedback",
+      "capture_id": "fb_e77bd16bb3ca",
+      "linked_signal": "ec4696f615070056",
+      "links": [
+        "decision_id",
+        "reviewer"
+      ]
+    },
+    {
+      "step": "backup",
+      "verified": true,
+      "checks": {
+        "trades": {
+          "sha256": true,
+          "integrity": true,
+          "counts": true,
+          "chain": true,
+          "ok": true
+        }
+      }
+    }
+  ]
+}

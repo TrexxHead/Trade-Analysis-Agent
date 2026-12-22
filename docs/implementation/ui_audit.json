@@ -1,0 +1,517 @@
+{
+ "base": "sandbox",
+ "when": "2026-12-19T04:53:46.203Z",
+ "pages": [
+  {
+   "width": 1280,
+   "page": "/today",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 1280,
+   "page": "/charts?code=XAUUSD",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 1280,
+   "page": "/charts/mtf?code=XAUUSD",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 1280,
+   "page": "/charts/mtf?code=XAUUSD&m5=1",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 1280,
+   "page": "/research",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 1280,
+   "page": "/positions?tab=costs",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 1280,
+   "page": "/knowledge",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 1280,
+   "page": "/agents",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 1280,
+   "page": "/data",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 1280,
+   "page": "/calendar",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 1280,
+   "page": "/playbook",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 1280,
+   "page": "/strategies",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 1280,
+   "page": "/settings",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 390,
+   "page": "/today",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 390,
+   "page": "/charts?code=XAUUSD",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 390,
+   "page": "/charts/mtf?code=XAUUSD",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 390,
+   "page": "/charts/mtf?code=XAUUSD&m5=1",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 390,
+   "page": "/research",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 390,
+   "page": "/positions?tab=costs",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 390,
+   "page": "/knowledge",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 390,
+   "page": "/agents",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 390,
+   "page": "/data",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 390,
+   "page": "/calendar",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 390,
+   "page": "/playbook",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 390,
+   "page": "/strategies",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 390,
+   "page": "/settings",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 320,
+   "page": "/today",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 320,
+   "page": "/charts?code=XAUUSD",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 320,
+   "page": "/charts/mtf?code=XAUUSD",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 320,
+   "page": "/charts/mtf?code=XAUUSD&m5=1",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 320,
+   "page": "/research",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 320,
+   "page": "/positions?tab=costs",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 320,
+   "page": "/knowledge",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 320,
+   "page": "/agents",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 320,
+   "page": "/data",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 320,
+   "page": "/calendar",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 320,
+   "page": "/playbook",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 320,
+   "page": "/strategies",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  },
+  {
+   "width": 320,
+   "page": "/settings",
+   "status": 200,
+   "overflow_px": 0,
+   "overflowing": [],
+   "js_errors": []
+  }
+ ],
+ "keyboard": [
+  {
+   "width": 1280,
+   "page": "/today",
+   "tab_presses": 25,
+   "distinct_focus_stops": 25,
+   "focused_while_invisible": 0,
+   "without_focus_ring": []
+  },
+  {
+   "width": 1280,
+   "page": "/charts/mtf?code=XAUUSD",
+   "tab_presses": 25,
+   "distinct_focus_stops": 19,
+   "focused_while_invisible": 0,
+   "without_focus_ring": []
+  },
+  {
+   "width": 390,
+   "page": "/today",
+   "tab_presses": 25,
+   "distinct_focus_stops": 20,
+   "focused_while_invisible": 0,
+   "without_focus_ring": []
+  },
+  {
+   "width": 390,
+   "page": "/charts/mtf?code=XAUUSD",
+   "tab_presses": 25,
+   "distinct_focus_stops": 19,
+   "focused_while_invisible": 0,
+   "without_focus_ring": []
+  },
+  {
+   "width": 320,
+   "page": "/today",
+   "tab_presses": 25,
+   "distinct_focus_stops": 21,
+   "focused_while_invisible": 0,
+   "without_focus_ring": []
+  },
+  {
+   "width": 320,
+   "page": "/charts/mtf?code=XAUUSD",
+   "tab_presses": 25,
+   "distinct_focus_stops": 19,
+   "focused_while_invisible": 0,
+   "without_focus_ring": []
+  }
+ ],
+ "axes": [
+  {
+   "width": 1280,
+   "page": "/charts?code=XAUUSD",
+   "price_labels": 8,
+   "time_labels": 5,
+   "ok": true
+  },
+  {
+   "width": 1280,
+   "page": "/charts/mtf?code=XAUUSD",
+   "price_labels": 19,
+   "time_labels": 11,
+   "ok": true
+  },
+  {
+   "width": 1280,
+   "page": "/charts/mtf?code=XAUUSD&m5=1",
+   "price_labels": 24,
+   "time_labels": 16,
+   "ok": true
+  },
+  {
+   "width": 390,
+   "page": "/charts?code=XAUUSD",
+   "price_labels": 7,
+   "time_labels": 3,
+   "ok": true
+  },
+  {
+   "width": 390,
+   "page": "/charts/mtf?code=XAUUSD",
+   "price_labels": 18,
+   "time_labels": 17,
+   "ok": true
+  },
+  {
+   "width": 390,
+   "page": "/charts/mtf?code=XAUUSD&m5=1",
+   "price_labels": 27,
+   "time_labels": 24,
+   "ok": true
+  },
+  {
+   "width": 320,
+   "page": "/charts?code=XAUUSD",
+   "price_labels": 7,
+   "time_labels": 2,
+   "ok": true
+  },
+  {
+   "width": 320,
+   "page": "/charts/mtf?code=XAUUSD",
+   "price_labels": 18,
+   "time_labels": 16,
+   "ok": true
+  },
+  {
+   "width": 320,
+   "page": "/charts/mtf?code=XAUUSD&m5=1",
+   "price_labels": 27,
+   "time_labels": 23,
+   "ok": true
+  }
+ ],
+ "offline": [
+  {
+   "width": 1280,
+   "shown_when_offline": true,
+   "text": "You are offline. Numbers on this page are the last ones received and are not updating.",
+   "chip": "Offline · last values",
+   "cleared_when_back": true
+  },
+  {
+   "width": 390,
+   "shown_when_offline": true,
+   "text": "You are offline. Numbers on this page are the last ones received and are not updating.",
+   "chip": "Offline · last values",
+   "cleared_when_back": true
+  },
+  {
+   "width": 320,
+   "shown_when_offline": true,
+   "text": "You are offline. Numbers on this page are the last ones received and are not updating.",
+   "chip": "Offline · last values",
+   "cleared_when_back": true
+  }
+ ],
+ "reach": [
+  {
+   "width": 1280,
+   "task": "chart from Today",
+   "actions": 1,
+   "via": {
+    "href": "/charts",
+    "text": "Charts"
+   },
+   "ok": true
+  },
+  {
+   "width": 1280,
+   "task": "feedback on a decision",
+   "actions": 2,
+   "via": "/charts/mtf?code=XAUUSD",
+   "ok": true
+  },
+  {
+   "width": 390,
+   "task": "chart from Today",
+   "actions": 1,
+   "via": {
+    "href": "/charts",
+    "text": "Charts"
+   },
+   "ok": true
+  },
+  {
+   "width": 390,
+   "task": "feedback on a decision",
+   "actions": 2,
+   "via": "/charts/mtf?code=XAUUSD",
+   "ok": true
+  },
+  {
+   "width": 320,
+   "task": "chart from Today",
+   "actions": 1,
+   "via": {
+    "href": "/charts",
+    "text": "Charts"
+   },
+   "ok": true
+  },
+  {
+   "width": 320,
+   "task": "feedback on a decision",
+   "actions": 2,
+   "via": "/charts/mtf?code=XAUUSD",
+   "ok": true
+  }
+ ],
+ "summary": {
+  "pages_checked": 39,
+  "pages_with_problems": 0,
+  "keyboard_ok": true,
+  "axes_ok": true,
+  "offline_ok": true,
+  "reach_ok": true
+ }
+}

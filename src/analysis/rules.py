@@ -16,7 +16,7 @@ from src.analysis.metrics import compute_daily_progress
 
 
 def load_rules(path: str) -> dict:
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         return yaml.safe_load(f)
 
 
@@ -79,6 +79,27 @@ def evaluate_trades(trades: list[dict], rules: dict) -> dict[str, list[dict]]:
                 })
         else:
             open_count -= 1
+
+    # Review A28: adding to a position that is already losing (averaging down). Stacking onto a winner is not
+    # flagged. "Losing" = the new entry is at a worse price than an earlier same-direction entry in the same
+    # market that was still open at that moment. Flag only: Kora never touches the position.
+    def _dir(t):
+        d = str(t.get("direction") or "").lower()
+        return {"long": "buy", "short": "sell"}.get(d, d)
+    for t in sorted_trades:
+        if t.get("open_price") is None:
+            continue
+        t0 = _parse(t["open_time"])
+        for u in sorted_trades:
+            if u is t or u.get("symbol") != t.get("symbol") or _dir(u) != _dir(t) or u.get("open_price") is None:
+                continue
+            if not (_parse(u["open_time"]) < t0 < _parse(u["close_time"])):
+                continue
+            worse = t["open_price"] < u["open_price"] if _dir(t) == "buy" else t["open_price"] > u["open_price"]
+            if worse:
+                flags[t["id"]].append({"rule_id": "added_to_loser",
+                                       "detail": f"Added at {t['open_price']} while a {_dir(t)} from {u['open_price']} was losing"})
+                break
 
     max_daily_loss_pct = risk_cfg["max_daily_loss_pct"]
     daily_progress = compute_daily_progress(sorted_trades)

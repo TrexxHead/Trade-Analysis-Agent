@@ -475,10 +475,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: cb4cc5e91ac4948c
-    rev: b14f75d
+    hash: 49df92ece50027d6
+    rev: e2f877b
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-19'
+    date: '2026-12-22'
 - id: S0.05
   stage: S0
   title: 'Baseline metrics: tests, costs, scan delay, storage, coverage, recovery (unknowns labelled)'
@@ -578,10 +578,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 9d496f1460ce298f
-    rev: b14f75d
+    hash: 12056425b7469690
+    rev: e2f877b
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-19'
+    date: '2026-12-22'
 - id: S0.09
   stage: S0
   title: Sanitized disposable fixtures that refuse Kora's real databases
@@ -809,8 +809,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 8ba160cd97616f9d
-    rev: c24c533
+    hash: 5977902d3080172b
+    rev: e2f877b
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-22'
 - id: S1.10
@@ -1147,10 +1147,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 92901408e63388c8
-    rev: b14f75d
+    hash: b71dfa8da0177f65
+    rev: e2f877b
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-19'
+    date: '2026-12-22'
 - id: S3.02
   stage: S3
   title: Conservative and alternative bounds for ambiguous bars
@@ -1846,10 +1846,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 13eb93e97bd1ace5
-    rev: b14f75d
+    hash: d57d7327891bc576
+    rev: e2f877b
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-19'
+    date: '2026-12-22'
 - id: S5.07
   stage: S5
   title: Run the study on available data and report honestly
@@ -2224,10 +2224,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 814be8934456cc0b
-    rev: b14f75d
+    hash: afc4f26766365129
+    rev: e2f877b
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-19'
+    date: '2026-12-22'
 - id: S7.03
   stage: S7
   title: Research additions
@@ -2340,20 +2340,23 @@ tasks:
   - tests/test_bench.py::test_committed_benchmark_has_every_measure
   - tests/test_bench.py::test_verdict_prefers_cheap_remedies_and_never_names_a_migration
   - docs/implementation/bench_load.md
+  - docs/implementation/bench_load_pc.md
+  - tests/test_bench.py::test_every_text_file_read_or_write_names_its_encoding
   paths:
   - scripts/bench_load.py
   - docs/implementation/bench_load.json
+  - docs/implementation/bench_load_pc.json
   claims:
     code: true
     tests: true
     integration: n/a
-    evidence: build container only; re-run on the PC
+    evidence: measured on the PC on 2026-12-22 (Windows, 2 CPUs; simulated candles, stand-in Atlas)
     release: n/a
   proof:
-    hash: acd2a9299aa4e1e7
-    rev: b14f75d
+    hash: 3e83f8158d15e392
+    rev: e2f877b
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-19'
+    date: '2026-12-22'
 - id: S7.08
   stage: S7
   title: Cost register
@@ -2372,8 +2375,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: eb03e7e275d865f0
-    rev: c24c533
+    hash: 60290b6792edb7a3
+    rev: e2f877b
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-22'
 - id: S7.09
@@ -2418,8 +2421,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: eb03e7e275d865f0
-    rev: c24c533
+    hash: 60290b6792edb7a3
+    rev: e2f877b
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-22'
 - id: X1
@@ -2547,10 +2550,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 5a9538723dfb9c2a
-    rev: b14f75d
+    hash: b99336ca91792d2c
+    rev: e2f877b
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-19'
+    date: '2026-12-22'
 - id: S8.02
   stage: S8
   title: Read-only boundary, migration safety, rollback
@@ -2619,8 +2622,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: eb03e7e275d865f0
-    rev: c24c533
+    hash: 60290b6792edb7a3
+    rev: e2f877b
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-22'
 - id: S8.05

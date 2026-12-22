@@ -121,7 +121,7 @@ def main():
         out.mkdir(exist_ok=True)
         path = out / f"rerun_sim_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.json"
         path.write_text(json.dumps({"engine_version": ENGINE_VERSION, "at": datetime.now(timezone.utc).isoformat(),
-                                    "rows": rows}, indent=1))
+                                    "rows": rows}, indent=1), encoding="utf-8")
         print(f"Saved {path}")
 
 

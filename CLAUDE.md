@@ -123,12 +123,13 @@ He pastes errors back verbatim, so read them carefully.
 
 ```bash
 pip install -r requirements.txt           # requirements-optional.txt has extras
-python3 -m pytest -q                      # 528 tests after the Dec 2026 brief (338 after Atlas), about 55 s
+python3 -m pytest -q                      # 529 tests after the Dec 2026 brief (338 after Atlas), about 55 s
 python3 scripts/run_dashboard.py --port 5000
 KORA_DATA_SOURCE=sim python3 scripts/run_kora.py   # sandbox: no MT5 here, use sim or the Deriv feed
 ```
 - MetaTrader5 is Windows-only. Code must import it lazily and degrade gracefully.
-- The PC is Windows: never import Unix-only modules (`resource`, `fcntl`, `pwd`...) at the top of a file
+- The PC is Windows: every text read/write names `encoding="utf-8"` (Windows defaults to cp1252; `tests/test_bench.py`
+  checks it). Never import Unix-only modules (`resource`, `fcntl`, `pwd`...) at the top of a file
   (`tests/test_bench.py` fails if one appears), and close SQLite connections before deleting temp folders.
 - SQLite allows one writer at a time. Never keep a write transaction open across long work (the lab, research,
   network calls): commit each ledger write. In Dec 2026 the lab's experiment ledger committed only at the end of a
@@ -609,7 +610,9 @@ The user's `.env` once had duplicate `MT5_PATH` lines, and the later, wrong one 
     balance deals, read-only), the opt-in `drawdown_pause_pct` (default 0 = off, set on Approvals with a reason,
     reason `RISK_DRAWDOWN_PAUSE`), the `added_to_loser` mistake (averaging down), and `DATA_ABNORMAL_BAR` (a finished
     bar far outside the market's own past ranges makes the decision WATCH). Tests: `tests/test_review_gaps.py`.
-- **Not done on the PC yet:** backup drill, `bench_load.py`, backfill, `rerun_sim.py`. Nothing in the brief was measured
+- **Not done on the PC yet:** backup drill, backfill, `rerun_sim.py`. `bench_load.py` ran on the PC on Dec 22
+  (`docs/implementation/bench_load_pc.md`: scans on time under load, 0 lock errors, p95 scan 2.46 s loaded vs 1.34 s
+  alone on 2 CPUs). PC runs now write to `data/bench/` (gitignored); `--evidence` writes the committed docs copy. Nothing in the brief was measured
   on his machine; never claim profitability, sync success or live evidence without measurements.
 
 ## 10. Open ideas / roadmap
@@ -635,7 +638,7 @@ The user's `.env` once had duplicate `MT5_PATH` lines, and the later, wrong one 
   id reuse broke a test once.
 
 ## 12. Testing conventions
-- Tests live in `tests/`: 528 passing after the Dec 2026 brief. The original 21 files (134 at d804147) were:
+- Tests live in `tests/`: 529 passing after the Dec 2026 brief. The original 21 files (134 at d804147) were:
   - test_accounts, test_analyst, test_autopilot, test_brief_extras, test_briefs, test_context_model
   - test_growth, test_journal_sheet, test_knowledge, test_model_d, test_notify, test_playbook
   - test_positions_bot, test_refinements, test_rules, test_small_account, test_source_switch

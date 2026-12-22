@@ -168,7 +168,7 @@ def snapshot(dbs: dict[str, Path] | None = None, out_root: Path | None = None, l
         man = {"created_at": _now().isoformat(), "label": label, "app_commit": _commit(), **versions(),
                "encrypted": bool(fer), "files": files,
                "note": None if fer else "NOT encrypted - set KORA_BACKUP_KEY before copying offsite"}
-        (tmp / MANIFEST).write_text(json.dumps(man, indent=2))
+        (tmp / MANIFEST).write_text(json.dumps(man, indent=2), encoding="utf-8")
         tmp.rename(dest)
     except Exception:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -181,7 +181,7 @@ def snapshot(dbs: dict[str, Path] | None = None, out_root: Path | None = None, l
             target = Path(off) / dest.name
             shutil.copytree(dest, target)
             man["offsite"] = str(target)
-        (dest / MANIFEST).write_text(json.dumps(man, indent=2))
+        (dest / MANIFEST).write_text(json.dumps(man, indent=2), encoding="utf-8")
     return dest
 
 
@@ -224,7 +224,7 @@ def verify(snap: Path, workdir: Path | None = None) -> dict:
     sample signal -> decision -> forward-outcome chain still joins. Writes the result into the manifest."""
     import tempfile
     snap = Path(snap)
-    man = json.loads((snap / MANIFEST).read_text())
+    man = json.loads((snap / MANIFEST).read_text(encoding="utf-8"))
     try:
         fer = _fernet() if man.get("encrypted") else None
     except BackupKeyError as e:
@@ -250,7 +250,7 @@ def verify(snap: Path, workdir: Path | None = None) -> dict:
             res["files"][name] = r
             res["ok"] = res["ok"] and r["ok"]
     man["verified"] = res
-    (snap / MANIFEST).write_text(json.dumps(man, indent=2))
+    (snap / MANIFEST).write_text(json.dumps(man, indent=2), encoding="utf-8")
     return res
 
 
@@ -286,7 +286,7 @@ def restore(snap: Path, to_dir: Path) -> dict:
         raise FileExistsError(f"{to_dir} isn't empty - restore only into a new, empty directory")
     if to_dir.resolve() == DATA.resolve():
         raise PermissionError("won't restore over the live data directory; stop Kora and swap files by hand")
-    man = json.loads((snap / MANIFEST).read_text())
+    man = json.loads((snap / MANIFEST).read_text(encoding="utf-8"))
     fer = _fernet() if man.get("encrypted") else None
     if man.get("encrypted") and not fer:
         raise RuntimeError("snapshot is encrypted but KORA_BACKUP_KEY isn't set")
@@ -334,10 +334,10 @@ def status(out_root: Path | None = None) -> dict:
     snaps = list_snapshots(out_root)
     if not snaps:
         return {"last": None, "age_h": None, "verified_at": None, "count": 0, "encrypted": None}
-    man = json.loads((snaps[-1] / MANIFEST).read_text())
+    man = json.loads((snaps[-1] / MANIFEST).read_text(encoding="utf-8"))
     ver = None
     for p in reversed(snaps):
-        m = json.loads((p / MANIFEST).read_text())
+        m = json.loads((p / MANIFEST).read_text(encoding="utf-8"))
         if (m.get("verified") or {}).get("ok"):
             ver = m["verified"]["checked_at"]
             break
@@ -359,7 +359,7 @@ def drill(snap: Path | None = None, out_root: Path | None = None, now: datetime 
     if snap is None and not snaps:
         return {"ok": False, "error": "no snapshots yet - run scripts/backup_kora.py --now first"}
     snap = Path(snap) if snap else snaps[-1]
-    man = json.loads((snap / MANIFEST).read_text())
+    man = json.loads((snap / MANIFEST).read_text(encoding="utf-8"))
     t0 = time.monotonic()
     work = Path(tempfile.mkdtemp(prefix="kora-drill-"))
     try:
@@ -385,7 +385,7 @@ def drill(snap: Path | None = None, out_root: Path | None = None, now: datetime 
                       else f"Newest snapshot was {age_h:g} h old, within the {RPO_LOCAL_H:g} h target.")
                    + f" The {RTO_H:g} h recovery target also covers stopping Kora and swapping files by hand (runbook)."}
     try:
-        (root / DRILL_FILE).write_text(json.dumps(out, indent=2))
+        (root / DRILL_FILE).write_text(json.dumps(out, indent=2), encoding="utf-8")
     except OSError:
         pass
     return out
@@ -394,6 +394,6 @@ def drill(snap: Path | None = None, out_root: Path | None = None, now: datetime 
 def last_drill(out_root: Path | None = None) -> dict | None:
     p = (Path(out_root) if out_root else DEFAULT_DIR) / DRILL_FILE
     try:
-        return json.loads(p.read_text())
+        return json.loads(p.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None

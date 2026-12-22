@@ -59,3 +59,27 @@ def test_no_unix_only_module_is_imported_at_the_top_of_any_script_or_module():
             for m in pat.finditer(f.read_text(encoding="utf-8")):
                 bad.append(f"{f}: {m.group(0)}")
     assert not bad, bad
+
+
+def test_every_text_file_read_or_write_names_its_encoding():
+    """Windows writes text as cp1252 unless told otherwise: bench_load.py crashed on the PC writing "≈" to its
+    report (Dec 2026), and config/rules.yaml (UTF-8) would read back garbled. Text I/O must say encoding="utf-8"."""
+    import ast
+    root = Path(__file__).resolve().parents[1]
+    allowed = {("src/ingest/mt5_snap.py", "read_text")}      # a status file the MT5 EA writes in the terminal's code page
+    bad = []
+    for path in list((root / "src").rglob("*.py")) + list((root / "scripts").rglob("*.py")):
+        rel = path.relative_to(root).as_posix()
+        for n in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not isinstance(n, ast.Call):
+                continue
+            name = n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", None)
+            kw = {k.arg for k in n.keywords}
+            if name in ("read_text", "write_text") and "encoding" not in kw and (rel, name) not in allowed:
+                bad.append(f"{rel}:{n.lineno} {name}")
+            elif name == "open" and isinstance(n.func, ast.Name) and "encoding" not in kw:
+                mode = n.args[1] if len(n.args) > 1 else next((k.value for k in n.keywords if k.arg == "mode"), None)
+                text = mode is None or (isinstance(mode, ast.Constant) and "b" not in str(mode.value))
+                if text:
+                    bad.append(f"{rel}:{n.lineno} open")
+    assert not bad, bad

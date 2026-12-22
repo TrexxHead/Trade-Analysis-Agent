@@ -174,7 +174,7 @@ def main() -> int:
         with tempfile.TemporaryDirectory() as td:
             r = run_case(Path(td), approved, adverse=adverse)
         res[r["case"]] = r
-        (out_dir / f"trace_{r['case']}.json").write_text(json.dumps(r, indent=2, default=str) + "\n")
+        (out_dir / f"trace_{r['case']}.json").write_text(json.dumps(r, indent=2, default=str) + "\n", encoding="utf-8")
     print(json.dumps({k: [s["step"] + ":" + str(s.get("status") or s.get("final_status") or "") for s in v["steps"]]
                       for k, v in res.items()}, indent=1))
     return 0

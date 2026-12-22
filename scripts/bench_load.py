@@ -11,7 +11,8 @@ Measures, for a baseline run (scanning alone) and a loaded run (everything at on
   * storage growth of the database files
   * feedback queue age (oldest item waiting) and Atlas spend estimate
 
-    python3 scripts/bench_load.py                  # about a minute; writes docs/implementation/bench_load.{md,json}
+    py -3.13 scripts/bench_load.py                 # about a minute; writes data/bench/bench_load.{md,json} (not in git)
+    python3 scripts/bench_load.py --evidence       # build container: writes docs/implementation/bench_load.{md,json}
     python3 scripts/bench_load.py --seconds 20 --no-write
 """
 from __future__ import annotations
@@ -329,6 +330,9 @@ def main():
     ap.add_argument("--seconds", type=float, default=30)
     ap.add_argument("--scan-every", type=float, default=5.0, help="compressed scan interval for the test (the real one is 15 min)")
     ap.add_argument("--no-write", action="store_true")
+    ap.add_argument("--evidence", action="store_true",
+                    help="write the committed copy in docs/implementation (default: data/bench, which git ignores, "
+                         "so a run on the PC never leaves a changed file that blocks update_kora.bat's git pull)")
     a = ap.parse_args()
     tmp = Path(tempfile.mkdtemp(prefix="kora-bench-"))
     os.environ["KORA_DB_PATH"] = str(tmp / "trades.db")
@@ -351,15 +355,18 @@ def main():
                "markets": MARKETS, "scan_every_s": a.scan_every, "baseline": base, "loaded": load,
                "verdict": verdict(base, load, a.scan_every),
                "limits": ["Simulated candles and a stand-in Atlas: real network latency and MT5 calls are not included.",
-                          "Run on the build container, not on your Windows PC: re-run there with "
-                          "py -3.13 scripts/bench_load.py for numbers that count."]}
+                          *([] if sys.platform == "win32" else
+                            ["Run on the build container, not on your Windows PC: re-run there with "
+                             "py -3.13 scripts/bench_load.py for numbers that count."])]}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print(json.dumps(rep, indent=2))
     if not a.no_write:
-        d = ROOT / "docs" / "implementation"
-        (d / "bench_load.json").write_text(json.dumps(rep, indent=2) + "\n")
-        (d / "bench_load.md").write_text(render(rep))
+        d = ROOT / "docs" / "implementation" if a.evidence else ROOT / "data" / "bench"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "bench_load.json").write_text(json.dumps(rep, indent=2) + "\n", encoding="utf-8")
+        (d / "bench_load.md").write_text(render(rep), encoding="utf-8")
+        print(f"Saved {d / 'bench_load.md'}", file=sys.stderr)
 
 
 def render(r: dict) -> str:

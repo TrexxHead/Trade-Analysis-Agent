@@ -16,7 +16,7 @@ from src.analysis.metrics import compute_daily_progress
 
 
 def load_rules(path: str) -> dict:
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         return yaml.safe_load(f)
 
 

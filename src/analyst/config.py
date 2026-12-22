@@ -68,7 +68,7 @@ def load_watchlist() -> dict:
     """The raw catalog file (name kept for backwards compatibility), cached until the file changes."""
     m = INSTRUMENTS_PATH.stat().st_mtime
     if _WL_CACHE.get("m") != m:
-        _WL_CACHE.update(m=m, data=yaml.safe_load(INSTRUMENTS_PATH.read_text()))
+        _WL_CACHE.update(m=m, data=yaml.safe_load(INSTRUMENTS_PATH.read_text(encoding="utf-8")))
     return copy.deepcopy(_WL_CACHE["data"])
 
 

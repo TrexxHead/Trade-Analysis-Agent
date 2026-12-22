@@ -82,7 +82,7 @@ def main(argv=None):
     md = MS.model_d(data["M15"], spread)
     res["model_d"] = md
     os.makedirs(os.path.dirname(OUT_JSON), exist_ok=True)
-    with open(OUT_JSON, "w") as fh:
+    with open(OUT_JSON, "w", encoding="utf-8") as fh:
         json.dump(res, fh, indent=1, default=str)
     print("\n".join(summary_lines(res, md)))
     return 0

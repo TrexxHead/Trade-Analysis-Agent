@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import sqlite3
 import sys
 import traceback
 import uuid
@@ -63,6 +64,32 @@ class KoraService:
         self.last_calendar: datetime | None = None
         self.calendar: list[dict] = kv_get(self.conn, "calendar", []) or []
         self.day_open: dict[str, float] = {}
+        self._db_busy_since: datetime | None = None
+        self._db_busy_said: datetime | None = None
+
+    # ------------------------------------------------------------------ database busy
+    def _db_busy(self, e: Exception) -> bool:
+        """Another writer held the database past the 15 s wait. Say so in one line a minute (not a traceback every
+        tick) and carry on: the loop retries, and the Telegram thread keeps answering. False = not a lock error."""
+        msg = str(e).lower()
+        if "locked" not in msg and "busy" not in msg:
+            return False
+        t = now()
+        if self._db_busy_since is None:
+            self._db_busy_since = t
+        if self._db_busy_said is None or (t - self._db_busy_said).total_seconds() >= 60:
+            self._db_busy_said = t
+            mins = (t - self._db_busy_since).total_seconds() / 60
+            print(f"{t:%H:%M:%S} database busy for {mins:.0f} min: another program is writing to data/trades.db "
+                  "(a second Kora window, a script, or a long job). Retrying; close any extra Kora windows.",
+                  file=sys.stderr)
+        return True
+
+    def _db_ok(self) -> None:
+        if self._db_busy_since is not None:
+            mins = (now() - self._db_busy_since).total_seconds() / 60
+            print(f"{now():%H:%M:%S} database free again after {mins:.1f} min.", file=sys.stderr)
+            self._db_busy_since = self._db_busy_said = None
 
     # ------------------------------------------------------------------ feed
     def write_feed(self):
@@ -1285,7 +1312,12 @@ class KoraService:
         try:
             while True:
                 try:
-                    self.write_feed()
+                    try:
+                        self.write_feed()
+                        self._db_ok()
+                    except sqlite3.OperationalError as e:
+                        if not self._db_busy(e):
+                            raise
                     ctl = self.control()
                     if not self.last_calendar or now() - self.last_calendar > CALENDAR_REFRESH:
                         await self.refresh_calendar()
@@ -1329,6 +1361,9 @@ class KoraService:
                         # runs beside the loop, so prices, positions and alerts keep flowing during long research
                         self._refining = True
                         asyncio.get_running_loop().run_in_executor(None, self._refine_bg)
+                except sqlite3.OperationalError as e:
+                    if not self._db_busy(e):
+                        traceback.print_exc()
                 except Exception:
                     traceback.print_exc()
                 tick += 1

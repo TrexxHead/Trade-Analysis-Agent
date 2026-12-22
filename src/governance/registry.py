@@ -40,6 +40,7 @@ def see_version(conn, version_id: str | None, setup: str, rules=None, now: datet
     if cur.rowcount == 0:
         conn.execute("INSERT OR IGNORE INTO gov_strategy_versions (version_id, setup, rules_json, first_seen_at, last_seen_at) "
                      "VALUES (?, ?, ?, ?, ?)", (version_id, setup, json.dumps(rules, default=str, sort_keys=True), t, t))
+    conn.commit()
 
 
 def versions(conn, setup: str | None = None, limit: int = 200) -> list[dict]:

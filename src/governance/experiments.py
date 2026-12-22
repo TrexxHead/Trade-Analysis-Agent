@@ -86,6 +86,7 @@ def start_run(conn, kind: str, code: str | None, tf: str | None, *, seed=None, b
                  "windows_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                  (rid, kind, code, tf, _now(now), seed, bars, dataset, ENGINE_VERSION, json.dumps(costs, default=str),
                   json.dumps(windows, default=str)))
+    conn.commit()   # never leave a write open: a lab run lasts minutes and SQLite allows one writer at a time
     return rid
 
 
@@ -112,6 +113,7 @@ def record(conn, run_id: str, *, family, params: dict, origin: str | None, stage
                   param_hash(params), origin, stage, status, json.dumps(reasons or []),
                   json.dumps({k: _brief(v) for k, v in (results or {}).items()}, default=str),
                   json.dumps({k: v for k, v in params.items() if not str(k).startswith("_")}, default=str) if keep else None))
+    conn.commit()
 
 
 def holdout_look(conn, run_id: str | None, code: str, tf: str, family, params: dict, window_from: str, window_to: str,
@@ -123,6 +125,7 @@ def holdout_look(conn, run_id: str | None, code: str, tf: str, family, params: d
                          "AND window_from <= ? AND window_to >= ?", (code, tf, fam, window_to, window_from)).fetchone()[0]
     conn.execute("INSERT INTO exp_holdout_log (at, run_id, code, tf, family, param_hash, window_from, window_to, prior_looks) "
                  "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (_now(now), run_id, code, tf, fam, param_hash(params), window_from, window_to, prior))
+    conn.commit()
     return prior
 
 

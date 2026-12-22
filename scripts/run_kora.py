@@ -18,6 +18,11 @@ load_dotenv()
 from src.analyst.service import KoraService  # noqa: E402
 
 if __name__ == "__main__":
+    from src.ops import instance
+    _held = instance.claim()
+    if _held is None:
+        raise SystemExit("Kora is already running on this PC (another window, or the log-in autostart). "
+                         "Close the extra window: two copies fight over the database and the Telegram bot.")
     try:
         asyncio.run(KoraService().run())
     except KeyboardInterrupt:

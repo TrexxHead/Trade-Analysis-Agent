@@ -29,21 +29,12 @@
     clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2600);
   };
 
-  // ---- avatar moods (mouth path + eyebrow offset), overrides last 3.2s
-  const MOODS = {   // mouth shapes in the 200-unit avatar space; b = brow lift
-    content: { d: 'M88 137 Q100 149 112 137 Q100 142 88 137 Z', b: '0px' },
-    joy: { d: 'M85 135 Q100 156 115 135 Q100 140 85 135 Z', b: '-4px' },
-    neutral: { d: 'M90 140 Q100 143 110 140 Q100 141.6 90 140 Z', b: '0px' },
-    concerned: { d: 'M90 142 Q100 137.5 110 142 Q100 139.8 90 142 Z', b: '3px' },
-    sad: { d: 'M89 144 Q100 136 111 144 Q100 139.5 89 144 Z', b: '4px' },
-  };
+  // ---- avatar moods: shown as the glow around Kora's ring (kora.css [data-mood]); a mood set by an event lasts 3.2s
+  const MOODS = ['content', 'joy', 'neutral', 'concerned', 'sad'];
   let baseMood = K.mood || 'content', moodT;
   const applyMood = (m) => {
     const av = $('#kora-avatar'); if (!av) return;
-    const s = MOODS[m] || MOODS.content;
-    const mouth = $('.av-mouth', av), brows = $('.av-brows', av);
-    mouth.setAttribute('d', s.d);
-    brows.style.transform = `translateY(${s.b})`;
+    av.dataset.mood = MOODS.includes(m) ? m : 'content';
     av.classList.toggle('joy', m === 'joy');
   };
   K.setMood = (m) => { applyMood(m); clearTimeout(moodT); moodT = setTimeout(() => applyMood(baseMood), 3200); };

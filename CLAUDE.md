@@ -123,7 +123,7 @@ He pastes errors back verbatim, so read them carefully.
 
 ```bash
 pip install -r requirements.txt           # requirements-optional.txt has extras
-python3 -m pytest -q                      # 548 tests after the Dec 31 feed/markets draft (529 after the brief), about 75 s
+python3 -m pytest -q                      # 550 tests after the Dec 31 brand update (529 after the brief), about 75 s
 python3 scripts/run_dashboard.py --port 5000
 KORA_DATA_SOURCE=sim python3 scripts/run_kora.py   # sandbox: no MT5 here, use sim or the Deriv feed
 ```
@@ -423,8 +423,14 @@ forward-tested.
   - Live and demo trades are badged.
 - **Kaizen growth engine** (`growth.py`, `memory.py`, `coach.py`, `knowledge.py`): Kora learns from each trade, the
   journal, the user's habits and chats. The growth is visible across the platform (`/growth`, briefs, the weekly recap).
-- **Kora's character:** a high-quality SVG avatar, dark-skinned, welcoming and attractive, inspired by a
-  Kim Possible-style look. She has an animated mood avatar.
+- **Kora's character:** dark-skinned, welcoming and attractive. Since Dec 31, 2026 her avatar is the user's own
+  portrait image (`static/brand/kora-avatar-256.webp`, 512 px PNG for Telegram's BotFather), drawn by
+  `_kora_avatar.html` everywhere (sidebar, chart button, chat). Her mood shows as the glow around the ring
+  (`#kora-avatar[data-mood]`: content/joy mint, concerned amber, sad red); the old SVG face with animated mouth is gone.
+- **Brand (Dec 31, 2026):** "KORA TRADING" logo from the user (mint `#33d9b7`, teal `#0f8778`, navy `#08101f`; CSS
+  `--brand`, `--brand-deep`, `--brand-navy`). `static/brand/`: logo, wordmark (sidebar), K mark; app icons and
+  `favicon-32.png` are the K on navy. Page titles and the PWA say "Kora Trading". The UI accent (lime `--g`, also used
+  for gains) was left as it was.
   - **Voice:** brutally honest, a risk-taker like the user, and directs him to scalps vs swings.
   - **Rules:** aims for 2:1 and follows Kaizen.
   - **Style module:** `style.py`.
@@ -669,7 +675,7 @@ The user's `.env` once had duplicate `MT5_PATH` lines, and the later, wrong one 
   id reuse broke a test once.
 
 ## 12. Testing conventions
-- Tests live in `tests/`: 548 passing after the Dec 31 feed/markets draft (529 after the Dec 2026 brief). The original 21 files (134 at d804147) were:
+- Tests live in `tests/`: 550 passing after the Dec 31 brand update (529 after the Dec 2026 brief). The original 21 files (134 at d804147) were:
   - test_accounts, test_analyst, test_autopilot, test_brief_extras, test_briefs, test_context_model
   - test_growth, test_journal_sheet, test_knowledge, test_model_d, test_notify, test_playbook
   - test_positions_bot, test_refinements, test_rules, test_small_account, test_source_switch

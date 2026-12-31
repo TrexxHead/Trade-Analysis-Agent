@@ -2325,8 +2325,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 9f7553bf89d99c14
-    rev: 796f6f5
+    hash: 40ce42a9064380b4
+    rev: 217e295
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-31'
 - id: S7.07
@@ -2375,8 +2375,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 51219428b6b06fb0
-    rev: 796f6f5
+    hash: 04b5d4d8f02b03e2
+    rev: 217e295
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-31'
 - id: S7.09
@@ -2421,8 +2421,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 51219428b6b06fb0
-    rev: 796f6f5
+    hash: 04b5d4d8f02b03e2
+    rev: 217e295
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-31'
 - id: X1
@@ -2519,10 +2519,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: ee301531e4f4897b
-    rev: b14f75d
+    hash: bc42e3f082ace130
+    rev: 217e295
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-19'
+    date: '2026-12-31'
 - id: S8.01
   stage: S8
   title: Successful and adverse decision traces saved
@@ -2622,8 +2622,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 51219428b6b06fb0
-    rev: 796f6f5
+    hash: 04b5d4d8f02b03e2
+    rev: 217e295
     env: Linux sandbox, Python 3.13.18
     date: '2026-12-31'
 - id: S8.05

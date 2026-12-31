@@ -20,8 +20,8 @@ A stage can have finished code and still be waiting for forward data. When a pro
 ```
 Tasks: 95 · requirements: 87 · excluded (separate): 0
 By state: BLOCKED 1 · AWAITING EVIDENCE 2 · VERIFIED 92
-Verified (effective, stale proofs excluded): 92/95 (96.8%)
-Structure OK: no missing IDs, cycles, false completions or stale proofs.
+Verified (effective, stale proofs excluded): 90/95 (94.7%)
+Stale proofs: S7.06, X4
 ```
 <!-- tracker:end -->
 
@@ -76,7 +76,7 @@ Each line maps to tasks in `tasks.yaml`. A line is ticked here only when all of 
 - [ ] Test both external inboxes, duplicate prevention, conflict handling, outages and restore. Verify each destination separately. *(S6.06–S6.08)*
 
 **S7 | Product and infrastructure**
-- [x] Verify desktop and mobile flows, alert consistency, clear blockers and distinction between actual and hypothetical positions. *(S7.01–S7.06)*
+- [ ] Verify desktop and mobile flows, alert consistency, clear blockers and distinction between actual and hypothetical positions. *(S7.01–S7.06)*
 - [x] Measure resource contention, backup recovery, scan delay and ongoing costs under simultaneous workloads. *(S7.07–S7.09)*
 
 **S8 | Final reconciliation**

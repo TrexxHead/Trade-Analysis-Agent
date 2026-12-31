@@ -25,6 +25,9 @@ DEFAULT_SETTINGS = {
     "rest_days": [6],             # no briefs at all on these weekdays (0 = Monday ... 6 = Sunday)
     "llm_narratives": False,      # write a "Kora's take" paragraph per breakdown via Claude (costs API tokens)
     "watchlist": None,            # list of codes; None = config default_watchlist
+    "market_lists": {},
+    "all_markets_history": True,           # your saved lists of markets {name: [codes]} (Markets page)
+    "scan_list": None,            # which list Kora scans and alerts on; None = the watchlist
     "custom_instruments": [],     # user-added instruments (same fields as the catalog)
     "setups_off": {},
     "risk_pct": 1.0,              # % of equity to risk per trade when Kora sizes a plan
@@ -88,11 +91,42 @@ def _symbol_specs() -> dict:
         return {}
 
 
+_DERIV_CACHE: dict = {}
+
+
+def _deriv_extra(core: list[dict]) -> list[dict]:
+    """Every other Deriv market (src/ingest/catalog.py), cached for a minute: the catalogue is read on every request."""
+    import time
+    if _DERIV_CACHE.get("at", 0) > time.monotonic() - 60 and _DERIV_CACHE.get("n") == len(core):
+        return [dict(m, currencies=list(m.get("currencies") or [])) for m in _DERIV_CACHE["items"]]
+    try:
+        from src.ingest import catalog as DC
+        conn = None
+        try:
+            from src.store.db import kora_connection
+            conn = kora_connection()
+        except Exception:
+            pass
+        try:
+            items, groups = DC.extra(core, conn), DC.groups(core)
+        finally:
+            if conn is not None:
+                conn.close()
+    except Exception:
+        items, groups = [], {}
+    _DERIV_CACHE.update(at=time.monotonic(), n=len(core), items=items, groups=groups)
+    return [dict(m, currencies=list(m.get("currencies") or [])) for m in items]
+
+
 def catalog(settings: dict | None = None) -> list[dict]:
     specs = _symbol_specs()
     items = []
-    for m in load_watchlist()["instruments"]:
+    core = load_watchlist()["instruments"]
+    extra = _deriv_extra(core)
+    groups = _DERIV_CACHE.get("groups") or {}
+    for m in core + extra:
         s = specs.get(m["code"]) or {}
+        m = {**m, "group": m.get("group") or groups.get(m["code"]) or m.get("kind") or "Other"}
         # the broker's own precision (read from MT5) wins over the config default
         items.append({**m, "digits": s["digits"]} if s.get("digits") is not None else dict(m))
     settings = settings if settings is not None else _conn_settings()
@@ -105,12 +139,33 @@ def catalog(settings: dict | None = None) -> list[dict]:
     return items
 
 
-def watchlist_codes(settings: dict | None = None) -> list[str]:
+def base_watchlist(settings: dict | None = None) -> list[str]:
+    """Your Watchlist itself (not a saved list)."""
     settings = settings if settings is not None else _conn_settings()
     wl = (settings or {}).get("watchlist")
     if wl is None:
         wl = load_watchlist().get("default_watchlist") or [m["code"] for m in load_watchlist()["instruments"]]
     return list(wl)
+
+
+def active_list(settings: dict | None = None) -> str | None:
+    """The name of the saved list Kora is scanning, or None when she scans the Watchlist."""
+    settings = settings if settings is not None else _conn_settings()
+    name = (settings or {}).get("scan_list")
+    return name if name and name in ((settings or {}).get("market_lists") or {}) else None
+
+
+def watchlist_codes(settings: dict | None = None) -> list[str]:
+    """The markets Kora scans, alerts on and briefs you about: your Watchlist, or the saved list you switched to.
+    Every other market stays available for charts, history and research."""
+    settings = settings if settings is not None else _conn_settings()
+    name = active_list(settings)
+    if name:
+        return list((settings or {}).get("market_lists", {}).get(name) or [])
+    return base_watchlist(settings)
+
+
+scan_codes = watchlist_codes
 
 
 def instruments(include_disabled: bool = True, settings: dict | None = None) -> list[dict]:
@@ -122,6 +177,17 @@ def instruments(include_disabled: bool = True, settings: dict | None = None) -> 
         return items
     by = {m["code"]: m for m in items}
     return [by[c] for c in watchlist_codes(settings) if c in by]
+
+
+def in_view(settings: dict | None = None, quoted=None) -> list[dict]:
+    """The markets the Scanner and Data health list: your core catalogue (config/instruments.yaml and custom ones)
+    plus any added Deriv market you put in a list or that has a price. The other ~70 stay one click away on the
+    Markets page instead of filling these pages with idle rows."""
+    settings = settings if settings is not None else _conn_settings()
+    used = set(base_watchlist(settings)) | set(watchlist_codes(settings)) | set(quoted or ())
+    for codes in ((settings or {}).get("market_lists") or {}).values():
+        used |= set(codes or [])
+    return [m for m in catalog(settings) if not m.get("auto") or m["code"] in used]
 
 
 def by_code() -> dict[str, dict]:

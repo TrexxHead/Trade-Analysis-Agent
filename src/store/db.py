@@ -457,8 +457,19 @@ def analyses_between(conn, code: str, start: str, end: str) -> list[dict]:
     return [{"_id": r["id"], "_created_at": r["created_at"], **json.loads(r["report_json"])} for r in rows]
 
 
-def prune_analyses(conn, keep_days: int = 30) -> None:
-    conn.execute("DELETE FROM analyses WHERE created_at < datetime('now', ?)", (f"-{keep_days} days",))
+def prune_analyses(conn, keep_days: int = 30, full_days: int = 3) -> None:
+    """Analyses are a working log (about 15 kB per market per scan; the evidence lives in kora_plans and the gov_*
+    tables). Keep every scan for `full_days`, then the first scan of each hour per market, and drop everything after
+    `keep_days`. A scan that a recorded plan or decision points at is always kept."""
+    now = datetime.now(timezone.utc)
+    conn.execute("DELETE FROM analyses WHERE created_at < ?", ((now - timedelta(days=keep_days)).isoformat(),))
+    cut = (now - timedelta(days=full_days)).isoformat()
+    keep_refs = []
+    for table in ("kora_plans", "decisions"):
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone():
+            keep_refs.append(f"AND id NOT IN (SELECT analysis_id FROM {table} WHERE analysis_id IS NOT NULL)")
+    conn.execute("DELETE FROM analyses WHERE created_at < ? AND id NOT IN (SELECT MIN(id) FROM analyses WHERE created_at < ? "
+                 "GROUP BY code, substr(created_at, 1, 13)) " + " ".join(keep_refs), (cut, cut))
     conn.commit()
 
 

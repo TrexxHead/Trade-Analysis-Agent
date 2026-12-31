@@ -23,6 +23,12 @@ from src.ingest.metatrader import TIMEFRAME_MAP
 from src.live import sim
 
 
+def _live(source, instruments: list[dict]) -> list[dict]:
+    """The instruments that need live prices right now (source.live is a set of codes; None = all of them)."""
+    live = getattr(source, "live", None)
+    return list(instruments) if live is None else [m for m in instruments if m["code"] in live]
+
+
 def _iso(t) -> str:
     if isinstance(t, str):
         return t
@@ -33,6 +39,10 @@ def _iso(t) -> str:
 
 class MetaApiSource:
     name = "metaapi"
+    live = None
+
+    def set_live(self, codes) -> None:
+        self.live = set(codes) if codes is not None else None
 
     def __init__(self, instruments: list[dict]):
         self.instruments = instruments
@@ -107,6 +117,10 @@ class MetaApiSource:
 
 class SimSource:
     name = "sim"
+    live = None
+
+    def set_live(self, codes) -> None:
+        self.live = set(codes) if codes is not None else None
 
     def __init__(self, instruments: list[dict]):
         self.instruments = instruments
@@ -197,11 +211,17 @@ class MT5Source:
         self.by_symbol = {m["symbol"]: m for m in instruments}
         self.latency_ms: float | None = None
         self.errors: dict[str, str] = {}
+        self.live: set[str] | None = None        # codes read every tick; None = the whole catalogue
+        self.specs: dict = {}
+        self.day_opens: dict = {}
+
+    def set_live(self, codes) -> None:
+        self.live = set(codes) if codes is not None else None
 
     async def start(self):
         from src.ingest import mt5_local
         mt5_local.connect()
-        for m in self.instruments:
+        for m in _live(self, self.instruments):
             try:
                 mt5_local.ensure_symbol(m["symbol"])
             except Exception as e:
@@ -214,9 +234,14 @@ class MT5Source:
             raise RuntimeError(h.get("error") or "The MT5 terminal isn't responding")
         t0 = time.perf_counter()
         today = datetime.now(timezone.utc).date().isoformat()
+        live = _live(self, self.instruments)
         if getattr(self, "_specs_day", None) != today:  # refresh specs + day opens once a day (and at start)
             self.specs, self.day_opens = {}, {}
-            for m in self.instruments:
+            self._specs_day = today
+        tries = self.__dict__.setdefault("_spec_tries", {})
+        for m in live:                                   # a market that just joined the live set gets its spec now
+            if m["code"] not in self.specs and time.monotonic() - tries.get(m["code"], -1e9) >= 300:
+                tries[m["code"]] = time.monotonic()
                 try:
                     mt5_local.ensure_symbol(m["symbol"])
                     self.specs[m["code"]] = mt5_local.symbol_spec(m["symbol"])
@@ -224,9 +249,8 @@ class MT5Source:
                     self.errors.pop(m["code"], None)
                 except Exception as e:
                     self.errors[m["code"]] = str(e)
-            self._specs_day = today
         quotes = {}
-        for m in self.instruments:
+        for m in live:
             if m["code"] in self.errors and "not found" in self.errors[m["code"]]:
                 continue
             q = mt5_local.tick(m["symbol"])
@@ -242,7 +266,8 @@ class MT5Source:
 
     async def candles(self, symbol: str, tf: str, count: int, end: datetime | None = None) -> list[dict]:
         from src.ingest import mt5_local
-        return mt5_local.candles(symbol, tf, count, end)
+        # in a worker thread, so a long history download never freezes the 2 s price feed
+        return await asyncio.to_thread(mt5_local.candles, symbol, tf, count, end)
 
     def margin_per_lot(self, symbol: str, direction: str, price: float) -> float | None:
         from src.ingest import mt5_local
@@ -279,6 +304,27 @@ class DerivSource:
         self.pending: dict[int, asyncio.Future] = {}
         self.req = 0
         self.reader = None
+        self.live: set[str] | None = None        # codes with a tick stream; None = every catalogue market
+        self._subscribed: set[str] = set()
+
+    def set_live(self, codes) -> None:
+        self.live = set(codes) if codes is not None else None
+
+    async def apply_live(self) -> None:
+        """Stream ticks only for the live set: each stream is about 1 message a second, so all 95 Deriv markets would
+        cost around 1.5 GB a day. Re-subscribes only when the set changed."""
+        want = {m["code"] for m in _live(self, self.instruments)}
+        if want == self._subscribed or self.ws is None:
+            return
+        await self.ws.send(json.dumps({"forget_all": "ticks"}))
+        self.ticks = {k: v for k, v in self.ticks.items() if (self.by_deriv.get(k) or {}).get("code") in want}
+        await self._subscribe(want)
+
+    async def _subscribe(self, codes: set[str]) -> None:
+        for m in self.instruments:
+            if m["code"] in codes:
+                await self.ws.send(json.dumps({"ticks": m["deriv_symbol"], "subscribe": 1}))
+        self._subscribed = set(codes)
 
     async def start(self):
         await self._connect()
@@ -297,8 +343,7 @@ class DerivSource:
         else:
             raise RuntimeError(f"Couldn't reach Deriv's public feed: {last}")
         self.reader = asyncio.create_task(self._read())
-        for m in self.instruments:
-            await self.ws.send(json.dumps({"ticks": m["deriv_symbol"], "subscribe": 1}))
+        await self._subscribe({m["code"] for m in _live(self, self.instruments)})
 
     async def _read(self):
         try:

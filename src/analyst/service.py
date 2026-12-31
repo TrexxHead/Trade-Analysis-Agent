@@ -58,6 +58,11 @@ class KoraService:
         self.wl = load_watchlist()
         self.all_instruments = instruments()
         self.source = make_source(self.all_instruments)
+        self._last_feed = 0.0
+        try:
+            self.source.set_live(self.live_codes())
+        except Exception:
+            traceback.print_exc()
         self._mt5_down_since = None
         self.started_at = now()
         self.last_cycle: datetime | None = None
@@ -66,6 +71,58 @@ class KoraService:
         self.day_open: dict[str, float] = {}
         self._db_busy_since: datetime | None = None
         self._db_busy_said: datetime | None = None
+
+    # ------------------------------------------------------------------ live set
+    CHART_VIEW_MIN = 15
+
+    def live_codes(self) -> set[str]:
+        """Markets that need a live price: the ones Kora scans, your open positions (live and demo), open paper
+        trades, your active line alerts, and any chart opened in the hub in the last 15 minutes. Every other market
+        stays fully available (charts, history, research) without streaming prices nobody is looking at."""
+        from src.analyst.config import scan_codes
+        codes = set(scan_codes(get_settings(self.conn)))
+        try:
+            from src.store import accounts as ACC
+            codes |= {p.get("code") for p in ACC.all_positions(self.conn) if p.get("code")}
+        except Exception:
+            pass
+        try:
+            codes |= {r[0] for r in self.conn.execute("SELECT DISTINCT code FROM paper_trades WHERE status IN ('pending', 'open')")}
+        except Exception:
+            pass
+        try:
+            from src.analyst import line_alerts as LA
+            codes |= {a["code"] for a in LA.listing(self.conn) if a.get("status") == "active"}
+        except Exception:
+            pass
+        cut = now() - timedelta(minutes=self.CHART_VIEW_MIN)
+        for code, at in (kv_get(self.conn, "chart_views", {}) or {}).items():
+            try:
+                if datetime.fromisoformat(at) >= cut:
+                    codes.add(code)
+            except (TypeError, ValueError):
+                pass
+        known = {m["code"] for m in self.all_instruments}
+        return {c for c in codes if c in known}
+
+    async def refresh_live(self) -> None:
+        try:
+            self.source.set_live(self.live_codes())
+            if hasattr(self.source, "apply_live"):
+                await self.source.apply_live()
+        except Exception:
+            traceback.print_exc()
+
+    async def breathe(self) -> None:
+        """Called between markets during a scan: keeps prices flowing (and the Deriv socket read) while a long scan
+        runs, instead of freezing the hub until the scan ends."""
+        import time as _t
+        if _t.monotonic() - self._last_feed >= FEED_SECONDS:
+            try:
+                self.write_feed()
+            except Exception:
+                pass
+        await asyncio.sleep(0)
 
     # ------------------------------------------------------------------ database busy
     def _db_busy(self, e: Exception) -> bool:
@@ -93,6 +150,8 @@ class KoraService:
 
     # ------------------------------------------------------------------ feed
     def write_feed(self):
+        import time as _t
+        self._last_feed = _t.monotonic()
         try:
             snap = self.source.snapshot()
         except Exception as e:
@@ -337,10 +396,18 @@ class KoraService:
         sem = asyncio.Semaphore(4)
         out: dict[str, dict[str, list[dict]]] = {m["code"]: {} for m in active}
 
+        from src.ingest import history as HIST
+        src_name = self.source.name if self.source.name in ("mt5", "deriv") else None
+        moved = self.__dict__.setdefault("_bars_moved", {"downloaded": 0, "requests": 0})
+
         async def one(m, tf, n):
             async with sem:
-                try:
-                    out[m["code"]][tf] = await self.source.candles(m["symbol"], tf, n)
+                try:      # stored bars first, then only the new ones from the feed (src/ingest/history.py)
+                    bars, info = await HIST.get(src_name, m["code"], tf, n,
+                                                lambda k: self.source.candles(m["symbol"], tf, k))
+                    out[m["code"]][tf] = bars
+                    moved["downloaded"] += info["downloaded"]
+                    moved["requests"] += 1
                 except Exception as e:
                     self.source.errors[m["code"]] = f"{tf} candles failed: {e}"
 
@@ -363,15 +430,7 @@ class KoraService:
                 tfs[tf] = max(tfs.get(tf, 0), n)
             jobs += [one(m, tf, n) for tf, n in tfs.items()]
         await asyncio.gather(*jobs)
-        if self.source.name in ("mt5", "deriv"):
-            try:
-                from src.store import candles as CS
-                for m in active:
-                    for tf, c in (out.get(m["code"]) or {}).items():
-                        CS.save(self.source.name, m["code"], tf, c[-400:])
-            except Exception as e:
-                print(f"candle store write failed: {e}", file=sys.stderr)
-        return out
+        return out          # every download was already saved to the candle store by HIST.get
 
     async def agent_reviews(self, rep: dict, meta: dict, bars: dict, settings: dict) -> None:
         """Atlas's independent review of this market's setup, if it qualifies (src/agents/orchestrator.py). Runs in a
@@ -518,6 +577,7 @@ class KoraService:
         self._pending_alerts = []
         setups_off = settings.get("setups_off") or {}
         for m in active:
+            await self.breathe()
             code = m["code"]
             m = {**m, "setups_off": setups_off.get(code, [])}
             try:
@@ -599,8 +659,10 @@ class KoraService:
                      f"{n_setups} actionable setup(s) at ≥55% confidence." +
                      (f" Errors: {'; '.join(errors[:3])}" if errors else "") +
                      ("" if state == "RUNNING" else " Alerts muted (Kora paused)."))
+        moved = self.__dict__.pop("_bars_moved", None) or {}
         kv_set(self.conn, "last_cycle", {"id": cycle_id, "at": now().isoformat(), "seconds": secs,
-                                         "instruments": len(reports), "setups": n_setups, "errors": errors})
+                                         "instruments": len(reports), "setups": n_setups, "errors": errors,
+                                         "bars_downloaded": moved.get("downloaded"), "candle_requests": moved.get("requests")})
         self.last_cycle = now()
         self.governance_sweep(cycle_id, reports, secs)
         prune_analyses(self.conn)
@@ -905,6 +967,8 @@ class KoraService:
     async def _switch_to(self, name: str, why: str):
         from src.live.sources import DerivSource, MT5Source
         new = MT5Source(self.all_instruments) if name == "mt5" else DerivSource(self.all_instruments)
+        if hasattr(new, "set_live"):
+            new.set_live(getattr(self.source, "live", None))
         await new.start()
         old, self.source = self.source, new
         try:
@@ -1248,6 +1312,19 @@ class KoraService:
             self.conn.commit()
             print("Calibration was trained on simulated data - cleared. Run scripts/train_kora.py on real history.")
 
+    def sweep_markets(self) -> None:
+        """Keep H1/H4/D1 of all ~95 Deriv markets in the candle store (src/ingest/allmarkets.py), so any market's chart
+        and research are ready without streaming its price. Off in the sandbox (sim) or with all_markets_history off."""
+        if self.source.name == "sim" or not get_settings(self.conn).get("all_markets_history", True):
+            return
+        try:
+            if getattr(self, "_sweep", None) is None:
+                from src.ingest import allmarkets as AM
+                self._sweep = AM.Sweep(self.all_instruments)
+            self._sweep.kick(self.conn)
+        except Exception:
+            traceback.print_exc()
+
     def sync_history(self, days: int = 30):
         """Mirror closed trades from the MT5 terminal into the trades table."""
         if self.source.name != "mt5":
@@ -1306,7 +1383,7 @@ class KoraService:
         if not kv_get(self.conn, "agent_control"):
             kv_set(self.conn, "agent_control", {"state": "RUNNING", "run_now": False})
         add_decision(self.conn, f"START — Kora service online ({self.source.name})", "b",
-                     f"Watching {len(self.all_instruments)} instruments. Live feed every {FEED_SECONDS:.0f}s; "
+                     f"Scanning {len(self.wl_codes(get_settings(self.conn)))} markets ({len(self.all_instruments)} in the catalogue). Live feed every {FEED_SECONDS:.0f}s; "
                      f"analysis every {get_settings(self.conn)['interval_minutes']} min. Analysis only - no orders are ever placed.")
         tick = 0
         try:
@@ -1327,6 +1404,7 @@ class KoraService:
                             kv_set(self.conn, "agent_control", {**ctl, "run_now": False})
                         await self.cycle(ctl["state"])
                     if tick % 30 == 0:  # ~every minute
+                        await self.refresh_live()
                         await self.maybe_switch_source()
                         try:
                             from src.analyst import journal as JR
@@ -1347,6 +1425,8 @@ class KoraService:
                     if tick % 150 == 90 and not getattr(self, "_syncing_fb", False):   # ~every 5 min: feedback mirrors (off by default)
                         self._syncing_fb = True
                         asyncio.get_running_loop().run_in_executor(None, self._feedback_bg)
+                    if tick % 30 == 20:   # ~every minute: a few more bars of every Deriv market's history, in the background
+                        self.sweep_markets()
                     if tick % 30 == 15 and not getattr(self, "_releases_running", False):   # ~every minute: a US release out?
                         self._releases_running = True
                         asyncio.get_running_loop().run_in_executor(None, self._releases_bg)

@@ -123,7 +123,7 @@ He pastes errors back verbatim, so read them carefully.
 
 ```bash
 pip install -r requirements.txt           # requirements-optional.txt has extras
-python3 -m pytest -q                      # 529 tests after the Dec 2026 brief (338 after Atlas), about 55 s
+python3 -m pytest -q                      # 548 tests after the Dec 31 feed/markets draft (529 after the brief), about 75 s
 python3 scripts/run_dashboard.py --port 5000
 KORA_DATA_SOURCE=sim python3 scripts/run_kora.py   # sandbox: no MT5 here, use sim or the Deriv feed
 ```
@@ -200,6 +200,7 @@ KORA_DATA_SOURCE=sim python3 scripts/run_kora.py   # sandbox: no MT5 here, use s
 - **Analysis:** `/scanner`, `/calendar`, `/insights`, `/analytics`
 - **Kora:** `/kora` (Agent page), `/agents` (Kora + Atlas reviews), `/lab` (Kora's lab), `/playbook`, `/growth`
 - **Strategies:** `/strategies` (Strategy Lab: build and test), `/research`, `/backtests`
+- **Markets:** `/markets` (All markets: every Deriv market, lists, which list Kora scans)
 - **Other:** `/settings`, `/proposals` (legacy), `/logout`
 - **Behaviour:**
   - A red banner on every page says why prices aren't live (service stopped, feed failing, or MT5 disconnected).
@@ -449,6 +450,7 @@ research_universe [EURUSD, GBPUSD, USDJPY, XPTUSD, US30, NAS100, BTCUSD]
 autopilot {enabled, auto_promote, budget_minutes 12, every_hours 24}
 max_risk_pct 3.0; growth_mode True; auto_tune True; strategies None; modes {}
 research_live True; active_strategy {}; user_initial "D"; pnl_mode "usd"
+market_lists {}; scan_list None; all_markets_history True
 ```
 Settings are stored in kv `settings` and edited at `/settings` through `/api/settings`. Line 42 of `config.py` has some
 jumbled old comments; they are harmless.
@@ -615,6 +617,35 @@ The user's `.env` once had duplicate `MT5_PATH` lines, and the later, wrong one 
   alone on 2 CPUs). PC runs now write to `data/bench/` (gitignored); `--evidence` writes the committed docs copy. Nothing in the brief was measured
   on his machine; never claim profitability, sync success or live evidence without measurements.
 
+## 9e. Feed lag, all Deriv markets, efficiency (Dec 31, 2026; first draft, branch `claude/happy-bardeen-pfyf23`)
+- **The user reported** delayed prices and a very high "ms", asked for every Deriv market (charts and data for all,
+  nothing to type in by hand) with updates and entries only for the watchlist or a list he picks, and for the site,
+  storage and data use to be made efficient. He called it a first draft; more improvement follows.
+- **Causes and measured results:** `docs/implementation/feed_speed.md` (measured on Deriv's feed in the container, not on
+  his PC). Main PC cause: `mt5_local.tick()` slept up to 3 s per market without a price, every 2 s tick. The chip's "ms"
+  was a round-trip time, not price age: it now shows price age (`data.price_freshness`).
+- **Live set** (`service.live_codes`): live prices are read/streamed only for the scan list, open positions, open paper
+  trades, active line alerts and charts viewed in the last 15 min (kv `chart_views`). `source.set_live()`; Deriv
+  re-subscribes only when the set changes. MT5 candle reads run in a worker thread; the cycle calls `breathe()` between
+  markets so the feed keeps writing during scans.
+- **Incremental candles** (`src/ingest/history.py`): the cycle and charts read `data/candles.db` first and download only
+  the bars since (full download if the store is short, holed or too far behind; sim is never stored). `last_cycle`
+  records `bars_downloaded` and `candle_requests`. Tests: `tests/test_history_incremental.py`.
+- **All Deriv markets:** `config/deriv_markets.json` (95, refreshed daily into kv `deriv_catalog`) + `src/ingest/catalog.py`
+  generate the 71 markets not in `instruments.yaml` (`auto: True`; core codes unchanged). `config.catalog()` returns all
+  95; `config.in_view()` (core + markets in a list or with a price) feeds Scanner, Data health, Settings and the calendar;
+  `scripts/train_kora.py` and `sync_agent.py` stay on the core markets. `src/ingest/allmarkets.py` keeps H1/H4/D1 of every
+  market (6 requests a minute, own Deriv connection, stops a step at the first error; setting `all_markets_history`).
+- **Lists:** settings `market_lists {name: [codes]}` and `scan_list` (None = Watchlist). `watchlist_codes()` returns the
+  active list (alias `scan_codes`); `base_watchlist()` is the Watchlist itself. `/api/lists` (save, delete, use, toggle).
+  Page `/markets` ("All markets", under Markets in the sidebar): grouped, searchable, ★ edits the chosen list, last daily
+  close and change (kv `market_board`), stored history depth, chart links.
+- **Efficiency:** gzip on HTML/JSON/CSS/JS over 1 kB (`_gzip` hook); `/api/live` reuses trades until one is added
+  (`trades_cached`); `prune_analyses` keeps every scan 3 days, then one per market per hour, plus any a plan or decision
+  points at (30-day limit unchanged). Analytics no longer crashes when the start balance is unknown.
+- **Remote access to his PC:** `list_computer_folders` showed his folder ("Kora Terminal Trading Platform" on his laptop)
+  under `cannot_be_used` (`not_available`), so a cloud session can't run `update_kora.bat` for him yet.
+
 ## 10. Open ideas / roadmap
 - The "HUGE update to Kora" he announced most likely arrived as the Dec 19 implementation brief (§9d). Ask him what is next.
 - **Ideas suggested and not yet built:**
@@ -638,7 +669,7 @@ The user's `.env` once had duplicate `MT5_PATH` lines, and the later, wrong one 
   id reuse broke a test once.
 
 ## 12. Testing conventions
-- Tests live in `tests/`: 529 passing after the Dec 2026 brief. The original 21 files (134 at d804147) were:
+- Tests live in `tests/`: 548 passing after the Dec 31 feed/markets draft (529 after the Dec 2026 brief). The original 21 files (134 at d804147) were:
   - test_accounts, test_analyst, test_autopilot, test_brief_extras, test_briefs, test_context_model
   - test_growth, test_journal_sheet, test_knowledge, test_model_d, test_notify, test_playbook
   - test_positions_bot, test_refinements, test_rules, test_small_account, test_source_switch

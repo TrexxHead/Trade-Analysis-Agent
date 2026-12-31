@@ -77,7 +77,7 @@
       if (fc && ft) {
         fc.className = 'chipx ' + (d.feed.online ? 'g' : 'm');
         fc.querySelector('.dot').className = 'dot ' + (d.feed.online ? 'bg-g pulse' : 'bg-m');
-        ft.textContent = d.feed.online ? (({sim: 'Simulated', mt5: 'MT5 terminal', deriv: 'Deriv feed', metaapi: 'MetaApi'}[d.feed.source] || d.feed.source) + (d.feed.latency ? ` · ${Math.round(d.feed.latency)} ms` : '')) : 'Feed offline';
+        ft.textContent = d.feed.online ? (({sim: 'Simulated', mt5: 'MT5 terminal', deriv: 'Deriv feed', metaapi: 'MetaApi'}[d.feed.source] || d.feed.source) + (d.feed.fresh ? ` · ${d.feed.fresh}` : '')) : 'Feed offline';
       }
       const ac = $('#agent-chip'), at = $('#agent-chip-text');
       if (ac && at) {

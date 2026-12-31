@@ -79,7 +79,7 @@
         <div class="vsep"></div>
         <span id="feed-chip" class="chipx {{ 'g' if feed.online else 'm' }}">
           <span class="dot {{ 'bg-g pulse' if feed.online else 'bg-m' }}"></span>
-          <span id="feed-chip-text">{% if feed.online %}{{ {'sim': 'Simulated', 'mt5': 'MT5 terminal', 'deriv': 'Deriv feed', 'metaapi': 'MetaApi'}.get(feed.source, feed.source) }}{% if feed.latency %} · {{ feed.latency|round|int }} ms{% endif %}{% else %}Feed offline{% endif %}</span>
+          <span id="feed-chip-text">{% if feed.online %}{{ {'sim': 'Simulated', 'mt5': 'MT5 terminal', 'deriv': 'Deriv feed', 'metaapi': 'MetaApi'}.get(feed.source, feed.source) }} · {{ feed.fresh }}{% else %}Feed offline{% endif %}</span>
         </span>
         {% set st = feed.state %}
         <a href="/kora" id="agent-chip" class="chipx {{ {'RUNNING':'g','PAUSED':'a','STOPPED':'r'}.get(st, 'm') }}">

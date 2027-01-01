@@ -20,8 +20,8 @@ A stage can have finished code and still be waiting for forward data. When a pro
 ```
 Tasks: 95 · requirements: 87 · excluded (separate): 0
 By state: BLOCKED 1 · AWAITING EVIDENCE 2 · VERIFIED 92
-Verified (effective, stale proofs excluded): 75/95 (78.9%)
-Stale proofs: S1.09, S2.01, S2.02, S2.03, S2.04, S2.05, S4.01, S4.07, S4.13, S7.01, S7.02, S7.03, S7.06, S7.08, S7.10, X4, S8.04
+Verified (effective, stale proofs excluded): 84/95 (88.4%)
+Stale proofs: S1.09, S7.01, S7.02, S7.06, S7.08, S7.10, X4, S8.04
 ```
 <!-- tracker:end -->
 
@@ -56,7 +56,7 @@ Each line maps to tasks in `tasks.yaml`. A line is ticked here only when all of 
 - [ ] Test approval scope, pause persistence, restart, queued alerts and continued position warnings. *(S1.09–S1.12)*
 
 **S2 | Data**
-- [ ] Prove as-of correctness, closed-bar handling, delayed feeds, revisions, timezone boundaries and future-data isolation. *(S2.01–S2.07)*
+- [x] Prove as-of correctness, closed-bar handling, delayed feeds, revisions, timezone boundaries and future-data isolation. *(S2.01–S2.07)*
 - [x] Verify stable parent IDs, deduplication and separate handling of unavailable, unfilled and unresolved outcomes. *(S2.08–S2.10)*
 
 **S3 | Execution**
@@ -64,8 +64,8 @@ Each line maps to tasks in `tasks.yaml`. A line is ticked here only when all of 
 - [ ] Verify signed fill errors, deal linkage, cost attribution and reporting. Record actual matched coverage separately from fixtures. *(S3.04–S3.10, S3.12)*
 
 **S4 | Research**
-- [ ] Verify fingerprints, failed-trial history, protected holdout access and prevention of repeat inspection. *(S4.01–S4.06, S4.12)*
-- [ ] Test incubation versus failed validation, uncertainty reporting, version changes and human approval boundaries. *(S4.07–S4.11, S4.13)*
+- [x] Verify fingerprints, failed-trial history, protected holdout access and prevention of repeat inspection. *(S4.01–S4.06, S4.12)*
+- [x] Test incubation versus failed validation, uncertainty reporting, version changes and human approval boundaries. *(S4.07–S4.11, S4.13)*
 
 **S5 | Experiments**
 - [x] Freeze the baseline, common candidate cohort, costs, trial budget and evaluation plan before comparisons. *(S5.01–S5.03, S5.06)*
@@ -200,6 +200,7 @@ Not automated (stated on the page too):
 | 2026-12-22 | PC benchmark + encoding fix | 529 tests. `bench_load.py` ran on your PC (Windows, 2 CPUs): scans stayed on time under load (p95 delay 0.17 s), 0 'database is locked' errors in the benchmark, scans 1.8× slower while research runs (CPU, not the database). Saved in `bench_load_pc.md` from the run's own output, because the run crashed saving its report: Windows writes text as cp1252, and the report has '≈'. Every text read/write now names UTF-8 (a test checks it); PC runs save to `data/bench/` (not in git) so they never leave a changed file that blocks the update's `git pull` | none | the benchmark uses simulated candles and a stand-in Atlas | none | restore the file the crashed run changed (see the chat), then update |
 | 2026-12-31 | Lag, all Deriv markets, efficiency (first draft) | 548 tests. Your report: delayed prices, very high "ms". Causes and fixes in `docs/implementation/feed_speed.md`: MT5 price reads slept up to 3 s per closed market every 2 s tick (now never); every catalogue market was read or streamed (now only the live set: scan list, positions, open charts); candle history re-downloaded every scan (now incremental: 815 kB → 12 kB a scan on Deriv); scans held up feed writes. The chip shows price age instead of round-trip ms. All 95 Deriv markets in the catalogue with history kept for all (6.9 MB once, ≈ 3 MB a day); a Markets page with lists, and Kora scans the list you choose. gzip responses, a lighter `/api/live`, old analyses thinned. Fixed an Analytics crash when the start balance is unknown | none | measured on Deriv's feed in the build container; the MT5 fix is tested against a stand-in only | none (Deriv's feed is free) | update, then check the chip reads "live" with MT5 open |
 | 2027-01-01 | TradingView-inspired workspace (draft 1) | 572 tests. From your two TradingView reviews (audit: `docs/implementation/tradingview_review.md`). Chart: weekly bars, pinned timeframes, in-place switching with a race guard, chart types incl. Heikin Ashi (labelled), log scale, countdown on the server clock, undo/redo, lock/hide/duplicate, object list with save state, session tools (Tokyo/London/NY, daily open, NY 9:30 box, 5 AM zone), fractals, labelled tools, simple view. Ctrl+K search over all 95 markets ("XAU" → XAUUSD first). Multi-chart 1/2/4 with per-chart market and timeframe and saved layouts. Position tool sizes lots from equity with the spread charged (display only). Gold/silver Model A/D checklists. Guardrails (daily loss, trades a day, spread; informational). Lab: deflated Sharpe on every birth and PBO per search; context model feature importance | none | build container only, sandbox data; no PC measurement | none | update, Ctrl+F5, try Ctrl+K "xau", Sessions and the position tool on XAUUSD |
+| 2027-01-01 | Platform pass: sections, Since you last looked, Market DNA, speed | 583 tests. Findings and changes in `docs/implementation/platform_review_jan2027.md`. Sidebar 14 → 10 entries with Today as the one home page (Dashboard merged; equity curve to Analytics). Scanner, All markets and Calendar under Markets; Growth with the journal; Setups replay in Strategy Lab. Today: greeting, DST-correct session pills, 1% focus, one status bar, and "Since you last looked" from real records. Market DNA per market: activity heatmap, sessions, high/low timing, range used by this hour, today's range percentile, streaks (drift test corrected for 168 hours). Icons 347 kB → 37 kB; font no longer blocks. Session clock now follows daylight saving | none | build container, simulated data; no PC measurement | none | update, Ctrl+F5, open Today twice a few hours apart, open a market's breakdown for its DNA |
 
 ## Final report (Step 8)
 

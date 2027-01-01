@@ -4,7 +4,22 @@
 {% set h = t.health %}
 {% set a = t.account %}
 <div class="screen today">
-  <div class="info"><i data-lucide="sun"></i><span>What, if anything, deserves your attention right now. Everything here is analysis only: <b>Kora never places, changes or closes a trade.</b> <a href="/">Overview</a></span></div>
+  <div class="td-hero">
+    <div class="td-hi"><h2 id="td-greet">Today</h2>
+      <span class="faint">Analysis only: <b>Kora never places, changes or closes a trade.</b></span>
+    <div class="td-sess" aria-label="Market sessions (UTC)">
+      {% for s in sessions %}<span class="sess-pill {{ 'on' if s.open else 'soon' if s.tone == 'a' else '' }}" title="{{ s.state }} UTC">
+        <span class="dot"></span>{{ s.name }}<small>{% if s.open %}{{ (s.minutes // 60) }}h {{ s.minutes % 60 }}m left{% elif s.minutes is defined and s.tone == 'a' %}in {{ (s.minutes // 60) }}h {{ s.minutes % 60 }}m{% else %}{{ s.state|replace('Opens ', 'opens ')|replace('Closed (weekend)', 'weekend')|replace('Closed', 'closed') }}{% endif %}</small></span>{% endfor %}
+    </div></div>
+    {% if kz and kz.today %}<a class="td-kz" href="/growth" title="Kaizen: your 1% for today"><i data-lucide="sprout"></i><span><span class="lbl-up">Your 1% today</span><b>{{ kz.today.rule }}</b></span>
+      <span class="kz-n"><b>{{ kz.streak }}</b><small>day streak</small></span></a>{% endif %}
+  </div>
+
+  <div class="panel since" id="since" hidden aria-live="polite">
+    <div class="ph"><h3 class="h3 lg"><i data-lucide="history"></i>Since you last looked</h3><span class="r faint" id="since-when"></span>
+      <button class="linkbtn" id="since-mark" title="Mark everything as seen">Mark seen</button></div>
+    <div class="since-list" id="since-list"></div>
+  </div>
 
   {% set gr = t.guardrails %}
   {% if gr and gr.warnings %}{% for w in gr.warnings %}
@@ -31,15 +46,15 @@
       {% else %}<b>{{ at.blocker.text }}</b>{% endif %}</div>
   </div>
 
-  <div class="grid today-stats" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px">
-    <div class="stat"><div class="lbl-up">Eligible for review</div><div class="v {{ 'c-g' if c.eligible }}">{{ c.eligible }}</div><div class="s">passed every gate · your call</div></div>
-    <div class="stat"><div class="lbl-up">Watch</div><div class="v {{ 'c-a' if c.watch }}">{{ c.watch }}</div><div class="s">shadow, waiting or not approved</div></div>
-    <div class="stat"><div class="lbl-up">Blocked</div><div class="v">{{ c.blocked }}</div><div class="s">a gate said no (reasons below)</div></div>
-    <div class="stat"><div class="lbl-up">Positions to review</div><div class="v {{ 'c-a' if t.review_positions }}">{{ t.review_positions }}</div><div class="s">of {{ t.positions|length }} open</div></div>
-    <div class="stat"><div class="lbl-up">System</div><div class="v {{ 'c-g' if h.state == 'ok' else 'c-a' if h.state == 'degraded' else 'c-r' }}" style="font-size:20px">{{ {'ok': 'Healthy', 'degraded': 'Degraded', 'down': 'Down'}[h.state] }}</div><div class="s"><a href="/data">data health</a>{% if h.problems %} · {{ h.problems|length }} issue{{ 's' if h.problems|length != 1 }}{% endif %}</div></div>
-    <div class="stat"><div class="lbl-up">Account</div><div class="v" style="font-size:20px">{% if a.mode %}{{ a.mode|title }}{% else %}Unknown{% endif %}</div>
-      <div class="s">{% if a.fresh.reading_demo_only %}<span class="c-a">reading the demo terminal</span>{% elif a.fresh.age_s is not none %}updated {% if a.fresh.age_s < 90 %}just now{% elif a.fresh.age_s < 5400 %}{{ (a.fresh.age_s / 60)|round|int }} min ago{% else %}{{ (a.fresh.age_s / 3600)|round(1) }} h ago{% endif %}{% else %}no account data yet{% endif %}</div></div>
-    <div class="stat"><div class="lbl-up">Next refresh</div><div class="v" style="font-size:20px">{% if t.next_refresh %}<span data-localtime="{{ t.next_refresh }}" data-fmt="time"></span>{% else %}—{% endif %}</div><div class="s">scan every {{ t.interval }} min</div></div>
+  <div class="td-bar" role="group" aria-label="Status">
+    <a class="td-n {{ 'g' if c.eligible }}" href="#decisions"><b>{{ c.eligible }}</b><span>Eligible for review</span></a>
+    <a class="td-n {{ 'a' if c.watch }}" href="#decisions"><b>{{ c.watch }}</b><span>Watch</span></a>
+    <a class="td-n" href="#blocked"><b>{{ c.blocked }}</b><span>Blocked</span></a>
+    <a class="td-n {{ 'a' if t.review_positions }}" href="/positions"><b>{{ t.review_positions }}</b><span>Positions to review <small>of {{ t.positions|length }}</small></span></a>
+    <span class="td-sep"></span>
+    <a class="td-s" href="/data"><span class="dot {{ 'bg-g' if h.state == 'ok' else 'bg-a' if h.state == 'degraded' else 'bg-r' }}"></span>System {{ {'ok': 'healthy', 'degraded': 'degraded', 'down': 'down'}[h.state] }}{% if h.problems %} · {{ h.problems|length }} issue{{ 's' if h.problems|length != 1 }}{% endif %}</a>
+    <span class="td-s">Account {% if a.mode %}{{ a.mode }}{% else %}unknown{% endif %}{% if a.fresh.reading_demo_only %} · <span class="c-a">reading the demo terminal</span>{% elif a.fresh.age_s is not none %} · {% if a.fresh.age_s < 90 %}just now{% elif a.fresh.age_s < 5400 %}{{ (a.fresh.age_s / 60)|round|int }} min ago{% else %}{{ (a.fresh.age_s / 3600)|round(1) }} h ago{% endif %}{% endif %}</span>
+    <span class="td-s">Next scan {% if t.next_refresh %}<span data-localtime="{{ t.next_refresh }}" data-fmt="time"></span>{% else %}—{% endif %} <small>every {{ t.interval }} min</small></span>
   </div>
 
   {% if h.problems %}
@@ -48,14 +63,14 @@
 
   {% set live = t.cards|rejectattr('bucket', 'in', ['blocked', 'none'])|list %}
   {% set blocked = t.cards|selectattr('bucket', 'equalto', 'blocked')|list %}
-  <div class="panel">
+  <div class="panel" id="decisions">
     <div class="ph"><h3 class="h3 lg">Decisions</h3>
       <span class="r"><label class="switch-line" title="Five questions to answer before you act. It never changes a decision."><input type="checkbox" id="rd-toggle" {{ 'checked' if t.readiness_on }}> Readiness checklist</label></span></div>
     {% for d in live %}{% include "_decision_card.html" %}{% else %}
     <div class="empty">Nothing eligible or worth watching right now.{% if blocked %} {{ blocked|length }} {{ 'setup was' if blocked|length == 1 else 'setups were' }} blocked by a gate (below).{% endif %} Waiting is a position.</div>
     {% endfor %}
     {% if blocked %}
-    <details class="blocked-list"><summary class="note">{{ blocked|length }} blocked: why each one isn't eligible</summary>
+    <details class="blocked-list" id="blocked"><summary class="note">{{ blocked|length }} blocked: why each one isn't eligible</summary>
       {% for d in blocked %}{% include "_decision_card.html" %}{% endfor %}
     </details>
     {% endif %}
@@ -117,6 +132,34 @@
   const K = window.KORA, tg = document.getElementById('rd-toggle');
   if (tg) tg.onchange = async () => { await K.post('/api/settings', {readiness_checklist: tg.checked}); location.reload(); };
   if (K.fbInit) K.fbInit(document);
+
+  // greeting in your own time zone
+  const hr = new Date().getHours(), g = document.getElementById('td-greet');
+  if (g) g.textContent = hr < 5 ? 'Late night' : hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
+
+  // Since you last looked: the visit time lives in this browser; "Mark seen" (or leaving the page) moves it on
+  const KEY = 'kora-last-seen', box = document.getElementById('since'), list = document.getElementById('since-list');
+  const last = localStorage.getItem(KEY), opened = new Date().toISOString();
+  const ago = (iso) => { const m = Math.round((Date.now() - new Date(iso)) / 60000);
+    return m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
+  const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  const ICON = {trades: 'wallet', plan: 'target', alert: 'bell-ring', bias: 'compass', move: 'trending-up', lab: 'flask-conical',
+                atlas: 'users', incident: 'alert-triangle', feedback: 'message-square-more'};
+  const mark = () => localStorage.setItem(KEY, opened);
+  if (!last) mark();                                     // first visit: nothing to compare with yet
+  else if ((Date.now() - new Date(last)) > 10 * 60000) {
+    fetch('/api/since?t=' + encodeURIComponent(last)).then((r) => r.json()).then((d) => {
+      if (!d.items) return;
+      box.hidden = false;
+      document.getElementById('since-when').textContent = (d.clipped ? 'in the last 14 days' : 'since ' + ago(last));
+      list.innerHTML = d.items.length ? d.items.map((i) => `<a class="since-it ${i.tone}" ${i.href ? `href="${esc(i.href)}"` : ''}>
+        <i data-lucide="${ICON[i.kind] || 'dot'}"></i><span>${esc(i.text)}</span></a>`).join('') + (d.more ? `<span class="faint">+${d.more} more</span>` : '')
+        : '<div class="faint">Nothing changed. Quiet markets are information too.</div>';
+      K.icons && K.icons();
+    }).catch(() => {});
+  }
+  document.getElementById('since-mark').onclick = () => { mark(); box.hidden = true; };
+  addEventListener('pagehide', mark);
 })();
 </script>
 {% endblock %}

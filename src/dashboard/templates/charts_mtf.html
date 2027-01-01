@@ -56,7 +56,7 @@
         <div class="empty">No analysis for {{ code }} yet.</div>
       {% endif %}
       </div>
-      <div class="dc-actions"><a class="dc-link" href="/kora/{{ code }}">Full analysis</a><a class="dc-link" href="/today">Today</a>
+      <div class="dc-actions"><a class="dc-link" href="/kora/{{ code }}">Full analysis</a><a class="dc-link" href="/">Today</a>
         <span data-fb="chart" data-fb-code="{{ code }}" data-fb-id="{{ (dec or {}).get('decision_id') or '' }}"></span></div>
     </aside>
   </div>

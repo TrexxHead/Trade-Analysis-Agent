@@ -66,12 +66,11 @@ app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
 _FAILED: dict[str, list[float]] = {}
 
 PAGES = {
-    "today": ("Today", "What deserves your attention right now", "/today", "sun"),
-    "dashboard": ("Dashboard", "Portfolio overview — live", "/", "layout-dashboard"),
+    "today": ("Today", "What deserves your attention right now", "/", "sun"),
     "charts": ("Charts", "Multi-timeframe workspace", "/charts", "candlestick-chart"),
     "kora": ("Kora", "Market analyst · setups & reasoning · never trades", "/kora", "bot"),
     "agents": ("Agents", "Kora and Atlas: two independent reads of every setup, scored on outcomes", "/agents", "users"),
-    "scanner": ("Scanner", "Cross-market opportunities", "/scanner", "radar"),
+    "scanner": ("Scanner", "Your scan list ranked: Kora's read, momentum and setups", "/scanner", "radar"),
     "markets": ("All markets", "Every Deriv market: charts and history for all, Kora scans the list you choose", "/markets", "globe"),
     "calendar": ("Economic Calendar", "This week's releases", "/calendar", "calendar-clock"),
     "playbook": ("Playbook", "What's live, what's in training, and what's close to earning live status", "/playbook", "clipboard-check"),
@@ -92,23 +91,27 @@ PAGES = {
 }
 # Sidebar sections. Sections listed in TABBED also get a tab strip on each of
 # their pages, because those pages feed each other.
+# Jan 2027: 14 sidebar entries became 10. Today is the one home page (the old Dashboard's equity curve moved to
+# Analytics, its sessions and 1% focus to Today); each section's other pages are tabs on its strip.
 NAV_GROUPS = [
-    ("", ["today", "dashboard"]),
-    ("Markets", ["charts", "markets", "calendar"]),
+    ("", ["today"]),
+    ("Markets", ["charts", "scanner"]),
     ("Kora", ["kora"]),
-    ("Strategy Lab", ["playbook", "strategies", "research", "lab"]),
-    ("Portfolio", ["positions", "analytics", "journal"]),
+    ("Strategy Lab", ["playbook", "strategies", "research"]),
+    ("Portfolio", ["positions", "journal"]),
     ("", ["settings"]),
 ]
 # Tab strips across related pages. A page listed here but not in the sidebar lives under its section's
-# first page (e.g. Scanner, Setups replay, Growth and Ask Kora are all part of the Kora Agent).
+# first sidebar page (e.g. All markets and Calendar sit under Scanner, Growth under Positions).
 TAB_SETS = {
-    "Kora": ["kora", "agents", "scanner", "backtests", "growth", "insights"],
-    "Strategy Lab": ["playbook", "strategies", "research", "lab", "governance"],
-    "Portfolio": ["positions", "analytics", "journal"],
+    "Markets": ["scanner", "markets", "calendar"],
+    "Kora": ["kora", "insights", "agents"],
+    "Strategy Lab": ["playbook", "strategies", "research", "backtests", "lab", "governance"],
+    "Portfolio": ["positions", "journal", "analytics", "growth"],
     "System": ["settings", "data", "knowledge"],
 }
-TAB_LABELS = {"settings": "Settings", "data": "Data health", "kora": "Overview", "backtests": "Setups replay", "growth": "Growth & lessons", "insights": "Ask Kora", "risk": "Risk"}
+TAB_LABELS = {"settings": "Settings", "data": "Data health", "kora": "Overview", "backtests": "Setups replay", "growth": "Growth & lessons",
+              "insights": "Ask Kora", "risk": "Risk", "agents": "Atlas review", "calendar": "Calendar"}
 TABBED = set(TAB_SETS)
 
 
@@ -437,12 +440,8 @@ def growth_page():
                            today_label=f"{now.strftime('%A')} {now.day} {now.strftime('%B')}")
 
 
-@app.route("/")
-def dashboard():
-    conn = _conn()
-    trades = get_trades(conn)
-    acct = D.account_state(conn, trades)
-    q = D.quant_stats(trades, acct["balance"])
+def _equity_curve(conn, trades, q) -> tuple[list, str]:
+    """Account equity snapshots if there are enough, else the closed-trade balance, else cumulative P&L."""
     hist = kv_get(conn, "equity_history", []) or []
     if len(hist) >= 10:
         curve = [v for _, v in hist]
@@ -458,19 +457,13 @@ def dashboard():
         curve_label = f"Cumulative P&L · {len(trades)} trades"
     else:
         curve, curve_label = [], ""
-    reps = D.watched_analyses(conn)
-    top = max(reps.values(), key=lambda r: r.get("opportunity") or 0, default=None)
-    positions = D.enrich_positions(conn, acct["positions"], acct["equity"])
-    risk = D.risk_model(conn, acct, positions)
-    board = sorted(((r, r["candidates"][0]) for r in reps.values() if r.get("candidates")),
-                   key=lambda rc: -rc[1]["confidence"])[:5]
-    sparks = kv_get(conn, "sparklines", {}) or {}
-    s2c = D.symbol_to_code()
-    recent = [{**t, "code": s2c.get(t["symbol"], t["symbol"])} for t in list(reversed(trades))[:8]]
-    return render_template("dashboard.html", active="dashboard", acct=acct, q=q, curve=curve, board=board, recent=recent,
-                           sparks=sparks, rows=D.instrument_rows(conn), pstats=D.plan_stats(list_plans(conn)),
-                           curve_label=curve_label, top=top, reps=reps, positions=positions, risk=risk,
-                           sessions=sessions(), decisions=list_decisions(conn, 1), n_trades=len(trades), kz=_kaizen_card(conn, trades))
+    return curve, curve_label
+
+
+@app.route("/dashboard")
+def dashboard():
+    """The old Dashboard: merged into Today (Jan 2027). Kept so bookmarks still land somewhere useful."""
+    return redirect("/", 301)
 
 
 def _kaizen_card(conn, trades):
@@ -486,10 +479,56 @@ from src.governance.policy import SEVERITY as P_SEV  # noqa: E402  (used by the 
 from src.governance import policy as P  # noqa: E402
 
 
-@app.route("/today")
+@app.route("/")
+@app.route("/today")          # old address, kept working
 def today_page():
     from src.dashboard import today as TD
-    return render_template("today.html", active="today", t=TD.build(_conn()))
+    conn = _conn()
+    return render_template("today.html", active="today", t=TD.build(conn), sessions=sessions(),
+                           kz=_kaizen_card(conn, get_trades(conn)))
+
+
+_DNA_CACHE: dict = {}
+
+
+@app.route("/api/dna/<code>")
+def api_dna(code):
+    """Market DNA (src/analyst/dna.py): how this market behaves, from its own finished candles. Cached per hour."""
+    from src.analyst import dna as DNA
+    meta = by_code().get(code)
+    if not meta:
+        return jsonify({"error": f"Unknown market {code}"}), 404
+    conn = _conn()
+    hour = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H")
+    hit = _DNA_CACHE.get(code)
+    if hit and hit[0] == hour:
+        return jsonify(hit[1])
+    try:
+        h1 = _chart_candles(conn, meta, "H1", 5000)
+        d1 = _chart_candles(conn, meta, "D1", 750)
+    except Exception as e:
+        return jsonify({"error": f"No history for {code} yet: {str(e)[:160]}"}), 503
+    q = (get_quotes(conn).get(meta["code"]) or {}).get("price")
+    out = DNA.build(meta["code"], h1, d1, quote=q)
+    if len(_DNA_CACHE) > 40:
+        _DNA_CACHE.clear()
+    _DNA_CACHE[code] = (hour, out)
+    return jsonify(out)
+
+
+@app.route("/api/since")
+def api_since():
+    """What changed since your last visit (the time comes from this browser). Read-only."""
+    from src.dashboard import since as SN
+    from src.analyst.config import watchlist_codes
+    try:
+        t = datetime.fromisoformat((request.args.get("t") or "").replace("Z", "+00:00"))
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return jsonify({"error": "t must be an ISO time"}), 400
+    conn = _conn()
+    return jsonify(SN.digest(conn, t, codes=watchlist_codes(get_settings(conn))))
 
 
 @app.route("/api/today")
@@ -1650,7 +1689,8 @@ def analytics():
     trades = get_trades(conn)
     acct = D.account_state(conn, trades)
     q = D.quant_stats(trades, acct["balance"])
-    return render_template("analytics.html", active="analytics", q=q, n=len(trades),
+    curve, curve_label = _equity_curve(conn, trades, q)
+    return render_template("analytics.html", active="analytics", q=q, n=len(trades), curve=curve, curve_label=curve_label,
                            months=D.monthly_returns(trades, q.get("start_balance")) if trades else [],
                            hist=D.histogram(trades, q.get("r_values", [])) if trades else None,
                            strats=D.strategy_rows(trades), by_hour=breakdown_by_hour(trades),

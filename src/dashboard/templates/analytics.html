@@ -7,6 +7,20 @@
     <a class="obtn" href="/backtests"><i data-lucide="flask-conical"></i>Backtests</a>
     <a class="obtn" href="/trades"><i data-lucide="list"></i>All trades</a>
   </div>
+  {% set eq = D.svg_path(curve) %}
+  {% if eq.line %}
+  <div class="panel" style="padding:18px 20px">
+    <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:8px"><h3 class="h3 lg">Equity curve</h3>
+      {% if curve|length > 1 %}<span class="mono c-{{ D.tone(curve[-1] - curve[0]) }}" style="margin-left:auto;font-size:11px">{{ D.smoney(curve[-1] - curve[0]) }} over the period</span>{% endif %}</div>
+    <svg viewBox="0 0 600 190" preserveAspectRatio="none" style="width:100%;height:200px;display:block" role="img" aria-label="Equity curve">
+      <defs><linearGradient id="keq" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(155,211,90,.26)"></stop><stop offset="1" stop-color="rgba(155,211,90,0)"></stop></linearGradient></defs>
+      <path d="{{ eq.area }}" fill="url(#keq)"></path>
+      <path d="{{ eq.line }}" fill="none" stroke="#9bd35a" stroke-width="1.8" vector-effect="non-scaling-stroke"></path>
+    </svg>
+    <div class="mono" style="display:flex;gap:20px;margin-top:8px;font-size:11px;color:rgba(235,235,245,.5)">
+      <span>High {{ D.money(eq.hi) }}</span><span>Low {{ D.money(eq.lo) }}</span><span style="margin-left:auto">{{ curve_label }}</span></div>
+  </div>
+  {% endif %}
   {% if not n %}
   <div class="panel"><div class="empty">No closed trades yet. Pull your history with <code>python scripts/run_ingest.py --source all</code> and every metric here fills in.</div></div>
   {% else %}

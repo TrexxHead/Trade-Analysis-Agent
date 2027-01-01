@@ -162,6 +162,13 @@
     {% for b in calib.table %}<tr><td>{{ b.bin }}</td><td>{{ b.n }}</td><td>{{ '%.0f'|format(b.predicted * 100) }}%</td><td>{{ '%.0f'|format(b.observed * 100) }}%</td></tr>{% endfor %}
     </tbody></table></div>
     {% else %}<div class="empty">No calibration check yet. It runs on held-out setups at the next retrain. Until it beats the base rate, no win probability is shown anywhere.</div>{% endif %}
+    <div class="ph" style="margin-top:14px"><h3 class="h3">Which features does it actually use?</h3></div>
+    {% if imp %}
+    <div class="note" style="margin:-4px 0 8px">Rise in out-of-sample log-loss when one feature is shuffled (5 shuffles each). Near zero = it doesn't help; below zero = the model does better without it (noise).</div>
+    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Feature</th><th>Importance</th></tr></thead><tbody>
+    {% for r in imp %}<tr><td>{{ r.feature }}</td><td class="mono {{ 'c-g' if r.importance > 0.002 else 'c-r' if r.importance < -0.002 else 'faint' }}">{{ '%+.4f'|format(r.importance) }}</td></tr>{% endfor %}
+    </tbody></table></div>
+    {% else %}<div class="empty">Measured at the next retrain, on the held-out setups.</div>{% endif %}
   </div>
 </div>
 {% endblock %}

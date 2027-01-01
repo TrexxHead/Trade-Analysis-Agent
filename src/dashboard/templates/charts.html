@@ -10,14 +10,15 @@
       {% if meta and code not in rows|map(attribute='code')|list %}<option value="{{ code }}" selected>{{ code }} · {{ meta.name }}</option>{% endif %}
       <option value="*">All markets…</option>
     </select>
-    <div class="tfseg">{% for t in ['M1','M5','M15','M30','H1','H4','D1'] %}<a href="/charts?code={{ code }}&tf={{ t }}{% if strategy %}&strategy={{ strategy|urlencode }}{% endif %}" class="{{ 'on' if t == tf }}">{{ t }}</a>{% endfor %}</div>
+    <div class="tfseg" id="tfseg" role="group" aria-label="Timeframe">{% for t in ['M1','M5','M15','M30','H1','H4','D1','W1'] %}<a href="/charts?code={{ code }}&tf={{ t }}{% if strategy %}&strategy={{ strategy|urlencode }}{% endif %}" data-tf="{{ t }}" class="{{ 'on' if t == tf }}">{{ t }}</a>{% endfor %}<button type="button" class="tf-edit" id="tf-edit" title="Choose your favourite timeframes" aria-label="Choose favourite timeframes">⋯</button></div>
+    <div class="tf-pop" id="tf-pop" hidden><div class="note" style="margin-bottom:6px">Show these timeframes</div><div id="tf-favs" style="display:flex;gap:6px;flex-wrap:wrap"></div><div class="faint" style="font-size:11.5px;margin-top:6px">Keys 1–8 switch timeframe. Your drawings stay: they belong to the market, not the timeframe.</div></div>
   </div>
 
   {% set cur = (rows|selectattr('code','equalto',code)|list or [None])[0] %}
   <div class="grid cgrid">
     <div class="panel cpanel" id="cpanel">
       <div class="chead">
-        <span class="cname">{{ meta.name if meta else code }}</span><span class="faint">{{ tf }}</span>
+        <span class="cname">{{ meta.name if meta else code }}</span><span class="faint" id="tf-label">{{ tf }}</span>
         {% if cur %}<span class="mono c-{{ cur.chg_t }} rp-hide" style="font-weight:600;font-size:16px" data-live="q:{{ code }}:price">{{ cur.price_s }}</span>
         <span class="mono c-{{ cur.chg_t }} rp-hide" style="font-size:12.5px"><span data-live="q:{{ code }}:chg">{{ cur.chg_s }}</span></span>{% endif %}
         <span class="mono faint" style="font-size:12px" id="ohlc"></span>
@@ -45,29 +46,47 @@
         <div id="la-list"></div>
       </div>
       <div class="cbar">
+        <select class="field" id="style-sel" aria-label="Chart type" style="width:auto;padding:6px 10px;font-size:13px"></select>
         <button class="obtn" id="btn-ind"><i data-lucide="activity"></i>Indicators</button>
-        <button class="obtn" id="btn-struct" title="Auto-draw supply & demand, BOS/CHoCH, FVGs, order blocks, liquidity…"><i data-lucide="shapes"></i>Structure <span class="sbadge" id="struct-n"></span></button>
-        <div class="mixes" id="mixes"></div>
-        <button class="obtn" id="mix-save" title="Save the current indicators as a reusable mix"><i data-lucide="bookmark-plus"></i>Save mix</button>
+        <button class="obtn" id="btn-sess" title="Shade London / New York, mark the daily open, the NY 9:30 box and the 5 AM zone"><i data-lucide="clock"></i>Sessions <span class="sbadge" id="sess-n"></span></button>
+        <button class="obtn" id="btn-obj" title="Every drawing on this market: find, hide, lock or delete"><i data-lucide="layers"></i>Objects <span class="sbadge" id="obj-n"></span></button>
+        <button class="obtn adv" id="btn-struct" title="Auto-draw supply & demand, BOS/CHoCH, FVGs, order blocks, liquidity…"><i data-lucide="shapes"></i>Structure <span class="sbadge" id="struct-n"></span></button>
+        <div class="mixes adv" id="mixes"></div>
+        <button class="obtn adv" id="mix-save" title="Save the current indicators as a reusable mix"><i data-lucide="bookmark-plus"></i>Save mix</button>
         <span class="vsep2"></span>
-        <select class="field" id="strat-sel" style="width:auto;max-width:230px;padding:6px 10px;font-size:13px" aria-label="Show a strategy's signals">
+        <select class="field adv" id="strat-sel" style="width:auto;max-width:230px;padding:6px 10px;font-size:13px" aria-label="Show a strategy's signals">
           <option value="">Strategy signals…</option>
           {% for g in strat_opts|groupby('group') %}<optgroup label="{{ g.grouper }}">{% for s in g.list %}<option value="{{ s.ref }}" {{ 'selected' if s.ref == strategy }}>{{ s.name }}</option>{% endfor %}</optgroup>{% endfor %}
         </select>
         <span id="strat-stats" class="note"></span>
-        <button class="obtn g" id="btn-build" title="Turn the indicators on this chart into a strategy you can test"><i data-lucide="git-branch"></i>Build strategy</button>
+        <button class="obtn g adv" id="btn-build" title="Turn the indicators on this chart into a strategy you can test"><i data-lucide="git-branch"></i>Build strategy</button>
         <button class="obtn" id="btn-replay" title="Practise on history: future candles are hidden"><i data-lucide="rewind"></i>Replay</button>
         <button class="obtn" id="btn-lalert" title="Tell me when price touches or closes beyond a line (informational, never a signal)"><i data-lucide="bell-plus"></i>Line alert <span class="sbadge" id="la-n"></span></button>
         <span style="flex:1"></span>
-        <button class="fchip on" data-show="levels">S/R</button>
-        <button class="fchip on" data-show="trades">My trades</button>
-        <button class="fchip on" data-show="marks">Signals</button>
+        <span class="vwrap"><button class="obtn" id="btn-view" aria-haspopup="true" aria-expanded="false" title="What the chart shows"><i data-lucide="sliders-horizontal"></i>View</button>
+          <div class="view-pop" id="view-pop" hidden>
+            <div class="note">Show on the chart</div>
+            <div class="vrow"><button class="fchip on" data-show="levels">S/R levels</button><button class="fchip on" data-show="trades">My trades</button><button class="fchip on" data-show="marks">Strategy signals</button></div>
+            <div class="note">Price scale</div>
+            <div class="vrow"><button class="obtn" id="btn-log" title="Logarithmic price scale: equal % moves look equal">Log scale</button><button class="obtn on" id="btn-cd" title="Countdown to this candle's close (server clock)"><i data-lucide="timer"></i>Bar countdown</button></div>
+            <div class="note">Layout</div>
+            <div class="vrow"><button class="obtn" id="btn-mode" title="Simple view hides the advanced tools">Simple</button><a class="obtn" href="/charts/mtf?code={{ code }}">Multi-chart</a></div>
+          </div></span>
         <button class="obtn" id="btn-reset" title="Reset the chart to the current price (Home)"><i data-lucide="rotate-ccw"></i>Reset</button>
         <button class="obtn" id="btn-scale" title="Auto: the price scale follows the candles. Free: drag up/down freely."><i data-lucide="move-vertical"></i><span>Auto</span></button>
         <button class="obtn" id="btn-full" title="Full screen (F)"><i data-lucide="maximize-2"></i></button>
         <span data-fb="chart" data-fb-id="{{ code }}:{{ tf }}" data-fb-code="{{ code }}"></span>
       </div>
 
+      <div id="sess-panel" class="panel sunk" style="display:none;margin-bottom:10px;padding:14px 16px;box-shadow:none">
+        <div id="sess-items" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+        <div class="faint" style="font-size:11.5px;margin-top:8px">Clocks follow New York, London and Tokyo daylight saving. The daily open is 00:00 UTC (Model C). The NY box is 9:30–9:45 New York time (Model B) and the 5 AM zone is the 4H candle from 05:00 New York (Model D). A box appears only once its last candle has closed. Sessions show on M1–H4; the boxes on M15 or lower (NY box) and H1 or lower (5 AM zone).</div>
+      </div>
+      <div id="obj-panel" class="panel sunk" style="display:none;margin-bottom:10px;padding:14px 16px;box-shadow:none">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><span class="note">Drawings on {{ code }}</span><span class="faint" id="obj-saved" style="font-size:12px" aria-live="polite"></span>
+          <span style="margin-left:auto;display:flex;gap:6px"><button class="obtn" id="obj-undo" title="Undo (Ctrl+Z)"><i data-lucide="undo-2"></i>Undo</button><button class="obtn" id="obj-redo" title="Redo (Ctrl+Y)"><i data-lucide="redo-2"></i>Redo</button></span></div>
+        <div id="obj-list"></div>
+      </div>
       <div id="struct-panel" class="panel sunk" style="display:none;margin-bottom:10px;padding:14px 16px;box-shadow:none">
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
           <span class="note">Presets:</span><span id="struct-presets" style="display:flex;gap:6px;flex-wrap:wrap"></span>
@@ -90,7 +109,7 @@
           <div id="chart-msg" class="empty" style="display:none"></div>
         </div>
       </div>
-      <div class="note" style="margin-top:8px;display:flex;gap:14px;flex-wrap:wrap"><span id="plan-note"></span><span class="faint">Drag to pan (it coasts) · scroll or pinch to zoom at the cursor · drag the price scale to stretch, double-click it to auto-fit · ←/→ pan · +/− zoom · Del removes a drawing · Ctrl+Z undo · right-click cancels a tool</span></div>
+      <div class="note" style="margin-top:8px;display:flex;gap:14px;flex-wrap:wrap"><span id="plan-note"></span><span class="faint">Drag to pan (it coasts) · scroll or pinch to zoom at the cursor · drag the price scale to stretch, double-click it to auto-fit · ←/→ pan · +/− zoom · Del removes a drawing · Ctrl+Z undo, Ctrl+Y redo · keys 1–8 change timeframe · Ctrl+K finds any market · right-click cancels a tool</span></div>
     </div>
 
     <div class="cside">
@@ -109,6 +128,10 @@
         <div class="note" id="kora-side-body">Loading…</div>
         <a href="/kora/{{ code }}" class="obtn b" style="margin-top:12px;justify-content:center;width:100%">Full breakdown</a>
       </div>
+      {% if code in ['XAUUSD', 'XAGUSD'] %}<div class="panel rp-hide" id="ck-side">
+        <h3 class="h3" style="margin-bottom:8px">Entry-model checklist</h3>
+        <div id="ck-body" class="note">Loading…</div>
+      </div>{% endif %}
       <div class="panel" id="strat-side" style="display:none"></div>
     </div>
   </div>
@@ -120,19 +143,25 @@
 <script src="{{ url_for('static', filename='kora_assist.js') }}"></script>
 <script>
 (function(){
-  const K = window.KORA, code = {{ code|tojson }}, tf = {{ tf|tojson }}, T = K.INDICATOR_TYPES, TOOLS = K.CHART_TOOLS;
+  const K = window.KORA, code = {{ code|tojson }}, T = K.INDICATOR_TYPES, TOOLS = K.CHART_TOOLS;
+  let tf = {{ tf|tojson }}, seq = 0;          // seq: only the newest chart request may draw (fast switching can't show the wrong timeframe)
+  const pref = (k, d) => { try { const v = JSON.parse(localStorage.getItem('kora-chart-' + k)); return v ?? d; } catch (e) { return d; } };
+  const setPref = (k, v) => { try { localStorage.setItem('kora-chart-' + k, JSON.stringify(v)); } catch (e) {} };
   const RP = { on: false, full: null, latest: null, i: 0, open: null, timer: null };     // replay state (K13-a)
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const ohlc = K.$('#ohlc');
   let count = 1500;
   let saveT = null;
-  const saveDrawings = (list) => { clearTimeout(saveT); saveT = setTimeout(() => K.post('/api/drawings', { code, drawings: JSON.parse(JSON.stringify(list)) }), 250); };
+  const savedEl = () => K.$('#obj-saved');
+  const saveDrawings = (list) => { clearTimeout(saveT); savedEl().textContent = 'Saving…'; drawObjects(); sizeSelected();
+    saveT = setTimeout(async () => { const r = await K.post('/api/drawings', { code, drawings: list.map(K.cleanDrawing) }).catch(() => null);
+      savedEl().textContent = r && r.ok !== false ? 'All changes saved' : 'Not saved: check the connection'; }, 250); };
   const chart = new K.Chart(K.$('#chart'), {
-    height: window.innerWidth < 760 ? 400 : 540, onDrawings: saveDrawings,
+    height: window.innerWidth < 760 ? 400 : 540, onDrawings: saveDrawings, style: pref('style', 'candles'), logScale: pref('log', false), countdown: pref('countdown', true),
     onHover: (k) => { if (!chart.data || !k) return; const d = chart.data.digits > 4 ? 5 : chart.data.digits; const ch = ((k.close - k.open) / k.open) * 100;
       ohlc.innerHTML = `O ${K.fm(k.open,d)} H ${K.fm(k.high,d)} L ${K.fm(k.low,d)} C ${K.fm(k.close,d)} <span class="c-${ch >= 0 ? 'g' : 'r'}">${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%</span>`; },
     onTool: (t) => K.$$('#rail [data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === t)),
-    onSelect: (d) => showSel(d),
+    onSelect: (d) => { showSel(d); drawObjects(); },
     onNeedMore: async (done) => { if (RP.on || count >= 5000) return done(); count = Math.min(5000, count * 2); await load(true); done(); },
   });
 
@@ -242,14 +271,21 @@
 
   // ---------------------------------------------------------------- tool rail
   const groups = [['cursor'], ['seg', 'ray', 'ext'], ['h', 'hray', 'v'], ['rect', 'fib', 'measure', 'text'], ['long', 'short']];
-  K.$('#rail').innerHTML = groups.map((g) => g.map((t) => `<button data-tool="${t}" class="${t === 'cursor' ? 'on' : ''}" title="${TOOLS[t].name}"><i data-lucide="${TOOLS[t].icon}"></i></button>`).join('')).join('<span class="rsep"></span>') +
-    `<span class="rsep"></span><button id="t-magnet" class="on" title="Magnet: snap to open/high/low/close"><i data-lucide="magnet"></i></button>
-     <button id="t-eye" title="Hide/show drawings"><i data-lucide="eye"></i></button>
-     <button id="t-clear" title="Delete all drawings on ${code}"><i data-lucide="trash-2"></i></button>`;
+  K.$('#rail').innerHTML = groups.map((g) => g.map((t) => `<button data-tool="${t}" class="${t === 'cursor' ? 'on' : ''}" title="${TOOLS[t].name}"><i data-lucide="${TOOLS[t].icon}"></i><span class="rl">${TOOLS[t].name}</span></button>`).join('')).join('<span class="rsep"></span>') +
+    `<span class="rsep"></span><button id="t-magnet" class="on" title="Magnet: snap to open/high/low/close"><i data-lucide="magnet"></i><span class="rl">Magnet</span></button>
+     <button id="t-eye" title="Hide/show drawings"><i data-lucide="eye"></i><span class="rl">Hide all</span></button>
+     <button id="t-clear" title="Delete all unlocked drawings on ${code}"><i data-lucide="trash-2"></i><span class="rl">Clear</span></button>
+     <span class="rsep"></span><button id="t-undo" title="Undo (Ctrl+Z)"><i data-lucide="undo-2"></i><span class="rl">Undo</span></button>
+     <button id="t-redo" title="Redo (Ctrl+Y)"><i data-lucide="redo-2"></i><span class="rl">Redo</span></button>
+     <button id="t-labels" title="Show the tool names"><i data-lucide="tag"></i><span class="rl">Labels</span></button>`;
   K.$$('#rail [data-tool]').forEach((b) => b.onclick = () => { chart.setTool(b.dataset.tool); chart.c.focus(); if (b.dataset.tool !== 'cursor') K.toast(TOOLS[b.dataset.tool].name + (TOOLS[b.dataset.tool].pts === 2 ? ': click two points' : ': click the chart')); });
   K.$('#t-magnet').onclick = (e) => { chart.magnet = !chart.magnet; e.currentTarget.classList.toggle('on', chart.magnet); };
   K.$('#t-eye').onclick = (e) => { chart.show.drawings = !chart.show.drawings; e.currentTarget.classList.toggle('on', !chart.show.drawings); chart.req(); };
-  K.$('#t-clear').onclick = () => { if (!chart.drawings.length || !confirm(`Delete all ${chart.drawings.length} drawings on ${code}?`)) return; chart.drawings = []; chart.sel = -1; saveDrawings([]); showSel(null); chart.req(); };
+  K.$('#t-clear').onclick = () => { const n = chart.drawings.filter((d) => !d.locked).length; if (!n || !confirm(`Delete ${n} unlocked drawing${n > 1 ? 's' : ''} on ${code}? (Undo brings them back.)`)) return; chart.drawings = chart.drawings.filter((d) => d.locked); chart.sel = -1; chart.changed(); showSel(null); chart.req(); };
+  K.$('#t-undo').onclick = () => { if (!chart.undo()) K.toast('Nothing to undo'); };
+  K.$('#t-redo').onclick = () => { if (!chart.redo()) K.toast('Nothing to redo'); };
+  const railLabels = (on) => { K.$('#rail').classList.toggle('labelled', on); K.$('#t-labels').classList.toggle('on', on); setPref('labels', on); };
+  K.$('#t-labels').onclick = () => railLabels(!K.$('#rail').classList.contains('labelled')); railLabels(pref('labels', false));
   document.addEventListener('keydown', (e) => { if (e.target.closest('input,textarea,select')) return;
     const map = { t: 'seg', r: 'ray', h: 'h', v: 'v', b: 'rect', f: 'fib', m: 'measure', n: 'text' };
     if (e.key === 'f' && e.shiftKey) return; if (e.key === 'F') { toggleFull(); return; }
@@ -260,13 +296,51 @@
   function showSel(d) {
     const bar = K.$('#selbar'); if (!d) { bar.style.display = 'none'; return; }
     bar.innerHTML = `<span class="note">${esc(TOOLS[d.type]?.name || d.type)}</span>${SW.map((c) => `<button class="sw" data-c="${c}" style="background:${c}" aria-label="Colour"></button>`).join('')}
-      ${d.type === 'text' ? '<button class="obtn" id="sel-edit" style="padding:3px 10px">Edit</button>' : ''}<button class="obtn r" id="sel-del" style="padding:3px 10px">Delete</button>`;
+      ${d.type === 'text' ? '<button class="obtn" id="sel-edit" style="padding:3px 10px">Edit</button>' : ''}
+      <button class="obtn" id="sel-lock" style="padding:3px 10px">${d.locked ? 'Unlock' : 'Lock'}</button><button class="obtn" id="sel-dup" style="padding:3px 10px">Duplicate</button>
+      ${d.locked ? '' : '<button class="obtn r" id="sel-del" style="padding:3px 10px">Delete</button>'}
+      ${d.type === 'long' || d.type === 'short' ? '<span class="note sel-size" id="sel-size" style="flex-basis:100%">Sizing…</span>' : ''}`;
     bar.style.display = 'flex';
     bar.querySelectorAll('.sw').forEach((b) => b.onclick = () => { d.color = b.dataset.c; chart.changed(); chart.req(); });
-    K.$('#sel-del').onclick = () => { chart.drawings.splice(chart.sel, 1); chart.sel = -1; chart.changed(); showSel(null); chart.req(); };
+    if (K.$('#sel-del')) K.$('#sel-del').onclick = () => { chart.drawings.splice(chart.sel, 1); chart.sel = -1; chart.changed(); showSel(null); chart.req(); };
+    K.$('#sel-lock').onclick = () => { d.locked = !d.locked; chart.changed(); showSel(d); chart.req(); };
+    K.$('#sel-dup').onclick = () => { const c = JSON.parse(JSON.stringify(K.cleanDrawing(d))); delete c.locked; const off = (chart.L.mx - chart.L.mn) * 0.03;
+      c.pts = c.pts.map((q) => ({ t: q.t, p: q.p - off })); if (c.tp != null) c.tp -= off; chart.drawings.push(c); chart.sel = chart.drawings.length - 1; chart.changed(); showSel(c); chart.req(); };
+    if (d.type === 'long' || d.type === 'short') sizeDrawing(d);
     if (K.$('#sel-edit')) K.$('#sel-edit').onclick = () => { const t = prompt('Edit note', d.text); if (t != null) { d.text = t; chart.changed(); chart.req(); } };
   }
-  fetch('/api/drawings?code=' + code).then((r) => r.json()).then((r) => { chart.drawings = r.drawings || []; chart.req(); });
+  fetch('/api/drawings?code=' + code).then((r) => r.json()).then((r) => { chart.setDrawings(r.drawings || []); drawObjects(); chart.drawings.forEach((d) => { if (d.type === 'long' || d.type === 'short') sizeDrawing(d, true); }); });
+
+  // ---------------------------------------------------------------- object list (find, hide, lock, delete)
+  function objName(d) { const n = TOOLS[d.type]?.name || d.type; const p = d.pts && d.pts[0] ? K.fm(d.pts[0].p, chart.data ? (chart.data.digits > 4 ? 5 : chart.data.digits) : 2) : '';
+    return d.type === 'text' ? `${n}: “${(d.text || '').slice(0, 30)}”` : `${n} ${p}`; }
+  function drawObjects() {
+    const list = chart.drawings; K.$('#obj-n').textContent = list.length || '';
+    K.$('#obj-list').innerHTML = list.length ? list.map((d, i) => `<div class="srow${i === chart.sel ? ' on' : ''}"><button class="linkbtn" data-o-sel="${i}" style="color:${d.color || '#5ac8fa'}">${esc(objName(d))}</button>
+      <span style="display:flex;gap:6px"><button class="obtn" data-o-hide="${i}" aria-pressed="${!!d.hidden}">${d.hidden ? 'Show' : 'Hide'}</button><button class="obtn" data-o-lock="${i}" aria-pressed="${!!d.locked}">${d.locked ? 'Unlock' : 'Lock'}</button>${d.locked ? '' : `<button class="obtn r" data-o-del="${i}">Delete</button>`}</span></div>`).join('')
+      : '<div class="faint" style="font-size:12px">No drawings on ' + esc(code) + ' yet. Pick a tool on the left.</div>';
+    K.$$('[data-o-sel]').forEach((b) => b.onclick = () => { const i = +b.dataset.oSel, d = chart.drawings[i]; d.hidden = false; chart.sel = i; if (d.pts && d.pts[0]) chart.focusRange(d.pts[0].t, (d.pts[1] || d.pts[0]).t); showSel(d); drawObjects(); chart.req(); });
+    K.$$('[data-o-hide]').forEach((b) => b.onclick = () => { const d = chart.drawings[+b.dataset.oHide]; d.hidden = !d.hidden; if (d.hidden && chart.sel === +b.dataset.oHide) { chart.sel = -1; showSel(null); } chart.changed(); chart.req(); });
+    K.$$('[data-o-lock]').forEach((b) => b.onclick = () => { const d = chart.drawings[+b.dataset.oLock]; d.locked = !d.locked; chart.changed(); chart.req(); });
+    K.$$('[data-o-del]').forEach((b) => b.onclick = () => { chart.drawings.splice(+b.dataset.oDel, 1); chart.sel = -1; showSel(null); chart.changed(); chart.req(); });
+  }
+  K.$('#btn-obj').onclick = () => { const p = K.$('#obj-panel'); p.style.display = p.style.display === 'none' ? 'block' : 'none'; drawObjects(); };
+  K.$('#obj-undo').onclick = () => { if (!chart.undo()) K.toast('Nothing to undo'); };
+  K.$('#obj-redo').onclick = () => { if (!chart.redo()) K.toast('Nothing to redo'); };
+
+  // ---------------------------------------------------------------- risk-sized position tool (display only: no order button exists)
+  const sizeT = new WeakMap();
+  function sizeDrawing(d, quiet) {
+    clearTimeout(sizeT.get(d)); sizeT.set(d, setTimeout(async () => {
+      const tp = d.tp ?? d.pts[0].p + 2 * (d.pts[0].p - d.pts[1].p);
+      const r = await K.post('/api/size', { code, direction: d.type === 'long' ? 'buy' : 'sell', entry: d.pts[0].p, stop: d.pts[1].p, tp }).catch(() => null);
+      if (!r || r.error) { d._size = null; if (!quiet && K.$('#sel-size')) K.$('#sel-size').textContent = r ? r.error : 'Sizing unavailable.'; return; }
+      d._size = r.chart; chart.req();
+      const el = K.$('#sel-size'); if (el && chart.drawings[chart.sel] === d) el.innerHTML = r.html;
+    }, 180));
+  }
+  // after any change (a drag, undo, redo): re-size the selected position and any that lost their label
+  function sizeSelected() { chart.drawings.forEach((d, i) => { if ((d.type === 'long' || d.type === 'short') && (i === chart.sel || !d._size)) sizeDrawing(d, i !== chart.sel); }); }
   K.$$('[data-show]').forEach((b) => b.onclick = () => { b.classList.toggle('on'); chart.show[b.dataset.show] = b.classList.contains('on'); chart.req(); });
 
   // ---------------------------------------------------------------- indicators + mixes
@@ -367,15 +441,19 @@
   chart.c.addEventListener('pointerup', () => setTimeout(showScale, 0)); chart.c.addEventListener('dblclick', () => setTimeout(showScale, 0));
   K.chart = chart;   // handy for debugging from the console
   // Kora on the chart
-  const kora = K.KoraAssist(chart, { host: K.$('#chart-host'), code, tf, dock: document.querySelector('.cside') });
+  const kopts = { host: K.$('#chart-host'), code, tf, dock: document.querySelector('.cside') };
+  const kora = K.KoraAssist(chart, kopts);
   // opened from the journal: focus that trade
   const qs0 = new URLSearchParams(location.search), focusT = qs0.get('focus'), focusE = qs0.get('focus_end');
 
   async function load(more) {
-    const r = await fetch(`/api/chart/${code}?tf=${tf}&count=${count}`); const d = await r.json();
-    if (!d.error) RP.latest = d;
+    const my = ++seq, want = tf;
+    let d; try { const r = await fetch(`/api/chart/${code}?tf=${want}&count=${count}`); d = await r.json(); } catch (e) { d = { error: 'Couldn\'t reach the dashboard. Check the connection.' }; }
+    if (my !== seq || want !== tf) return;   // a newer request (another timeframe) has started: drop this answer
+    const m = K.$('#chart-msg');
+    if (!d.error) { RP.latest = d; m.style.display = 'none'; K.$('#chart').style.display = 'block'; }
     if (RP.on) return;                      // replay keeps its own frozen copy; nothing from "now" leaks in
-    if (d.error) { const m = K.$('#chart-msg'); m.textContent = d.error; m.style.display = 'block'; K.$('#chart').style.display = 'none'; return; }
+    if (d.error) { m.textContent = d.error; m.style.display = 'block'; K.$('#chart').style.display = 'none'; return; }
     if (more) chart._prepending = true;
     chart.set(d);
     const side = K.$('#kora-side-body');
@@ -388,7 +466,63 @@
     if (focusT) { chart.focusTrade = focusT; chart.focusRange(focusT.slice(0, 19) + '+00:00', (focusE || focusT).slice(0, 19) + '+00:00'); showScale(); }
     if (qs0.get('ask') === '1') kora.toggle(true);
   }); });
-  setInterval(() => load(), 60000);
+  setInterval(() => { if (!RP.on) load(); }, 60000);
+
+  // ---------------------------------------------------------------- gold / silver entry-model checklist (finished 15m bars; informational)
+  async function loadChecklist() {
+    const box = K.$('#ck-body'); if (!box) return;
+    const r = await (await fetch('/api/checklist/' + code)).json().catch(() => ({ error: 'Couldn\'t load the checklist.' }));
+    if (r.error) { box.textContent = r.error; return; }
+    const icon = { met: '<span class="c-g" aria-label="met">✓</span>', not_met: '<span class="c-r" aria-label="not met">✗</span>', waiting: '<span class="c-a" aria-label="waiting">…</span>' };
+    box.innerHTML = r.models.map((m) => `<div style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;gap:8px"><b style="color:var(--text)">Model ${m.id}: ${esc(m.name)}</b><span class="tag">${m.met}/${m.of}</span></div>
+      ${m.steps.map((s) => `<div class="ck-row">${icon[s.state] || ''}<div><div style="color:var(--text)">${esc(s.title)}</div><div class="faint" style="font-size:11.5px">${esc(s.why)}</div></div></div>`).join('')}</div>`).join('')
+      + `<div class="faint" style="font-size:11px">${esc(r.note)}${r.known_at ? ' Last finished 15m candle: ' + new Date(r.known_at).toLocaleString([], { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' }) + '.' : ''}</div>`;
+  }
+  loadChecklist(); setInterval(() => { if (!RP.on && document.visibilityState === 'visible') loadChecklist(); }, 300000);
+
+  // ---------------------------------------------------------------- timeframe switching in place (symbol, drawings, indicators all stay)
+  const ALL_TF = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1'];
+  let favs = pref('tf-favs', ALL_TF); if (!Array.isArray(favs) || !favs.length) favs = ALL_TF;
+  function drawTfs() { K.$$('#tfseg [data-tf]').forEach((a) => { a.hidden = !favs.includes(a.dataset.tf) && a.dataset.tf !== tf; a.classList.toggle('on', a.dataset.tf === tf); a.setAttribute('aria-pressed', a.dataset.tf === tf); });
+    K.$('#tf-favs').innerHTML = ALL_TF.map((t) => `<button class="fchip ${favs.includes(t) ? 'on' : ''}" data-fav="${t}">${t}</button>`).join('');
+    K.$$('#tf-favs [data-fav]').forEach((b) => b.onclick = () => { const t = b.dataset.fav; favs = favs.includes(t) ? favs.filter((x) => x !== t) : ALL_TF.filter((x) => favs.includes(x) || x === t); if (!favs.length) favs = [tf]; setPref('tf-favs', favs); drawTfs(); }); }
+  async function setTf(t) {
+    if (t === tf || !ALL_TF.includes(t)) return; if (RP.on) rpExit();
+    tf = t; kopts.tf = t; count = 1500;
+    const url = new URL(location.href); url.searchParams.set('tf', t); history.replaceState(null, '', url);
+    K.$('#tf-label').textContent = t; drawTfs();
+    K.$$('#la-kind option').forEach((o) => { if (o.value !== 'touch') o.textContent = `${t} candle closes ${o.value === 'close_above' ? 'above' : 'below'}`; });
+    await load(); if (K.$('#strat-sel').value) loadMarks();
+  }
+  K.$$('#tfseg [data-tf]').forEach((a) => a.onclick = (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); setTf(a.dataset.tf); });
+  K.$('#tf-edit').onclick = () => { K.$('#tf-pop').hidden = !K.$('#tf-pop').hidden; };
+  document.addEventListener('keydown', (e) => { if (e.target.closest('input,textarea,select') || e.ctrlKey || e.metaKey || e.altKey) return;
+    const i = '12345678'.indexOf(e.key); if (i >= 0 && !RP.on) { setTf(ALL_TF[i]); e.preventDefault(); } });
+  drawTfs();
+
+  // ---------------------------------------------------------------- chart type, log scale, countdown, simple view
+  K.$('#style-sel').innerHTML = Object.entries(K.CHART_STYLES).map(([k, n]) => `<option value="${k}" ${k === chart.style ? 'selected' : ''}>${n}</option>`).join('');
+  K.$('#style-sel').onchange = (e) => { chart.setStyle(e.target.value); setPref('style', chart.style); };
+  const logBtn = K.$('#btn-log'); logBtn.classList.toggle('on', chart.logScale);
+  logBtn.onclick = () => { chart.setLog(!chart.logScale); setPref('log', chart.logScale); logBtn.classList.toggle('on', chart.logScale); showScale(); };
+  const cdBtn = K.$('#btn-cd'); cdBtn.classList.toggle('on', chart.countdown);
+  cdBtn.onclick = () => { chart.countdown = !chart.countdown; setPref('countdown', chart.countdown); cdBtn.classList.toggle('on', chart.countdown); chart.req(); };
+  const viewBtn = K.$('#btn-view'), viewPop = K.$('#view-pop');
+  viewBtn.onclick = (e) => { e.stopPropagation(); viewPop.hidden = !viewPop.hidden; viewBtn.setAttribute('aria-expanded', !viewPop.hidden); };
+  document.addEventListener('click', (e) => { if (!viewPop.hidden && !e.target.closest('.vwrap')) { viewPop.hidden = true; viewBtn.setAttribute('aria-expanded', 'false'); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !viewPop.hidden) { viewPop.hidden = true; viewBtn.setAttribute('aria-expanded', 'false'); viewBtn.focus(); } });
+  const modeBtn = K.$('#btn-mode');
+  const setMode = (simple) => { document.body.classList.toggle('chart-simple', simple); modeBtn.textContent = simple ? 'Advanced' : 'Simple'; modeBtn.title = simple ? 'Show every tool' : 'Simple view hides the advanced tools'; setPref('simple', simple); };
+  modeBtn.onclick = () => setMode(!document.body.classList.contains('chart-simple')); setMode(pref('simple', false));
+
+  // ---------------------------------------------------------------- session tools
+  const sess = new K.SessionLayer(pref('sessions', []));
+  chart.addLayer(sess);
+  function drawSess() { K.$('#sess-items').innerHTML = Object.entries(K.SESSION_ITEMS).map(([k, v]) => `<button class="fchip ${sess.on.has(k) ? 'on' : ''}" data-ss="${k}" aria-pressed="${sess.on.has(k)}">${esc(v.name)}</button>`).join('');
+    K.$$('#sess-items [data-ss]').forEach((b) => b.onclick = () => { const k = b.dataset.ss; if (sess.on.has(k)) sess.on.delete(k); else sess.on.add(k); setPref('sessions', [...sess.on]); drawSess(); chart.req(); });
+    K.$('#sess-n').textContent = sess.on.size || ''; }
+  K.$('#btn-sess').onclick = () => { const p = K.$('#sess-panel'); p.style.display = p.style.display === 'none' ? 'block' : 'none'; };
+  drawSess();
   K.onLive.push((d) => { if (!RP.on) chart.live(d.quotes[code]); });
   if (window.lucide) lucide.createIcons();
 })();

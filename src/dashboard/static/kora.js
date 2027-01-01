@@ -132,28 +132,51 @@
     bar.classList.add('go'); });
   window.addEventListener('pageshow', () => bar.classList.remove('go'));
 
-  // ---- search (instruments + pages), keyboard navigable, "/" focuses
+  // ---- command palette: every market (ranked server-side, src/dashboard/search.py), pages, strategies.
+  //      Ctrl/Cmd+K or "/" focuses it. Typing "XAU" or "gold" puts XAUUSD first. Enter opens the chart.
   const si = $('#search-input'), sr = $('#search-results');
-  let sel = 0, hits = [];
+  let sel = 0, hits = [], qseq = 0, qT = null;
+  const RKEY = 'kora-recent-markets';
+  const recents = () => { try { return JSON.parse(localStorage.getItem(RKEY)) || []; } catch (e) { return []; } };
+  (() => { const m = location.pathname.match(/^\/kora\/([A-Z0-9_.]+)/i), c = m ? m[1] : (location.pathname.startsWith('/charts') ? new URLSearchParams(location.search).get('code') : null);
+    if (c) { const r = [c.toUpperCase(), ...recents().filter((x) => x !== c.toUpperCase())].slice(0, 12); try { localStorage.setItem(RKEY, JSON.stringify(r)); } catch (e) {} } })();
+  const escS = (v) => String(v ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+  const drawHits = () => {
+    sel = Math.min(sel, Math.max(0, hits.length - 1));
+    sr.innerHTML = hits.length ? hits.map((h, i) => `<a href="${escS(h.href)}" class="${i === sel ? 'sel' : ''}" role="option" aria-selected="${i === sel}">
+        <b class="mono">${h.fav ? '★ ' : ''}${escS(h.label)}</b><span class="muted">${escS(h.sub)}${h.group ? ' · ' + escS(h.group) : ''}</span>
+        <span class="k">${h.kind === 'instrument' ? (h.live ? 'live' : 'no live price') : escS(h.kind_label || h.kind)}</span>
+        ${h.alt_href ? `<span class="k2" data-alt="${escS(h.alt_href)}" title="Kora's read of ${escS(h.label)}">Kora</span>` : ''}</a>`).join('')
+      : '<div class="empty" style="padding:10px">No match</div>';
+    sr.classList.add('open');
+    sr.querySelectorAll('[data-alt]').forEach((el) => el.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); location.href = el.dataset.alt; }));
+  };
+  const localRank = (q) => K.search.filter((x) => (x.label + ' ' + x.sub).toLowerCase().includes(q))
+    .sort((a, b) => (b.label.toLowerCase().startsWith(q) - a.label.toLowerCase().startsWith(q)) || a.label.length - b.label.length).slice(0, 8);
   const renderSearch = () => {
     const q = si.value.trim().toLowerCase();
     if (!q) { sr.classList.remove('open'); return; }
-    hits = K.search.filter((x) => (x.label + ' ' + x.sub).toLowerCase().includes(q)).slice(0, 8);
-    sel = Math.min(sel, Math.max(0, hits.length - 1));
-    sr.innerHTML = hits.length ? hits.map((h, i) => `<a href="${h.href}" class="${i === sel ? 'sel' : ''}"><b class="mono">${h.label}</b><span class="muted">${h.sub}</span><span class="k">${h.kind}</span></a>`).join('')
-      : '<div class="empty" style="padding:10px">No match</div>';
-    sr.classList.add('open');
+    hits = localRank(q); drawHits();                       // instant, from the page; the ranked full list replaces it
+    clearTimeout(qT); const my = ++qseq;
+    qT = setTimeout(async () => { try { const r = await (await fetch('/api/search?q=' + encodeURIComponent(q) + '&recent=' + encodeURIComponent(recents().join(',')))).json();
+      if (my === qseq && si.value.trim().toLowerCase() === q && r.results) { hits = r.results; drawHits(); } } catch (e) { /* offline: keep the local results */ } }, 90);
   };
   if (si) {
+    si.setAttribute('role', 'combobox'); si.setAttribute('aria-controls', 'search-results'); sr.setAttribute('role', 'listbox');
+    si.placeholder = 'Search markets, pages, strategies…  (Ctrl K)';
     si.addEventListener('input', () => { sel = 0; renderSearch(); });
     si.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, hits.length - 1); renderSearch(); e.preventDefault(); }
-      if (e.key === 'ArrowUp') { sel = Math.max(sel - 1, 0); renderSearch(); e.preventDefault(); }
-      if (e.key === 'Enter' && hits[sel]) location.href = hits[sel].href;
+      if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, hits.length - 1); drawHits(); e.preventDefault(); }
+      if (e.key === 'ArrowUp') { sel = Math.max(sel - 1, 0); drawHits(); e.preventDefault(); }
+      if (e.key === 'Enter' && hits[sel]) location.href = e.shiftKey && hits[sel].alt_href ? hits[sel].alt_href : hits[sel].href;
       if (e.key === 'Escape') { si.value = ''; renderSearch(); si.blur(); }
     });
     si.addEventListener('blur', () => setTimeout(() => sr.classList.remove('open'), 150));
-    document.addEventListener('keydown', (e) => { if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') { e.preventDefault(); si.focus(); } });
+    document.addEventListener('keydown', (e) => {
+      const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+      if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); si.focus(); si.select(); return; }
+      if (e.key === '/' && !typing) { e.preventDefault(); si.focus(); }
+    });
   }
 
   // ---- expandable rows (decision log, positions)

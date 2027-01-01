@@ -809,10 +809,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: a14d7fb99635bcf9
-    rev: 796f6f5
+    hash: 8cff85be673df594
+    rev: dc82bf8
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-31'
+    date: '2027-01-01'
 - id: S1.10
   stage: S1
   title: Emergency pause reset rules; expired queued alerts stay expired
@@ -904,10 +904,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: c637582cd145f763
-    rev: 796f6f5
+    hash: 0745d4f98a767fc2
+    rev: dc82bf8
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-31'
+    date: '2027-01-01'
 - id: S2.02
   stage: S2
   title: 'As-of loader: only inputs available by decision time'
@@ -928,10 +928,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: b2cc9f1a50d88ea3
-    rev: b14f75d
+    hash: 062d347000839b4a
+    rev: dc82bf8
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-19'
+    date: '2027-01-01'
 - id: S2.03
   stage: S2
   title: No forward-filled HTF close; provisional values named or excluded
@@ -951,10 +951,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 62b620d071cfbcb4
-    rev: b14f75d
+    hash: 5e778cdec2ab6e35
+    rev: dc82bf8
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-19'
+    date: '2027-01-01'
 - id: S2.04
   stage: S2
   title: Reconstructed vs prospective inputs labelled
@@ -975,10 +975,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: b2cc9f1a50d88ea3
-    rev: b14f75d
+    hash: 062d347000839b4a
+    rev: dc82bf8
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-19'
+    date: '2027-01-01'
 - id: S2.05
   stage: S2
   title: MTF replay test (10:35) + byte-equivalence under future mutation
@@ -999,10 +999,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: a344a7eb68af9658
-    rev: b14f75d
+    hash: 827d7bd7f078c711
+    rev: dc82bf8
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-19'
+    date: '2027-01-01'
 - id: S2.06
   stage: S2
   title: Timeline edge tests
@@ -1419,10 +1419,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 8954ec5eefb1d175
-    rev: b14f75d
+    hash: 6374961c6732307e
+    rev: dc82bf8
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-19'
+    date: '2027-01-01'
 - id: S4.02
   stage: S4
   title: Failed and abandoned trial history
@@ -1559,10 +1559,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: a053e39659cf99dd
-    rev: b14f75d
+    hash: 1cc3b67bfb56a2e3
+    rev: dc82bf8
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-19'
+    date: '2027-01-01'
 - id: S4.08
   stage: S4
   title: Evaluation metrics suite with controls
@@ -1703,10 +1703,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: fbdd29b3dce135a5
-    rev: b14f75d
+    hash: c9be8ce953eed543
+    rev: dc82bf8
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-19'
+    date: '2027-01-01'
 - id: S5.01
   stage: S5
   title: Freeze the 4H/1H/15m baseline (or document the gap); Model D comparator
@@ -2199,10 +2199,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: ae99556778f8684a
-    rev: b14f75d
+    hash: e6d22881d965e5e5
+    rev: dc82bf8
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-19'
+    date: '2027-01-01'
 - id: S7.02
   stage: S7
   title: Workspace additions
@@ -2224,10 +2224,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 2ecf558cf47c6c38
-    rev: 796f6f5
+    hash: 1cd59ecf26ab3ab7
+    rev: dc82bf8
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-31'
+    date: '2027-01-01'
 - id: S7.03
   stage: S7
   title: Research additions
@@ -2248,10 +2248,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 9b7fc29e3b0ef123
-    rev: b14f75d
+    hash: e30dff905c38532d
+    rev: dc82bf8
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-19'
+    date: '2027-01-01'
 - id: S7.04
   stage: S7
   title: Portfolio additions
@@ -2325,10 +2325,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 40ce42a9064380b4
-    rev: 217e295
+    hash: 321da4d7d2908891
+    rev: dc82bf8
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-31'
+    date: '2027-01-01'
 - id: S7.07
   stage: S7
   title: Concurrent-load benchmark
@@ -2375,10 +2375,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 04b5d4d8f02b03e2
-    rev: 217e295
+    hash: bff21d636e63d70d
+    rev: dc82bf8
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-31'
+    date: '2027-01-01'
 - id: S7.09
   stage: S7
   title: Review cadences
@@ -2421,10 +2421,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 04b5d4d8f02b03e2
-    rev: 217e295
+    hash: bff21d636e63d70d
+    rev: dc82bf8
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-31'
+    date: '2027-01-01'
 - id: X1
   stage: S7
   title: Actual release figures (free source) with first-available timestamps
@@ -2519,10 +2519,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: bc42e3f082ace130
-    rev: 217e295
+    hash: 66825b59cc922b91
+    rev: dc82bf8
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-31'
+    date: '2027-01-01'
 - id: S8.01
   stage: S8
   title: Successful and adverse decision traces saved
@@ -2622,10 +2622,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 04b5d4d8f02b03e2
-    rev: 217e295
+    hash: bff21d636e63d70d
+    rev: dc82bf8
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-31'
+    date: '2027-01-01'
 - id: S8.05
   stage: S8
   title: Old records readable; no order path; no auto-eligible strategy; providers fail safe

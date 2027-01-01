@@ -6,6 +6,10 @@
 <div class="screen today">
   <div class="info"><i data-lucide="sun"></i><span>What, if anything, deserves your attention right now. Everything here is analysis only: <b>Kora never places, changes or closes a trade.</b> <a href="/">Overview</a></span></div>
 
+  {% set gr = t.guardrails %}
+  {% if gr and gr.warnings %}{% for w in gr.warnings %}
+  <div class="info {{ 'bad' if w.level == 'stop' else 'warn' }}" role="status"><i data-lucide="shield-alert"></i><span><b>Your guardrail:</b> {{ w.text }} <span class="faint">Informational: Kora never blocks or places a trade. <a href="/settings#guardrails">Change limits</a></span></span></div>
+  {% endfor %}{% endif %}
   {% set at = t.attention %}
   <div class="att-strip" role="region" aria-label="Read first">
     <a class="att {{ 'r' if at.position and at.position.action in ('Close', 'No stop') else 'a' if at.position else 'g' }}" href="{{ at.position.chart if at.position else '/positions' }}">

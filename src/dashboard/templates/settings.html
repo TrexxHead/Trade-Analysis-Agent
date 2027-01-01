@@ -57,6 +57,16 @@
       <div><label class="fl">Kora's appetite</label><select class="field" id="s-appetite">{% for a, l in [('bold','Bold - press A-grade setups'),('balanced','Balanced'),('careful','Careful - capital first')] %}<option value="{{ a }}" {{ 'selected' if settings.get('appetite','bold') == a }}>{{ l }}</option>{% endfor %}</select></div>
       <div><label class="fl">Your initial (topbar avatar)</label><input class="field" maxlength="1" id="s-initial" value="{{ settings.user_initial }}"></div>
     </div>
+    {% set gr = settings.guardrails or {} %}
+    <div id="guardrails" style="margin-top:16px">
+      <div style="font-family:var(--font-display);font-weight:600;font-size:12.5px;margin-bottom:6px">Your guardrails</div>
+      <div class="note" style="margin-bottom:10px">Warnings on Today and on the chart's position tool when you reach your own limits. Informational: Kora never blocks, closes or places a trade. 0 turns a limit off. Only your live account counts; the day is the New York calendar day.</div>
+      <div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:14px">
+        <div><label class="fl" for="g-loss">Daily loss limit (% of equity)</label><input class="field" type="number" min="0" max="50" step="0.5" id="g-loss" value="{{ gr.daily_loss_pct or 0 }}"></div>
+        <div><label class="fl" for="g-trades">Max trades a day</label><input class="field" type="number" min="0" max="100" step="1" id="g-trades" value="{{ gr.max_trades_day or 0 }}"></div>
+        <div><label class="fl" for="g-spread">Warn when spread is over (% of stop)</label><input class="field" type="number" min="0" max="100" step="1" id="g-spread" value="{{ gr.spread_warn_pct if gr.spread_warn_pct is not none else 10 }}"></div>
+      </div>
+    </div>
     <div style="display:flex;align-items:center;gap:13px;padding:14px 4px 4px">
       <div><div style="font-family:var(--font-display);font-weight:600;font-size:12.5px">Kora's take (Claude narratives)</div><div class="note">A written paragraph per breakdown, regenerated when the best setup changes. Uses Anthropic API tokens.{% if not llm_ok %} Needs ANTHROPIC_API_KEY.{% endif %}</div></div>
       <button class="switch {{ 'on' if settings.llm_narratives }}" data-setting="llm_narratives"><span></span></button>
@@ -209,7 +219,8 @@
   K.$('#s-save').onclick = async () => {
     const r = await K.post('/api/settings', { interval_minutes: K.$('#s-interval').value, alert_threshold: K.$('#s-threshold').value,
       risk_pct: K.$('#s-risk').value, max_risk_pct: K.$('#s-maxrisk').value, min_rr: K.$('#s-minrr').value, appetite: K.$('#s-appetite').value,
-      user_initial: (K.$('#s-initial').value || 'D').slice(0, 1).toUpperCase() });
+      user_initial: (K.$('#s-initial').value || 'D').slice(0, 1).toUpperCase(),
+      guardrails: { daily_loss_pct: +K.$('#g-loss').value || 0, max_trades_day: +K.$('#g-trades').value || 0, spread_warn_pct: +K.$('#g-spread').value || 0 } });
     K.toast(r.ok ? 'Settings saved — the Kora service picks them up next cycle' : 'Save failed');
   };
   K.$('#b-enabled').onclick = (e) => e.currentTarget.classList.toggle('on');

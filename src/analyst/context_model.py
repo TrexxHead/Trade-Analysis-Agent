@@ -128,6 +128,12 @@ def fit_one(samples: list[dict]) -> dict:
     from src.analyst.context_reports import calibration_report
     calib = calibration_report(probs_te, [1 if s["r"] > 0 else 0 for s in te],
                                base_rate=sum(1 for s in tr if s["r"] > 0) / len(tr))      # K10-c, out of sample
+    try:                                  # which features carry the out-of-sample fit? (shuffle one at a time)
+        from src.governance.overfit import permutation_importance
+        imp = [{"feature": r["feature"], "importance": round(r["importance"], 4)} for r in
+               permutation_importance(lambda x: _p(probe, x), [s["x"] for s in te], [1 if s["r"] > 0 else 0 for s in te], FEATURES)]
+    except Exception:
+        imp = []
     keep = [expected_r(p, float(s.get("rr1") or 1)) > 0 for p, s in zip(probs_te, te)]
     kept = [s for s, k in zip(te, keep) if k]
     dropped = [s for s, k in zip(te, keep) if not k]
@@ -154,7 +160,7 @@ def fit_one(samples: list[dict]) -> dict:
                 " the ones it would skip) to change your setups yet.")
     return {"enabled": enabled, "trained_at": now, "n": len(rows), "features": FEATURES, "w": [round(v, 5) for v in w],
             "b": round(b, 5), "mu": [round(v, 6) for v in mu], "sd": [round(v, 6) for v in sd],
-            "base_p": round(base_p, 4), "test": test, "note": note, "calibration": calib}
+            "base_p": round(base_p, 4), "test": test, "note": note, "calibration": calib, "importance": imp}
 
 
 def _welch_t(a: list[float], b: list[float]) -> float:

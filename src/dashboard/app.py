@@ -282,13 +282,8 @@ def _shell():
     feed = D.feed_status(conn)
     acct = D.account_state(conn, trades)
     settings = get_settings(conn)
-    search = [{"label": m["code"], "sub": m["name"], "kind": "instrument", "href": f"/kora/{m['code']}"} for m in instruments()]
-    search += [{"label": v[0].split(" — ")[0], "sub": v[1], "kind": "page", "href": v[2]} for v in PAGES.values()]
-    search += [{"label": s["name"], "sub": f"Your strategy · {s['tf']} · open & backtest", "kind": "page",
-                "href": f"/strategies?s=my:{s['id']}"} for s in _my_strategy_names(settings)]
-    search += [{"label": v[0], "sub": v[1], "kind": "page", "href": h} for h, v in
-               (("/trades", SUBPAGES["trades"]), ("/mistakes", SUBPAGES["mistakes"]),
-                ("/backtests", SUBPAGES["backtests"]), ("/pnl-calendar", SUBPAGES["pnl"]))]
+    search = [{"label": m["code"], "sub": m["name"], "kind": "instrument", "href": f"/charts?code={m['code']}"} for m in instruments()]
+    search += _search_pages(settings)
     last_dec = list_decisions(conn, limit=1)
     gov_banner = []          # fail-closed states that aren't about prices (those have their own banner)
     if (settings.get("governance") or {}).get("kill_switch"):
@@ -529,8 +524,26 @@ def charts_mtf():
     cands = rep.get("candidates") or []
     best = max(cands, key=lambda c: (P_SEV.get((c.get("decision") or {}).get("status"), 0), c.get("confidence") or 0), default=None)
     m5 = request.args.get("m5") == "1"           # S7.02: optional 5m detail under the 15m
+    panes = parse_panes(request.args.get("p"), code) or [{"code": code, "tf": t} for t in ["H4", "H1", "M15"] + (["M5"] if m5 else [])]
     return render_template("charts_mtf.html", active="charts", rows=rows, code=code, meta=by_code().get(code), rep=rep, best=best,
-                           tfs=["H4", "H1", "M15"] + (["M5"] if m5 else []), m5=m5, ws=workspace_facts(rep, best))
+                           tfs=[p["tf"] for p in panes], panes=panes, m5=m5, ws=workspace_facts(rep, best),
+                           all_tfs=list(CHART_TF_SECONDS), tf_label=TF_LABEL,
+                           linked_code=request.args.get("same") != "0" and len({p["code"] for p in panes}) == 1)
+
+
+TF_LABEL = {"M1": "1M", "M5": "5M", "M15": "15M", "M30": "30M", "H1": "1H", "H4": "4H", "D1": "1D", "W1": "1W"}
+
+
+def parse_panes(raw: str | None, code: str) -> list[dict]:
+    """Multi-chart layout from the URL: p=XAUUSD:H4,XAUUSD:H1 (1 to 4 panes). Unknown markets or timeframes are dropped."""
+    out = []
+    for part in (raw or "").split(",")[:4]:
+        c, _, t = part.strip().upper().partition(":")
+        if not t:
+            c, t = code, c
+        if c in by_code() and t in CHART_TF_SECONDS:
+            out.append({"code": c, "tf": t})
+    return out
 
 
 def _drawdown(conn) -> dict:
@@ -1274,6 +1287,7 @@ def research_page():
     regime = kv_get(conn, "regime_report") or {}
     model = CM.load(conn) or {}
     calib = (model.get("global") or model).get("calibration") if model else None
+    imp = (model.get("global") or model).get("importance") if model else None
     try:
         from src.governance import protect as PR
         frozen = PR.candidates_view(conn)
@@ -1281,7 +1295,7 @@ def research_page():
         frozen = []
     return render_template("research.html", active="research", store=store, insts=insts, job=_RESEARCH_JOB,
                            method=RS, n_presets=len(L.PRESETS), live=get_settings(conn).get("research_live", True),
-                           exp=exp, regime=regime, calib=calib, frozen=frozen)
+                           exp=exp, regime=regime, calib=calib, imp=imp, frozen=frozen)
 
 
 @app.route("/api/sources", methods=["POST"])
@@ -1545,6 +1559,8 @@ def api_strategy_marks():
     tf = request.args.get("tf") or "M15"
     if not meta:
         return jsonify({"error": "unknown instrument"}), 400
+    if tf == "W1":
+        return jsonify({"error": "Strategy signals run on M1 to D1. W1 is for reading the bigger picture."}), 400
     if ref.startswith("lib:"):
         _, pid, v = (ref.split(":") + ["0"])[:3]
         params = L.preset_params(pid, int(v or 0), tf)
@@ -1974,6 +1990,9 @@ def api_live():
 _CANDLE_CACHE: dict = {}
 
 
+CHART_TF_SECONDS = {"M1": 60, "M5": 300, "M15": 900, "M30": 1800, "H1": 3600, "H4": 14400, "D1": 86400, "W1": 604800}
+
+
 def _chart_candles(conn, meta: dict, tf: str, count: int) -> list[dict]:
     """Candles exactly as the chart shows them (same source, same sim scaling),
     so strategy signals line up with the candles on screen. Cached for a few
@@ -2016,8 +2035,13 @@ def _fetch_chart_candles(conn, meta: dict, tf: str, count: int) -> list[dict]:
     feed = D.feed_status(conn)
     name = feed["source"] if feed["online"] else resolve_source_name()
     store = name if name in ("mt5", "deriv") else None     # stored per source: MT5 and Deriv prices differ slightly
-    # stored bars first, then only the bars since (src/ingest/history.py): a chart no longer re-downloads its history
-    candles, _ = HIST.get_sync(store, meta["code"], tf, count, lambda n: fetch_candles_sync(meta, tf, n, name))
+    if tf == "W1":                  # Deriv's feed stops at a day: weeks are built from daily bars (src/ingest/resample.py)
+        from src.ingest import resample as RS
+        daily, _ = HIST.get_sync(store, meta["code"], "D1", min(5000, count * 7), lambda n: fetch_candles_sync(meta, "D1", n, name))
+        candles = RS.weekly(daily)[-count:]
+    else:
+        # stored bars first, then only the bars since (src/ingest/history.py): a chart no longer re-downloads its history
+        candles, _ = HIST.get_sync(store, meta["code"], tf, count, lambda n: fetch_candles_sync(meta, tf, n, name))
     q = get_quotes(conn).get(meta["code"]) or {}
     if q.get("price") and candles and feed["sim"]:
         scale = q["price"] / candles[-1]["close"]
@@ -2071,6 +2095,8 @@ def api_chart(code):
     if not meta:
         return jsonify({"error": "unknown instrument"}), 404
     tf = request.args.get("tf", "M15").upper()
+    if tf not in CHART_TF_SECONDS:
+        return jsonify({"error": f"Unknown timeframe {tf}. Use one of {', '.join(CHART_TF_SECONDS)}."}), 400
     conn = _conn()
     note_chart_view(conn, code)
     feed = D.feed_status(conn)
@@ -2118,9 +2144,97 @@ def api_chart(code):
     trades = [{k: t[k] for k in ("open_time", "close_time", "open_price", "close_price", "direction", "pnl")}
               for t in get_trades(conn) if t["symbol"] in (meta["symbol"], code)
               and t.get("open_price") is not None and t.get("close_price") is not None]
+    now = datetime.now(timezone.utc)
+    from src.ingest import resample as RS
     return jsonify({"code": code, "name": meta["name"], "digits": meta["digits"], "tf": tf, "trades": trades,
                     "candles": candles, "overlays": overlays, "levels": levels, "plan": plan,
-                    "bias": rep["bias"] if rep else None})
+                    "bias": rep["bias"] if rep else None,
+                    # the chart's bar-close countdown runs on the server's clock, not the browser's
+                    "now": now.isoformat(timespec="seconds"), "tf_seconds": CHART_TF_SECONDS[tf],
+                    "forming": bool(candles) and RS.forming(candles[-1], CHART_TF_SECONDS[tf], now)})
+
+
+def _search_pages(settings: dict) -> list[dict]:
+    out = [{"label": v[0].split(" — ")[0], "sub": v[1], "kind": "page", "href": v[2]} for v in PAGES.values()]
+    out += [{"label": s["name"], "sub": f"Your strategy · {s['tf']} · open & backtest", "kind": "strategy",
+             "href": f"/strategies?s=my:{s['id']}"} for s in _my_strategy_names(settings)]
+    out += [{"label": v[0], "sub": v[1], "kind": "page", "href": h} for h, v in
+            (("/trades", SUBPAGES["trades"]), ("/mistakes", SUBPAGES["mistakes"]),
+             ("/backtests", SUBPAGES["backtests"]), ("/pnl-calendar", SUBPAGES["pnl"]))]
+    out += [{"label": "Multi-chart", "sub": "2 or 4 charts, linked timeframe and crosshair", "kind": "page", "href": "/charts/mtf"},
+            {"label": "All markets", "sub": "Every Deriv market, your lists", "kind": "page", "href": "/markets"}]
+    return out
+
+
+@app.route("/api/search")
+def api_search():
+    """Command palette search over every market in the catalogue (95), pages and your strategies, ranked
+    (src/dashboard/search.py). `recent` is the browser's own list of markets you opened, newest first."""
+    from src.analyst import config as C
+    from src.dashboard import search as SR
+    conn = _conn()
+    q = (request.args.get("q") or "").strip()[:40]
+    if not q:
+        return jsonify({"results": []})
+    settings = get_settings(conn)
+    favs = set(watchlist_codes(settings)) | set(C.base_watchlist(settings))
+    recents = [c.strip().upper() for c in (request.args.get("recent") or "").split(",") if c.strip()][:12]
+    quoted = {c for c, r in get_quotes(conn).items() if r.get("price")}
+    return jsonify({"results": SR.rank(q, C.catalog(), _search_pages(settings), favs, recents, quoted)})
+
+
+@app.route("/api/checklist/<code>")
+def api_checklist(code):
+    """Gold/silver entry-model checklists on finished 15m candles (src/analyst/checklist.py). Informational only."""
+    from src.analyst import checklist as CK
+    code = code.upper()
+    meta = by_code().get(code)
+    if not meta:
+        return jsonify({"error": "unknown instrument"}), 404
+    if code not in CK.MARKETS:
+        return jsonify(CK.build(code, []))
+    try:
+        c15 = _chart_candles(_conn(), meta, "M15", 400)
+    except Exception as e:
+        return jsonify({"error": f"Couldn't fetch 15m candles: {e}"}), 502
+    return jsonify(CK.build(code, c15))
+
+
+@app.route("/api/size", methods=["POST"])
+def api_size():
+    """The chart's position tool: lots, money at risk and net reward:risk for a drawn scenario. Display only: there is
+    no order path anywhere (ADR-001); this reads the broker's contract details, your equity and the live spread."""
+    from src.analyst import guardrails as GR, plan_tool as PT
+    if not request.is_json:
+        return jsonify({"error": "JSON required"}), 415
+    b = request.get_json() or {}
+    code = str(b.get("code") or "").upper()
+    meta = by_code().get(code)
+    if not meta:
+        return jsonify({"error": "unknown instrument"}), 404
+    conn = _conn()
+    settings = get_settings(conn)
+    acct = kv_get(conn, "account", {}) or {}
+    spec = (kv_get(conn, "symbol_specs", {}) or {}).get(code)
+    q = get_quotes(conn).get(code) or {}
+    # a feed that sends one price (Deriv's public ticks) has bid == ask: that is "spread unknown", not a zero spread
+    spread = (q["ask"] - q["bid"]) if q.get("ask") is not None and q.get("bid") is not None and q["ask"] > q["bid"] else None
+    sc = PT.scenario(str(b.get("direction") or ""), b.get("entry"), b.get("stop"), b.get("tp"), spec=spec,
+                     equity=acct.get("equity"), free_margin=acct.get("free_margin"), risk_pct=settings.get("risk_pct", 1.0),
+                     max_risk_pct=settings.get("max_risk_pct", 3.0), spread=spread, digits=meta.get("digits", 2))
+    if sc.get("error"):
+        return jsonify({"error": sc["error"]}), 400
+    sw = GR.spread_warning(spread, sc["stop_distance"], settings)
+    if sw and not any("spread" in w for w in sc["warnings"]):
+        sc["warnings"].append(sw.lower())
+    from src.store import accounts as AC
+    reg = AC.registry(conn)
+    gs = GR.status(settings, get_trades(conn), kv_get(conn, "positions", []) or [], None if AC.is_demo(acct) else acct.get("equity"),
+                   lambda a: AC.kind(reg, a) == "demo")
+    text = PT.describe(sc, meta.get("digits", 2))
+    if gs["warnings"]:
+        text["html"] += " " + " ".join(f"⚠ {w['text']}" for w in gs["warnings"])
+    return jsonify({**sc, **text, "guardrails": gs})
 
 
 @app.route("/api/replay-practice", methods=["GET", "POST"])
@@ -2543,6 +2657,9 @@ def api_settings():
             cur[k] = [c for c in v if c in by_code()]
         elif k == "research_universe" and isinstance(v, list):
             cur[k] = [c for c in dict.fromkeys(str(x).upper() for x in v) if c in by_code()][:30]
+        elif k == "guardrails" and isinstance(v, dict):
+            from src.analyst import guardrails as GR
+            cur["guardrails"] = GR.settings_of({"guardrails": {**(cur.get("guardrails") or {}), **v}})
         elif k == "llm_budget" and isinstance(v, dict):
             lb = cur.setdefault("llm_budget", dict(DEFAULT_SETTINGS["llm_budget"]))
             for kk, lo, hi in (("daily_tokens", 10_000, 5_000_000), ("monthly_tokens", 100_000, 100_000_000), ("daily_calls", 10, 5000)):

@@ -193,8 +193,17 @@ def build(conn, now: datetime | None = None) -> dict:
         except ValueError:
             nxt = None
     att = attention(conn, h, positions, cards, now)
+    try:                          # your own guardrails (informational; src/analyst/guardrails.py)
+        from src.analyst import guardrails as GR
+        from src.store.db import get_trades
+        reg = AC.registry(conn)
+        guard = GR.status(s, get_trades(conn), kv_get(conn, "positions", []) or [],
+                          acct.get("equity") if acct and not AC.is_demo(acct) else None,     # a demo balance is not your money
+                          lambda a: AC.kind(reg, a) == "demo", now)
+    except Exception:
+        guard = None
     return {"now": now.isoformat(), "counts": counts, "cards": cards, "markets": markets, "positions": positions,
-            "attention": att,
+            "attention": att, "guardrails": guard,
             "review_positions": sum(1 for p in positions if p["review"]), "calendar": cal_rows[:8], "health": h,
             "account": {"mode": ("demo" if AC.is_demo(acct) else "live") if acct else None, "balance": acct.get("balance"),
                         "equity": acct.get("equity"), "currency": acct.get("currency"), "fresh": fresh,

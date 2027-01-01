@@ -3,8 +3,12 @@
 {% set dec = (best or {}).get('decision') or rep.get('decision') or {} %}
 <div class="screen mtf">
   <div class="mtf-bar">
-    <select id="mtf-code" aria-label="Market">{% for r in rows %}<option value="{{ r.code }}" {{ 'selected' if r.code == code }}>{{ r.code }}</option>{% endfor %}</select>
-    <div class="seg" id="mtf-seg" role="tablist">{% for tf in tfs %}<button data-tf="{{ tf }}" class="{{ 'on' if loop.index == 2 }}">{{ {'H4': '4H', 'H1': '1H', 'M15': '15M', 'M5': '5M'}[tf] }}</button>{% endfor %}</div>
+    <select id="mtf-code" aria-label="Market">{% for r in rows %}<option value="{{ r.code }}" {{ 'selected' if r.code == code }}>{{ r.code }}</option>{% endfor %}{% if code not in rows|map(attribute='code')|list %}<option value="{{ code }}" selected>{{ code }}</option>{% endif %}</select>
+    <div class="seg" id="mtf-seg" role="tablist">{% for p in panes %}<button data-pane="{{ loop.index0 }}" data-tf="{{ p.tf }}" class="{{ 'on' if loop.index == [2, panes|length]|min }}">{{ tf_label[p.tf] }}{% if not linked_code %} {{ p.code }}{% endif %}</button>{% endfor %}</div>
+    <div class="seg mtf-lay" role="group" aria-label="Layout">{% for n in [1, 2, 3, 4] %}<button data-lay="{{ n }}" class="{{ 'on' if n == panes|length }}" title="{{ n }} chart{{ 's' if n > 1 }}">{{ n }}</button>{% endfor %}</div>
+    <label class="mtf-opt"><input type="checkbox" id="mtf-same" {{ 'checked' if linked_code }}> Same market</label>
+    <label class="mtf-opt"><input type="checkbox" id="mtf-linkx" checked> Link crosshair</label>
+    <select id="mtf-layouts" aria-label="Saved layouts"><option value="">Layouts…</option></select>
     <span class="faint mtf-hint">Read top-down: 4H for the story, 1H for the area, 15M for the entry. Crosshair and scrolling are linked in time.</span>
     <a class="mtf-full" href="/charts?code={{ code }}&tf=M15">Full chart</a>
   </div>
@@ -16,11 +20,14 @@
     <span class="mtf-legend"><span class="lg-plan"></span>Kora plan (hypothetical) <span class="lg-pos"></span>Your position (actual)</span>
   </div>
   <div class="info warn" id="mtf-asof-note" hidden><i data-lucide="history"></i><span></span></div>
-  <div class="mtf-grid{{ ' has-m5' if m5 }}">
-    {% for tf in tfs %}
-    <div class="panel flush mtf-cell {{ 'on' if loop.index == 2 }}" data-tf="{{ tf }}">
-      <div class="mtf-head"><b>{{ {'H4': '4H', 'H1': '1H', 'M15': '15M', 'M5': '5M'}[tf] }}</b> <span class="faint" data-ohlc="{{ tf }}"></span></div>
-      <canvas data-chart="{{ tf }}" style="width:100%;height:360px;display:block"></canvas>
+  <div class="mtf-grid lay-{{ panes|length }}">
+    {% for p in panes %}
+    <div class="panel flush mtf-cell pane-{{ loop.index0 }} {{ 'on' if loop.index == [2, panes|length]|min }}" data-tf="{{ p.tf }}" data-pane="{{ loop.index0 }}">
+      <div class="mtf-head">
+        <select class="mtf-tf" data-pane-tf="{{ loop.index0 }}" aria-label="Timeframe of chart {{ loop.index }}">{% for t in all_tfs %}<option value="{{ t }}" {{ 'selected' if t == p.tf }}>{{ tf_label[t] }}</option>{% endfor %}</select>
+        {% if not linked_code %}<select class="mtf-tf" data-pane-code="{{ loop.index0 }}" aria-label="Market of chart {{ loop.index }}">{% for r in rows %}<option value="{{ r.code }}" {{ 'selected' if r.code == p.code }}>{{ r.code }}</option>{% endfor %}{% if p.code not in rows|map(attribute='code')|list %}<option value="{{ p.code }}" selected>{{ p.code }}</option>{% endif %}</select>{% endif %}
+        <span class="faint" data-ohlc="{{ loop.index0 }}"></span></div>
+      <canvas data-chart="{{ p.tf }}" data-pane="{{ loop.index0 }}" style="width:100%;height:360px;display:block"></canvas>
     </div>
     {% endfor %}
     <aside class="panel mtf-dec" id="mtf-dec">
@@ -59,40 +66,67 @@
 <script src="{{ url_for('static', filename='chart.js') }}"></script>
 <script>
 (function(){
-  const K = window.KORA, code = {{ code|tojson }}, TFS = {{ tfs|tojson }};
-  const linked = { t: null, src: null }, charts = {};
+  const K = window.KORA, code = {{ code|tojson }}, PANES = {{ panes|tojson }}, SAME = {{ linked_code|tojson }};
+  const linked = { t: null, src: null }, charts = [];
+  let linkX = true;
   const mobile = () => window.innerWidth < 760;
+  const sameMarket = () => new Set(PANES.map((p) => p.code)).size === 1;
   function fmtK(c, k) { if (!c.data || !k) return ''; const d = c.data.digits > 4 ? 5 : c.data.digits; return `O ${K.fm(k.open, d)} H ${K.fm(k.high, d)} L ${K.fm(k.low, d)} C ${K.fm(k.close, d)}`; }
-  TFS.forEach((tf) => {
-    const cv = document.querySelector(`[data-chart="${tf}"]`), out = document.querySelector(`[data-ohlc="${tf}"]`);
-    const c = new K.Chart(cv, { height: mobile() ? 420 : 360, onHover: (k) => { out.textContent = fmtK(c, k); } });
+  PANES.forEach((p, i) => {
+    const cv = document.querySelector(`canvas[data-pane="${i}"]`), out = document.querySelector(`[data-ohlc="${i}"]`);
+    const c = new K.Chart(cv, { height: mobile() ? 420 : (PANES.length <= 2 ? 520 : 360), onHover: (k) => { out.textContent = fmtK(c, k); } });
     c.show.drawings = false;
     c.addLayer({ over(x, api) {          // the other charts' crosshair time, as a vertical line on this one
-      if (linked.t == null || linked.src === c || !c.data) return;
-      const i = c.timeToIdx(linked.t), X = api.X(i); if (X < 0 || X > api.plotW) return;
+      if (!linkX || linked.t == null || linked.src === c || !c.data) return;
+      const j = c.timeToIdx(linked.t), X = api.X(j); if (X < 0 || X > api.plotW) return;
       x.strokeStyle = 'rgba(90,200,250,.55)'; x.setLineDash([4, 4]); x.beginPath(); x.moveTo(X, 0); x.lineTo(X, api.mainH); x.stroke(); } });
     cv.addEventListener('pointermove', () => { if (!c.data || !c.mouse) return; linked.t = c.idxToTime(Math.round(c.xToIdx(c.mouse.x))); linked.src = c; others(c).forEach((o) => o.req()); });
-    cv.addEventListener('pointerleave', () => { linked.t = null; Object.values(charts).forEach((o) => o.req()); });
+    cv.addEventListener('pointerleave', () => { linked.t = null; charts.forEach((o) => o.req()); });
     let syncT = null; const sync = () => { clearTimeout(syncT); syncT = setTimeout(() => align(c), 120); };
     cv.addEventListener('pointerup', sync); cv.addEventListener('wheel', sync, { passive: true });
-    charts[tf] = c;
+    charts[i] = c;
   });
-  function others(c) { return Object.values(charts).filter((o) => o !== c && o.data); }
-  function align(src) {             // linked time: the other charts end where this one ends
-    if (!src.data || !src.view) return; const endT = src.idxToTime(Math.min(src.view.end, src.data.candles.length + 5));
+  function others(c) { return charts.filter((o) => o !== c && o.data); }
+  function align(src) {             // linked time: the other charts end where this one ends (only when they show the same market)
+    if (!linkX || !sameMarket() || !src.data || !src.view) return; const endT = src.idxToTime(Math.min(src.view.end, src.data.candles.length + 5));
     others(src).forEach((o) => { o.view.end = o.timeToIdx(endT) + 0.5; o.clampView(); o.req(); });
   }
   let asof = null;
-  async function load(tf) {
-    const q = asof ? '&asof=' + encodeURIComponent(asof) : '';
-    const r = await fetch(`/api/chart/${code}?tf=${tf}&count=${tf === 'H4' ? 300 : 400}${q}`); const d = await r.json();
-    if (d.error) { document.querySelector(`[data-ohlc="${tf}"]`).textContent = d.error; return d; }
-    charts[tf].set(d);
+  const seqs = [];
+  async function load(i) {
+    const p = PANES[i], my = (seqs[i] = (seqs[i] || 0) + 1), q = asof ? '&asof=' + encodeURIComponent(asof) : '';
+    const out = document.querySelector(`[data-ohlc="${i}"]`);
+    let d; try { const r = await fetch(`/api/chart/${p.code}?tf=${p.tf}&count=${p.tf === 'H4' ? 300 : 400}${q}`); d = await r.json(); } catch (e) { d = { error: 'Couldn\'t reach the dashboard.' }; }
+    if (my !== seqs[i]) return null;          // this pane changed again while loading: drop the stale answer
+    if (d.error) { out.textContent = d.error; return d; }
+    charts[i].set(d);
     return d;
   }
+  // layouts: 1 to 4 charts, each with its own timeframe; same market or one per chart; saved by name in this browser
+  const DEF = ['H4', 'H1', 'M15', 'M5'];
+  const pstr = (list) => list.map((p) => `${p.code}:${p.tf}`).join(',');
+  function go(list, same = SAME) { location.href = `/charts/mtf?code=${encodeURIComponent(list[0].code)}&p=${encodeURIComponent(pstr(list))}${same ? '' : '&same=0'}`; }
+  function keepUrl() { const url = new URL(location.href); url.searchParams.set('p', pstr(PANES)); url.searchParams.delete('m5'); history.replaceState(null, '', url); }
+  K.$$('[data-lay]').forEach((b) => b.onclick = () => { const n = +b.dataset.lay, list = PANES.slice(0, n);
+    for (const t of DEF) { if (list.length >= n) break; if (!list.some((p) => p.tf === t)) list.push({ code: PANES[0].code, tf: t }); }
+    while (list.length < n) list.push({ code: PANES[0].code, tf: DEF[list.length] }); go(list); });
+  K.$$('[data-pane-tf]').forEach((sel) => sel.onchange = () => { const i = +sel.dataset.paneTf; PANES[i].tf = sel.value;
+    document.querySelector(`canvas[data-pane="${i}"]`).dataset.chart = sel.value; const mb = document.querySelector(`#mtf-seg [data-pane="${i}"]`); if (mb) mb.textContent = sel.options[sel.selectedIndex].text;
+    keepUrl(); load(i); });
+  K.$$('[data-pane-code]').forEach((sel) => sel.onchange = () => { const i = +sel.dataset.paneCode; PANES[i].code = sel.value; keepUrl(); load(i); });
+  document.getElementById('mtf-same').onchange = (e) => { if (e.target.checked) go(PANES.map((p) => ({ code: PANES[0].code, tf: p.tf })), true); else go(PANES.map((p) => ({ ...p })), false); };
+  document.getElementById('mtf-linkx').onchange = (e) => { linkX = e.target.checked; linked.t = null; charts.forEach((c) => c.req()); };
+  const LK = 'kora-mtf-layouts', layouts = () => { try { return JSON.parse(localStorage.getItem(LK)) || {}; } catch (e) { return {}; } };
+  function drawLayouts() { const L = layouts(), el = document.getElementById('mtf-layouts');
+    el.innerHTML = '<option value="">Layouts…</option>' + Object.keys(L).map((n) => `<option value="use:${esc(n)}">${esc(n)}</option>`).join('')
+      + '<option value="save">Save this layout…</option>' + (Object.keys(L).length ? '<option value="del">Delete a layout…</option>' : ''); }
+  document.getElementById('mtf-layouts').onchange = (e) => { const v = e.target.value, L = layouts(); e.target.value = '';
+    if (v.startsWith('use:')) { const raw = L[v.slice(4)]; if (raw) location.href = `/charts/mtf?code=${encodeURIComponent(raw.split(':')[0])}&p=${encodeURIComponent(raw)}`; return; }
+    if (v === 'save') { const n = (prompt('Name this layout', `${PANES.length} charts · ${PANES[0].code}`) || '').trim().slice(0, 40); if (!n) return; L[n] = pstr(PANES); localStorage.setItem(LK, JSON.stringify(L)); drawLayouts(); K.toast(`Saved “${n}”`); }
+    if (v === 'del') { const n = prompt('Delete which layout? ' + Object.keys(L).join(', ')); if (n && L[n]) { delete L[n]; localStorage.setItem(LK, JSON.stringify(L)); drawLayouts(); } } };
   function esc(x) { return String(x == null ? '' : x).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch])); }
   async function loadAll() {
-    const res = await Promise.all(TFS.map(load)).catch(() => []);
+    const res = await Promise.all(PANES.map((_, i) => load(i))).catch(() => []);
     const note = document.getElementById('mtf-asof-note'), then = document.getElementById('mtf-then');
     const now = document.getElementById('mtf-now');
     if (!asof) { note.hidden = true; then.hidden = true; if (now) now.hidden = false; return; }
@@ -108,16 +142,17 @@
       <ul class="dc-reasons">${(d.reasons || []).map((x) => '<li>' + esc(x) + '</li>').join('')}</ul>`
       : '<div class="note">No decision had been recorded for this market by then.</div>';
   }
+  drawLayouts();
   loadAll();
   const ai = document.getElementById('mtf-asof');
   ai.onchange = () => { asof = ai.value ? new Date(ai.value).toISOString() : null; loadAll(); };
   document.getElementById('mtf-now').onclick = () => { ai.value = ''; asof = null; loadAll(); };
-  document.getElementById('mtf-code').onchange = (e) => { location.href = '/charts/mtf?code=' + e.target.value; };
+  document.getElementById('mtf-code').onchange = (e) => { go(PANES.map((p) => ({ code: e.target.value, tf: p.tf })), true); };
   // phones: one chart at a time
   K.$$('#mtf-seg button').forEach((b) => b.onclick = () => {
     K.$$('#mtf-seg button').forEach((x) => x.classList.toggle('on', x === b));
-    K.$$('.mtf-cell').forEach((cell) => cell.classList.toggle('on', cell.dataset.tf === b.dataset.tf));
-    const c = charts[b.dataset.tf]; if (c) { c.req(); }
+    K.$$('.mtf-cell').forEach((cell) => cell.classList.toggle('on', cell.dataset.pane === b.dataset.pane));
+    const c = charts[+b.dataset.pane]; if (c) { c.req(); }
   });
   // phones: the decision is a bottom sheet
   const sheet = document.getElementById('mtf-dec');

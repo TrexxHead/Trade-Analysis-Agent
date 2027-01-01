@@ -1,7 +1,11 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="screen" style="max-width:860px">
-  <div class="panel">
+<div class="screen settings-page" style="max-width:860px">
+  <nav class="set-nav" aria-label="Settings sections">
+    <a href="#connections">Connections</a><a href="#keys">API keys</a><a href="#analyst">Kora</a><a href="#guardrails">Guardrails</a>
+    <a href="#setups">Setups</a><a href="#watchlist">Watchlist</a><a href="#brief">Briefs</a><a href="#notify">Notifications</a>
+  </nav>
+  <div class="panel" id="connections">
     <h3 class="h3 lg" style="margin-bottom:4px">Data connections</h3>
     <p class="note" style="margin:0 0 14px;font-size:11.5px;color:rgba(235,235,245,.5)">Where Kora gets market data. Kora is analysis-only — none of these are used to place orders.</p>
     <div style="display:flex;flex-direction:column;gap:10px">
@@ -34,7 +38,7 @@
     </div>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="keys">
     <h3 class="h3 lg" style="margin-bottom:12px">API keys</h3>
     {% for k in keys %}
     <div style="display:flex;align-items:center;gap:12px;background:rgba(255,255,255,.035);border-radius:13px;padding:12px 15px;margin-bottom:8px">
@@ -46,7 +50,7 @@
     <p class="note" style="margin:9px 0 0">Keys live only in your local <span class="mono">.env</span> and are never sent to the browser in full — the last four characters are shown so you can tell which key is loaded. Edit <span class="mono">.env</span> and restart to change them.</p>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="analyst">
     <h3 class="h3 lg" style="margin-bottom:12px">Kora analyst</h3>
     <div class="grid" style="grid-template-columns:1fr 1fr;gap:14px">
       <div><label class="fl">Analysis interval (minutes)</label><input class="field" type="number" min="1" max="240" id="s-interval" value="{{ settings.interval_minutes }}"></div>
@@ -109,6 +113,8 @@
   <div class="panel" id="watchlist">
     <div class="ph"><h3 class="h3 lg">Watchlist</h3><span class="r">Kora analyses only what's switched on · {{ watched|length }} watching</span></div>
     <div class="note">Your core markets and any you've added. All {{ n_catalog }} Deriv markets, and saved lists you can switch Kora to, are on <a href="/markets">All markets</a>.</div>
+    <details class="wl-more"{% if request.args.get('edit') == 'watchlist' %} open{% endif %}>
+    <summary><span><b>Watching:</b> {{ watched|join(', ') or 'nothing yet' }}</span><span class="linkbtn">Edit here</span></summary>
     {% for kind in ['Metals', 'Synthetics', 'Forex', 'Indices', 'Crypto', 'Custom'] %}{% set group = instruments|selectattr('kind', 'equalto', kind)|list %}
     {% if group %}
     <div class="lbl-up" style="margin:14px 0 4px">{{ kind }}</div>
@@ -120,6 +126,7 @@
       <button class="switch {{ 'on' if m.code in watched }}" style="{{ '' if m.custom else 'margin-left:auto' }}" data-watch="{{ m.code }}" aria-label="Watch {{ m.code }}"><span></span></button>
     </div>
     {% endfor %}{% endif %}{% endfor %}
+    </details>
     <details style="margin-top:16px">
       <summary style="cursor:pointer;font-weight:500;color:var(--b)">Add another MT5 symbol</summary>
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-top:8px">
@@ -155,7 +162,7 @@
       <pre id="b-preview" style="white-space:pre-wrap;font-family:var(--font-body);font-size:13px;line-height:1.6;color:var(--muted);background:rgba(0,0,0,.2);border-radius:12px;padding:14px;margin-top:10px">Loading…</pre></details>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="notify">
     <div class="ph"><h3 class="h3 lg">Notifications</h3><span class="r">{% if channels %}Delivering via {{ channels|join(' + ') }}{% else %}No channel configured{% endif %}</span></div>
     {% for k, l, d in [('focused','Focused mode (recommended)','Only the single best A-grade setup per scan, no repeats of the same market for a few hours, and a daily cap. Turn off to get every setup above your threshold'),('my_strategies','Your strategies','A message when one of your saved strategies signals, with Kora\'s honest take on it'),('positions','Position manager','Messages about your open trades only when the next step changes: protect, take partial, tighten or close'),('quiet','Quiet hours','Nothing between the times below except urgent close-now calls on open positions'),('setups','Kora setups','A- and B-grade entry plans at or above your alert threshold'),('snapshots','Chart snapshots','Attach a chart of the setup (entry, stop, targets, key levels) to setup alerts and the brief'),('mt5_snapshots','MT5 chart snapshots','Also send your real MT5 chart with Kora\'s plan drawn on it, next to Kora\'s chart (needs MT5 open with the KoraSnap EA - see docs/alerts_setup.md)'),('watch','Watch-list setups','Setups between 55% and your threshold'),('risk','Risk warnings','Positions without a stop-loss'),('news','High-impact news','15 minutes before red events on your currencies'),('structure','Market structure','Change of character, liquidity sweeps and first touches of fresh supply/demand on your instruments (M15 & H1)')] %}
     <div style="display:flex;align-items:center;gap:13px;padding:9px 4px">
@@ -180,6 +187,13 @@
 {% endblock %}
 {% block scripts %}
 <script>
+(function () {            // highlight the section you're reading in the jump bar
+  const links = [...document.querySelectorAll('.set-nav a')], main = document.querySelector('main');
+  const spy = () => { let cur = links[0];
+    for (const a of links) { const el = document.querySelector(a.getAttribute('href')); if (el && el.getBoundingClientRect().top < 140) cur = a; }
+    links.forEach((a) => a.classList.toggle('on', a === cur)); };
+  (main || window).addEventListener('scroll', spy, {passive: true}); spy();
+})();
 (function(){
   const K = window.KORA;
   K.$('#n-save').onclick = async () => {

@@ -18,7 +18,7 @@
     <div style="min-width:1080px">
     <div class="hrow" style="grid-template-columns:{{ cols }};gap:10px" id="head">
       <span></span><span data-sort="code" style="cursor:pointer">Symbol</span><span>Last 48h</span><span data-sort="chg" style="cursor:pointer">Price · change</span>
-      <span data-sort="bias" style="cursor:pointer">Bias</span><span data-sort="vol" style="cursor:pointer" title="ATR percentile vs last 100 H1 bars">Volatility</span>
+      <span data-sort="bias" style="cursor:pointer">Bias</span><span data-sort="vol" style="cursor:pointer" title="ATR percentile vs last 100 H1 bars; below it, today's range against this market's normal day">Volatility · day</span>
       <span data-sort="rsi" style="cursor:pointer">RSI H1</span><span data-sort="adx" style="cursor:pointer">ADX H1</span>
       <span data-sort="lvl" style="cursor:pointer" title="Distance to the nearest key level in ATR, and the live spread in points">Level · spread</span>
       <span>Kora read</span><span data-sort="score" style="cursor:pointer;text-align:right">Score ↓</span>
@@ -35,7 +35,7 @@
       <span>{{ spark(sparks.get(r.code), D) }}</span>
       <span><span class="mono" style="display:block" data-live="q:{{ r.code }}:price">{{ r.price_s }}</span><span class="mono c-{{ r.chg_t }}" style="font-size:12px" data-live="q:{{ r.code }}:chg">{{ r.chg_s }}</span></span>
       <span>{% if rep %}<span class="tint {{ 'g' if rep.bias == 'Bullish' else 'r' if rep.bias == 'Bearish' else 'm' }}">{{ rep.bias }}</span>{% else %}<span class="faint">—</span>{% endif %}</span>
-      <span style="display:flex;align-items:center;gap:6px"><span class="bar t5" style="flex:1"><i class="bg-a" style="width:{{ r.vol or 0 }}%"></i></span></span>
+      <span style="display:flex;flex-direction:column;gap:3px"><span class="bar t5"><i class="bg-a" style="width:{{ r.vol or 0 }}%"></i></span>{% if r.watched %}<small class="faint" data-dayrank="{{ r.code }}" style="font-size:10.5px" title="Today's range against this market's own full days (Market DNA)"></small>{% endif %}</span>
       <span class="mono {{ 'c-a' if h1.rsi and (h1.rsi > 70 or h1.rsi < 30) }}">{{ h1.rsi if h1.rsi is not none else '—' }}</span>
       <span class="mono {{ 'c-b' if h1.adx and h1.adx >= 25 }}">{{ h1.adx if h1.adx is not none else '—' }}</span>
       <span class="mono" title="Live spread: {{ r.spread_pts ~ ' points' if r.spread_pts is not none else 'n/a' }}">{{ '%.2f'|format(near) if near is not none else '—' }}{% if r.spread_pts is not none %} <span class="faint" style="font-size:11px">· {{ r.spread_pts }}pt</span>{% endif %}{% if rep and rep.fundamentals.event_risk %} <span class="tint r" title="{{ rep.fundamentals.event_risk.text }}">news</span>{% endif %}</span>
@@ -53,6 +53,15 @@
 {% endblock %}
 {% block scripts %}
 <script>
+(async function dayRanks() {          // Market DNA: how today's range compares with this market's normal day (cached hourly)
+  for (const el of document.querySelectorAll('[data-dayrank]')) {
+    try {
+      const d = await (await fetch('/api/dna/' + encodeURIComponent(el.dataset.dayrank))).json();
+      const t = d.daily && d.daily.today;
+      if (t && d.enough) { el.textContent = `today: range ≥ ${t.rank}% of days`; if (t.rank >= 80) el.classList.add('c-a'); }
+    } catch (e) { /* the row simply stays without it */ }
+  }
+})();
 (function(){
   const K = window.KORA, rows = K.$$('.scan-row');
   let scope = 'watch', sortKey = 'score', dir = -1, onlySetup = false;

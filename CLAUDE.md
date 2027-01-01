@@ -123,7 +123,7 @@ He pastes errors back verbatim, so read them carefully.
 
 ```bash
 pip install -r requirements.txt           # requirements-optional.txt has extras
-python3 -m pytest -q                      # 572 tests after the Jan 1 workspace draft (550 after the brand update), about 70 s
+python3 -m pytest -q                      # 586 tests after the Jan 1 platform pass (572 after the workspace draft), about 70 s
 python3 scripts/run_dashboard.py --port 5000
 KORA_DATA_SOURCE=sim python3 scripts/run_kora.py   # sandbox: no MT5 here, use sim or the Deriv feed
 ```
@@ -193,15 +193,16 @@ KORA_DATA_SOURCE=sim python3 scripts/run_kora.py   # sandbox: no MT5 here, use s
 - `docs/research.md`, `docs/xauusd_strategy_research.md`
 - `docs/improvement_checklist.md`, `docs/dashboard_feature_research.md`, `docs/kora_roadmap.md`
 
-**Dashboard pages:**
-- **Today:** `/today` (first page: what deserves attention now)
-- **Overview:** `/`
-- **Trading:** `/charts` (plus `/charts/mtf`, the 4H/1H/15M workspace), `/positions` (Risk was merged in here at the user's request), `/journal`, `/trades`, `/mistakes`, `/pnl-calendar`
-- **Analysis:** `/scanner`, `/calendar`, `/insights`, `/analytics`
-- **Kora:** `/kora` (Agent page), `/agents` (Kora + Atlas reviews), `/lab` (Kora's lab), `/playbook`, `/growth`
-- **Strategies:** `/strategies` (Strategy Lab: build and test), `/research`, `/backtests`
-- **Markets:** `/markets` (All markets: every Deriv market, lists, which list Kora scans)
-- **Other:** `/settings`, `/proposals` (legacy), `/logout`
+**Dashboard pages** (Jan 2027 layout: 10 sidebar entries, the rest are tabs; `NAV_GROUPS` / `TAB_SETS` in `app.py`):
+- **Today:** `/` (home; `/today` still works, `/dashboard` redirects here)
+- **Markets:** `/charts` (plus `/charts/mtf`), `/scanner` with tabs `/markets` (All markets) and `/calendar`
+- **Kora:** `/kora` with tabs `/insights` (Ask Kora) and `/agents` (Atlas review); `/kora/<code>` is a market's
+  breakdown, including Market DNA
+- **Strategy Lab:** `/playbook`, `/strategies` (Build & test), `/research`, with tabs `/backtests` (Setups replay),
+  `/lab` (Paper trading) and `/governance` (Approvals)
+- **Portfolio:** `/positions`, `/journal`, with tabs `/analytics` (now holds the equity curve) and `/growth`;
+  sub-pages `/trades`, `/mistakes`, `/pnl-calendar`
+- **System:** `/settings` with tabs `/data` and `/knowledge` (Feedback); `/proposals` is a redirect; `/logout`
 - **Behaviour:**
   - A red banner on every page says why prices aren't live (service stopped, feed failing, or MT5 disconnected).
   - `DASHBOARD_PASSWORD` protects remote access.
@@ -670,6 +671,27 @@ The user's `.env` once had duplicate `MT5_PATH` lines, and the later, wrong one 
   not a gate), PBO by CSCV per search (`summary.pbo`, `evidence.search_pbo`), permutation importance in the context model.
 - Tests: `tests/test_workspace_v2.py`.
 
+## 9g. Platform pass (Jan 1, 2027; branch `claude/happy-bardeen-pfyf23`)
+- **The user asked** for the whole platform to be made more innovative, fun, refined and efficient, and for sections
+  that aren't needed to be merged or improved. Findings and changes: `docs/implementation/platform_review_jan2027.md`.
+- **Sections:** the sidebar went from 14 entries to 10; Today is home at `/` (the Dashboard was merged away).
+- **Since you last looked** (`src/dashboard/since.py`, `/api/since?t=`): Today lists only real changes since the last
+  visit. The visit time is kept in browser localStorage `kora-last-seen`.
+- **Market DNA** (`src/analyst/dna.py`, `/api/dna/<code>` cached hourly, `static/dna.js`):
+  - Activity heatmap (New York time, trading day 17:00 to 17:00), session ranges, high/low timing, range used by
+    this hour, today's range percentile, daily profile and streaks.
+  - The hourly drift test is Bonferroni-corrected over 168 hours with t critical values.
+  - Shown on `/kora/<code>`, and as a per-row hint on the Scanner.
+- **Speed:** `static/vendor/icons.js` (198 icons, 37 kB, built by `node scripts/build_icons.js`) replaces the 347 kB
+  Lucide library on every page; re-run the script after using a new icon (`tests/test_platform_v3.py` checks). The
+  Google font loads without blocking.
+- **Sessions:** `fundamentals.sessions()` follows each city's clock (DST-correct).
+- **Second run-through (same day):**
+  - Settings has a sticky section bar (`.set-nav`) and a folded watchlist (`?edit=watchlist` opens it).
+  - Playbook folds markets with nothing to show into one list.
+  - The Kora page folds idle strategy scans.
+  - Global keys: G then a letter goes to a page; ? shows the shortcut sheet (`kora.js` `GO`).
+
 ## 10. Open ideas / roadmap
 - The "HUGE update to Kora" he announced most likely arrived as the Dec 19 implementation brief (§9d). Ask him what is next.
 - **Ideas suggested and not yet built:**
@@ -693,7 +715,7 @@ The user's `.env` once had duplicate `MT5_PATH` lines, and the later, wrong one 
   id reuse broke a test once.
 
 ## 12. Testing conventions
-- Tests live in `tests/`: 572 passing after the Jan 1, 2027 workspace draft (550 after the Dec 31 brand update, 529 after the Dec 2026 brief). The original 21 files (134 at d804147) were:
+- Tests live in `tests/`: 586 passing after the Jan 1, 2027 platform pass (572 after the workspace draft, 550 after the Dec 31 brand update, 529 after the Dec 2026 brief). The original 21 files (134 at d804147) were:
   - test_accounts, test_analyst, test_autopilot, test_brief_extras, test_briefs, test_context_model
   - test_growth, test_journal_sheet, test_knowledge, test_model_d, test_notify, test_playbook
   - test_positions_bot, test_refinements, test_rules, test_small_account, test_source_switch

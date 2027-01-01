@@ -14,10 +14,13 @@
 {% set page = PAGES.get(active) %}
 {% set subp = SUBPAGES.get(sub) if sub else None %}
 <title>{% block title %}{{ (subp or page or ['Kora Trading'])[0] }} · Kora Trading{% endblock %}</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+{# the font loads without holding the page back: text shows at once in the system font, then switches #}
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"></noscript>
 <link rel="stylesheet" href="{{ url_for('static', filename='kora.css') }}">
-<script src="{{ url_for('static', filename='vendor/lucide.min.js') }}"></script>
+{# only the icons Kora uses (scripts/build_icons.js), not the whole library #}
+<script src="{{ url_for('static', filename='vendor/icons.js') }}"></script>
 </head>
 <body>
 <template id="kora-face">{% include '_kora_avatar.html' %}</template>

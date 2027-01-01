@@ -809,8 +809,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 8cff85be673df594
-    rev: dc82bf8
+    hash: e900bf644f8605cc
+    rev: 979de02
     env: Linux sandbox, Python 3.13.18
     date: '2027-01-01'
 - id: S1.10
@@ -1559,8 +1559,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 1cc3b67bfb56a2e3
-    rev: dc82bf8
+    hash: 056f50a29252cc97
+    rev: 642c052
     env: Linux sandbox, Python 3.13.18
     date: '2027-01-01'
 - id: S4.08
@@ -1703,8 +1703,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: c9be8ce953eed543
-    rev: dc82bf8
+    hash: 185a5f8d6da11c01
+    rev: 642c052
     env: Linux sandbox, Python 3.13.18
     date: '2027-01-01'
 - id: S5.01
@@ -2199,8 +2199,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: e6d22881d965e5e5
-    rev: dc82bf8
+    hash: 827e9102ca1c6696
+    rev: 979de02
     env: Linux sandbox, Python 3.13.18
     date: '2027-01-01'
 - id: S7.02
@@ -2224,8 +2224,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 1cd59ecf26ab3ab7
-    rev: dc82bf8
+    hash: 058c9557767526a1
+    rev: 979de02
     env: Linux sandbox, Python 3.13.18
     date: '2027-01-01'
 - id: S7.03
@@ -2325,8 +2325,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 321da4d7d2908891
-    rev: dc82bf8
+    hash: 6f499ea63c03ae60
+    rev: 642c052
     env: Linux sandbox, Python 3.13.18
     date: '2027-01-01'
 - id: S7.07
@@ -2375,8 +2375,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: bff21d636e63d70d
-    rev: dc82bf8
+    hash: 76bc281decca2fdf
+    rev: 642c052
     env: Linux sandbox, Python 3.13.18
     date: '2027-01-01'
 - id: S7.09
@@ -2421,8 +2421,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: bff21d636e63d70d
-    rev: dc82bf8
+    hash: 76bc281decca2fdf
+    rev: 642c052
     env: Linux sandbox, Python 3.13.18
     date: '2027-01-01'
 - id: X1
@@ -2519,8 +2519,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 66825b59cc922b91
-    rev: dc82bf8
+    hash: b44e439439f53655
+    rev: 642c052
     env: Linux sandbox, Python 3.13.18
     date: '2027-01-01'
 - id: S8.01
@@ -2622,8 +2622,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: bff21d636e63d70d
-    rev: dc82bf8
+    hash: 76bc281decca2fdf
+    rev: 642c052
     env: Linux sandbox, Python 3.13.18
     date: '2027-01-01'
 - id: S8.05

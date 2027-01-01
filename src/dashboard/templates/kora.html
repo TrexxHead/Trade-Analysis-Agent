@@ -81,8 +81,8 @@
   <div class="panel">
     <div class="ph"><h3 class="h3 lg">Your strategies, scanned live</h3><span class="r">Every strategy you saved, every cycle · <a href="/strategies" style="color:var(--b)">Strategy Lab</a></span></div>
     {% if mywatch %}
-    <div class="mysw">
-      {% for e in mywatch %}
+    {% set sig = mywatch|selectattr('signal')|list %}{% set idle = mywatch|rejectattr('signal')|list %}
+    {% macro mrow(e) %}
       <div class="mysw-row {{ 'sig' if e.signal }}">
         <div class="mysw-h"><b>{{ e.name }}</b> <span class="tag">{{ e.code }} · {{ e.tf }}</span>
           {% if e.signal %}<span class="dir {{ 'buy' if e.signal.direction == 'long' else 'sell' }}" style="font-size:9.5px;padding:2px 8px">{{ 'BUY' if e.signal.direction == 'long' else 'SELL' }} SIGNAL</span>{% endif %}
@@ -90,7 +90,11 @@
         <div class="note">{{ e.text }}</div>
         {% if e.signal %}<div class="mysw-fb"><span class="c-b" style="font-weight:600">Kora's take: </span>{{ (e.signal.feedback or [])|join(' ') }}</div>{% endif %}
       </div>
-      {% endfor %}
+    {% endmacro %}
+    <div class="mysw">
+      {% for e in sig %}{{ mrow(e) }}{% else %}<div class="note">No strategy is signalling right now.</div>{% endfor %}
+      {% if idle %}<details class="mysw-idle"><summary class="note">{{ idle|length }} waiting for their next setup</summary>
+        {% for e in idle %}{{ mrow(e) }}{% endfor %}</details>{% endif %}
     </div>
     {% else %}<div class="note">No scans yet. Kora scans your saved strategies on her next cycle (start the Kora service if it isn't running).</div>{% endif %}
   </div>

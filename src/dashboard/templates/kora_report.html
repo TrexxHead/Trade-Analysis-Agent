@@ -9,6 +9,10 @@
     <a href="/charts?code={{ meta.code }}&tf={{ rep.exec_tf if rep else 'H1' }}" class="obtn b"><i data-lucide="candlestick-chart"></i>Chart with Kora's plan</a>
     <a href="/insights?q={{ ('Give me your full breakdown of ' ~ meta.code ~ ' and the best way to trade it')|urlencode }}" class="obtn"><i data-lucide="sparkles"></i>Ask Kora about {{ meta.code }}</a>
   </div>
+  <div class="panel" id="dna-panel">
+    <div class="ph"><h3 class="h3 lg"><i data-lucide="dna"></i> Market DNA</h3><span class="r">How {{ meta.code }} actually behaves, from its own history · descriptive, not a forecast</span></div>
+    <div id="dna-body"></div>
+  </div>
   {% if not rep %}
   <div class="panel"><div class="empty">Kora hasn't analysed {{ meta.code }} yet. Start the service (<code>python scripts/run_kora.py</code>) or press “Analyse now” on the Kora page.</div></div>
   {% else %}
@@ -185,4 +189,8 @@
   <div class="note" style="text-align:center">Kora is an analysis tool, not financial advice. It never places, modifies or closes trades — every decision and execution is yours.</div>
   {% endif %}
 </div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='dna.js') }}"></script>
+<script>window.KORA.renderDNA(document.getElementById('dna-body'), {{ meta.code|tojson }});</script>
 {% endblock %}

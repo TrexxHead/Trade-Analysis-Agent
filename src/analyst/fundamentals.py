@@ -99,23 +99,33 @@ def expectation(event: dict) -> dict | None:
     return None
 
 
+SESSION_HOURS = (("Sydney", "Australia/Sydney", 7, 16), ("Tokyo", "Asia/Tokyo", 9, 18),
+                 ("London", "Europe/London", 8, 17), ("New York", "America/New_York", 8, 17))
+
+
 def sessions(now: datetime | None = None) -> list[dict]:
+    """The four FX sessions by each city's own clock, so London and New York follow their daylight saving.
+    Times shown are UTC; `minutes` is how long until the session closes (open) or opens (closed)."""
+    from zoneinfo import ZoneInfo
     now = now or datetime.now(timezone.utc)
-    defs = [("Sydney", 21, 6), ("Tokyo", 0, 9), ("London", 7, 16), ("New York", 13, 22)]
     weekend = now.weekday() == 5 or (now.weekday() == 6 and now.hour < 21) or (now.weekday() == 4 and now.hour >= 22)
     out = []
-    for name, start, end in defs:
-        h = now.hour + now.minute / 60
-        is_open = (start <= h < end) if start < end else (h >= start or h < end)
+    for name, tz, start, end in SESSION_HOURS:
+        local = now.astimezone(ZoneInfo(tz))
+        day = local.replace(minute=0, second=0, microsecond=0)
+        opens, closes = day.replace(hour=start), day.replace(hour=end)
+        if local >= closes:                                  # today's session is over: the next one is tomorrow
+            opens, closes = opens + timedelta(days=1), closes + timedelta(days=1)
+        o_utc, c_utc = opens.astimezone(timezone.utc), closes.astimezone(timezone.utc)
         if weekend:
-            out.append({"name": name, "state": "Closed (weekend)", "tone": "muted"})
-            continue
-        if is_open:
-            out.append({"name": name, "state": f"Open · closes {end:02d}:00", "tone": "g"})
+            out.append({"name": name, "state": "Closed (weekend)", "tone": "muted", "open": False})
+        elif opens <= local < closes:
+            mins = int((closes - local).total_seconds() // 60)
+            out.append({"name": name, "state": f"Open · closes {c_utc:%H:%M}", "tone": "g", "open": True, "minutes": mins})
         else:
-            hours_until = (start - h) % 24
-            tone = "a" if hours_until <= 3 else "muted"
-            out.append({"name": name, "state": f"Opens {start:02d}:00" if hours_until <= 12 else "Closed", "tone": tone})
+            mins = int((opens - local).total_seconds() // 60)
+            out.append({"name": name, "state": f"Opens {o_utc:%H:%M}" if mins <= 12 * 60 else "Closed",
+                        "tone": "a" if mins <= 180 else "muted", "open": False, "minutes": mins})
     return out
 
 

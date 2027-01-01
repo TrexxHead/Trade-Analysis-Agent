@@ -1,7 +1,11 @@
 websockets>=12.0
 python-dotenv>=1.0
-metaapi-cloud-sdk>=27.0
 pyyaml>=6.0
 python-docx>=1.1
 reportlab>=4.0
 flask>=3.0
+pytest>=8.0              # dev: python -m pytest tests -q
+MetaTrader5>=5.0.45; sys_platform == "win32"   # free: read your own MT5 terminal directly
+tzdata>=2024.1  # time zones for the NY session box on Windows
+waitress>=3.0             # fast multi-threaded web server for the hub
+pillow>=10.1             # draws the chart snapshots sent with alerts

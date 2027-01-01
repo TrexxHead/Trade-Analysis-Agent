@@ -1,49 +1,22 @@
-"""Dispatches an approved proposal to the right platform's order-placement
-call. This is the only place that actually sends a trade - everything
-upstream (signals, order_spec, proposals) only produces data.
-"""
-import json
+"""Trade execution was removed on purpose.
 
-from src.ingest import deriv, metatrader
+Kora is analysis-only: she never sends, modifies, cancels or closes an order -
+not from the service, the dashboard, Telegram, chat, sync or any script. The
+old proposal executor that lived here (and the order calls in
+src/ingest/deriv.py and src/ingest/metatrader.py) has been deleted. See
+docs/governance/README.md (ADR-001). tests/test_no_order_paths.py fails the
+build if order-placement calls come back.
+
+Legacy proposals can still be listed and rejected for the record.
+"""
 from src.store.db import get_proposal, update_proposal_status
+
+EXECUTION_REMOVED = ("Kora is analysis-only: trade execution was removed. "
+                     "Place any trade yourself in your broker terminal.")
 
 
 def execute_proposal(conn, proposal_id: int, require_demo: bool = True) -> dict:
-    proposal = get_proposal(conn, proposal_id)
-    if proposal is None:
-        raise ValueError(f"No proposal with id {proposal_id}")
-    if proposal["status"] != "pending":
-        raise ValueError(f"Proposal {proposal_id} is not pending (status={proposal['status']})")
-
-    spec = json.loads(proposal["order_spec_json"])
-    platform = spec["platform"]
-
-    if platform == "mt4_mt5":
-        result = metatrader.place_trade(
-            spec["symbol"], spec["direction"], spec["volume"],
-            stop=spec["stop"], target=spec["target"], require_demo=require_demo,
-        )
-        order_id = str(result.get("orderId") or result.get("positionId") or result)
-
-    elif platform == "deriv_multipliers":
-        result = deriv.place_multiplier_trade(
-            spec["symbol"], spec["direction"], spec["stake"], spec["multiplier"],
-            spec["stop_loss_amount"], spec["take_profit_amount"], require_demo=require_demo,
-        )
-        order_id = str(result.get("contract_id"))
-
-    elif platform == "deriv_options":
-        result = deriv.place_option_trade(
-            spec["symbol"], spec["contract_type"], spec["stake"],
-            spec["duration"], spec["duration_unit"], require_demo=require_demo,
-        )
-        order_id = str(result.get("contract_id"))
-
-    else:
-        raise ValueError(f"Unknown platform: {platform}")
-
-    update_proposal_status(conn, proposal_id, "executed", executed_order_id=order_id)
-    return result
+    raise RuntimeError(EXECUTION_REMOVED)
 
 
 def reject_proposal(conn, proposal_id: int, note: str | None = None) -> None:

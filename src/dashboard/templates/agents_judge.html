@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="screen">
+  <div class="info"><i data-lucide="scale"></i><span><b>Blind check.</b> Two reviews of the same setup, shown as Reviewer A and Reviewer B in a random order, with names and wording that would give the author away removed. Judge them against the market snapshot only. Don't look up what happened next. If you already know, tick the box: a win or a loss doesn't prove a review right.</span></div>
+  {% if error %}
+    <div class="panel"><div class="empty">{{ error }}</div><a class="obtn" href="/agents">Back to Agents</a></div>
+  {% else %}
+  <div class="panel">
+    <div class="ph"><h3 class="h3 lg">{{ case.market }} · {{ case.setup or 'setup' }} · {{ case.direction }}</h3><span class="r"><a href="/agents">Back</a></span></div>
+    <details><summary class="faint">Market snapshot both reviewers saw</summary><div class="aj-snap">{{ case.snapshot }}</div></details>
+  </div>
+  <div class="aj-grid">
+    {% for letter in ('A', 'B') %}{% set r = case.reviewers[letter] or {} %}
+    <div class="panel">
+      <div class="ph"><h3 class="h3 lg">Reviewer {{ letter }}</h3></div>
+      <table class="tbl"><tbody>
+        {% for k in ('direction', 'entry_readiness', 'evidence', 'execution', 'verdict') %}{% if r[k] %}
+        <tr><td class="faint">{{ k|replace('_', ' ')|capitalize }}</td><td>{{ r[k] }}</td></tr>{% endif %}{% endfor %}
+      </tbody></table>
+      {% if r.summary %}<div style="margin-top:6px">{{ r.summary }}</div>{% endif %}
+      {% for k, t in (('key_points', 'Points'), ('objections', 'Objections'), ('missing_evidence', 'Missing evidence')) %}
+        {% if r[k] %}<div class="faint" style="font-size:12px;margin-top:6px">{{ t }}</div><ul class="ag-reasons">{% for x in r[k] %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+  <div class="panel">
+    <div class="ph"><h3 class="h3 lg">Your findings</h3><span class="r">one error class each</span></div>
+    <div id="aj-list"></div>
+    <div class="ag-mode"><button class="obtn" id="aj-add">Add a finding</button></div>
+    <div class="ag-set" style="margin-top:10px">
+      <label><input type="checkbox" id="aj-saw"> I already knew the outcome</label>
+      <label><input type="checkbox" id="aj-unres"> I can't decide</label>
+    </div>
+    <input class="field" id="aj-note" maxlength="1000" placeholder="Note (optional)" style="width:100%;margin-top:8px">
+    <div class="ag-mode"><button class="obtn b" id="aj-save">Save blind check</button><span class="faint" style="font-size:12px">No findings is a valid answer: both reviews were sound.</span></div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+{% if case %}
+<script>
+(function () {
+  const K = window.KORA;
+  const CLASSES = {{ CLASSES|tojson }};
+  const list = K.$('#aj-list');
+  const opts = Object.entries(CLASSES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+  K.$('#aj-add').onclick = () => {
+    const d = document.createElement('div');
+    d.className = 'aj-find';
+    d.innerHTML = `<select class="field aj-r"><option value="A">Reviewer A</option><option value="B">Reviewer B</option></select>
+      <select class="field aj-c">${opts}</select>
+      <label style="font-size:12px"><input type="checkbox" class="aj-crit"> critical</label>
+      <label style="font-size:12px"><input type="checkbox" class="aj-other"> the other reviewer raised it</label>
+      <input class="field aj-t" maxlength="500" placeholder="What was wrong">
+      <button class="obtn aj-x" title="Remove">×</button>`;
+    d.querySelector('.aj-x').onclick = () => d.remove();
+    list.appendChild(d);
+  };
+  K.$('#aj-save').onclick = async () => {
+    const findings = K.$$('.aj-find').map((d) => ({ reviewer: d.querySelector('.aj-r').value, class: d.querySelector('.aj-c').value,
+      critical: d.querySelector('.aj-crit').checked, caught_by_other: d.querySelector('.aj-other').checked,
+      text: d.querySelector('.aj-t').value }));
+    const r = await K.post('/api/atlas/adjudicate', { review_id: {{ case.case_id|tojson }}, findings,
+      saw_outcome: K.$('#aj-saw').checked, unresolved: K.$('#aj-unres').checked, note: K.$('#aj-note').value });
+    K.toast(r.ok ? 'Saved. Thanks.' : (r.message || 'Not saved'));
+    if (r.ok) setTimeout(() => location.href = '/agents', 700);
+  };
+})();
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,144 @@
+{
+  "case": "adverse",
+  "synthetic": true,
+  "head_status": "ELIGIBLE_FOR_REVIEW",
+  "final_status": "ELIGIBLE_FOR_REVIEW",
+  "fingerprint": "ec6a58111d29f517",
+  "steps": [
+    {
+      "step": "fixture",
+      "note": "synthetic DB: fake live account, synthetic forward record, quote 20 s old",
+      "approved_scope": true
+    },
+    {
+      "step": "analysis",
+      "engine_candidates": 1,
+      "bias": "Bullish",
+      "forming_excluded": [],
+      "bar_closed": "2026-12-16T13:00:00+00:00"
+    },
+    {
+      "step": "candidate",
+      "source": "fixture plan (engine format)",
+      "entry": 2650.0,
+      "stop": 2640.0,
+      "tp1": 2670.0,
+      "direction": "long"
+    },
+    {
+      "step": "decision",
+      "status": "ELIGIBLE_FOR_REVIEW",
+      "label": "Eligible for review",
+      "blockers": [],
+      "signal_id": "ec4696f615070056",
+      "decision_id": "3443e8060aea484a801c58a772ac8e5e",
+      "policy_version": "P1-2026.12",
+      "engine_version": "sim-1.0",
+      "evaluated_at": "2026-12-16T14:00:00+00:00",
+      "expires_at": "2026-12-16T15:00:00+00:00",
+      "actionable": true,
+      "dimensions": {
+        "control": {
+          "state": "OK",
+          "codes": []
+        },
+        "feed": {
+          "state": "OK",
+          "codes": []
+        },
+        "maturity": {
+          "state": "OK",
+          "codes": []
+        },
+        "trigger": {
+          "state": "OK",
+          "codes": []
+        },
+        "account": {
+          "state": "OK",
+          "codes": []
+        },
+        "review": {
+          "state": "OK",
+          "codes": []
+        }
+      },
+      "reasons": []
+    },
+    {
+      "step": "atlas_review",
+      "mode": "shadow",
+      "atlas_available": true,
+      "would_veto": false,
+      "status_after": "ELIGIBLE_FOR_REVIEW",
+      "result": null
+    },
+    {
+      "step": "delivery",
+      "channels": [],
+      "would_alert": true,
+      "sent": false,
+      "note": "sandbox has no channels configured"
+    },
+    {
+      "step": "paper_outcome",
+      "engine": "sim-1.0",
+      "status": "lost",
+      "net_r": -0.8824,
+      "gross_r": -0.7843,
+      "cost_r": 0.0981
+    },
+    {
+      "step": "execution_leg",
+      "source": "synthetic deal (read-only ledger; Kora never places it)",
+      "adverse_price": 1.2,
+      "adverse_cash": 1.2,
+      "adverse_r": 0.1176,
+      "delay_basis": "combined",
+      "decision_to_fill_s": 1500.0,
+      "implementation_shortfall": 1.0
+    },
+    {
+      "step": "cause",
+      "inputs": {
+        "outcome_r": -0.8824,
+        "data_incidents": 0,
+        "quality_ok": true,
+        "setup_n": 3,
+        "entry_diff_r": 0.1176,
+        "cost_actual_r": 0.0981,
+        "cost_assumed_r": 0.0981
+      },
+      "cause": "unresolved",
+      "supported": null,
+      "evidence": [
+        "no data, cost, execution or regime evidence; the setup's record is too short to call it normal"
+      ]
+    },
+    {
+      "step": "feedback",
+      "capture_id": "fb_cf73cede57a3",
+      "linked_signal": "ec4696f615070056",
+      "links": [
+        "decision_id",
+        "reviewer"
+      ],
+      "raw_note_unchanged": true,
+      "current_note": "stopped out; I entered 25 min late at a worse price",
+      "note_version": 1
+    },
+    {
+      "step": "backup",
+      "verified": true,
+      "checks": {
+        "trades": {
+          "sha256": true,
+          "integrity": true,
+          "counts": true,
+          "chain": true,
+          "ok": true
+        }
+      }
+    }
+  ]
+}

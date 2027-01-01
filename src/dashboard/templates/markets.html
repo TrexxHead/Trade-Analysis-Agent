@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+  .mk-grid { display: grid; align-items: center; gap: 10px; grid-template-columns: 34px minmax(90px,120px) minmax(120px,1fr) 130px 80px 80px 56px; }
+  .mk-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @media (max-width: 720px) {
+    .mk-grid { grid-template-columns: 28px minmax(70px,1fr) auto 64px 44px; gap: 8px; min-width: 0; padding-left: 12px; padding-right: 12px; }
+    .mk-grid > .mk-name, .mk-grid > .mk-days { display: none; }
+  }
+</style>
+<div class="screen" style="gap:14px">
+  <div class="panel" style="display:flex;flex-direction:column;gap:10px">
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <span>Kora scans and alerts on <b id="using" style="color:#fff">{{ using }}</b></span>
+      <span class="faint">·</span>
+      <label class="faint" for="pick">Showing ★ for</label>
+      <select class="field" id="pick" style="width:auto;padding:6px 10px;font-size:13px">
+        <option value="Watchlist" {{ 'selected' if editing == 'Watchlist' }}>Watchlist</option>
+        {% for n in lists %}<option value="{{ n }}" {{ 'selected' if editing == n }}>{{ n }}</option>{% endfor %}
+      </select>
+      {% if editing != using %}<button class="obtn" id="use">Scan this list</button>{% endif %}
+      <button class="obtn" id="new">New list</button>
+      {% if editing != 'Watchlist' %}<button class="obtn" id="del" style="color:#ff6b6b">Delete list</button>{% endif %}
+      <input class="field" id="q" type="search" placeholder="Search {{ n_total }} markets" style="margin-left:auto;width:220px;padding:6px 10px;font-size:13px" aria-label="Search markets">
+    </div>
+    <div class="note">Every market here can be charted and researched: Kora keeps its history whatever is in your lists{% if not history_on %} (background history is <b>off</b> in Settings){% endif %}.
+      Only the list Kora scans gets live analysis, setups and alerts, plus live prices for it, your open positions and any chart you have open.
+      {{ n_history }} of {{ n_total }} markets have history stored so far{% if catalog_at %}; Deriv's market list last checked {{ catalog_at }} UTC{% endif %}.</div>
+  </div>
+
+  {% for key, rows in groups %}
+  <section class="panel flush mk-group" data-group>
+    <div class="hrow mk-grid">
+      <span></span><span style="color:#fff;font-weight:600">{{ key[1] }}</span><span class="faint mk-name">{{ rows|length }} market{{ 's' if rows|length != 1 }}</span>
+      <span>Last price</span><span title="Change on the last daily bar">Day</span><span class="mk-days" title="Days of hourly history stored">History</span><span></span>
+    </div>
+    {% for r in rows %}
+    <div class="drow mk-row mk-grid"
+         data-s="{{ (r.code ~ ' ' ~ r.name ~ ' ' ~ key[1])|lower }}">
+      <button class="star" data-code="{{ r.code }}" aria-pressed="{{ 'true' if r.in else 'false' }}" aria-label="{{ 'Remove ' if r.in else 'Add ' }}{{ r.code }} {{ 'from' if r.in else 'to' }} {{ editing }}"
+              style="background:none;border:none;cursor:pointer;font-size:16px;color:{{ '#ffc34d' if r.in else 'rgba(235,235,245,.25)' }}">★</button>
+      <span style="font-weight:600;color:#fff">{{ r.code }}</span>
+      <span class="faint mk-name">{{ r.name }}</span>
+      <span class="mono">{% if r.price is not none %}{{ ('%.' ~ r.digits ~ 'f')|format(r.price) }}{% if not r.live %} <span class="faint" style="font-size:11px" title="Close of the last daily bar ({{ r.bar }}); live prices stream only for markets in use">close</span>{% endif %}{% else %}<span class="faint">—</span>{% endif %}</span>
+      <span class="mono {{ 'c-g' if r.change and r.change > 0 else 'c-r' if r.change and r.change < 0 }}">{{ ('%+.2f%%'|format(r.change)) if r.change is not none else '—' }}</span>
+      <span class="mono faint mk-days">{{ (r.days ~ ' d') if r.days else 'not yet' }}</span>
+      <a href="/charts?code={{ r.code }}&tf=H1" style="font-size:12.5px">Chart</a>
+    </div>
+    {% endfor %}
+  </section>
+  {% endfor %}
+  <p class="note" id="none" hidden>No market matches that search.</p>
+</div>
+<script>
+(() => {
+  const editing = {{ editing|tojson }};
+  const post = (body) => fetch('/api/lists', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})
+    .then(r => r.json());
+  document.querySelectorAll('.star[data-code]').forEach(b => b.addEventListener('click', () => {
+    post({action: 'toggle', name: editing, code: b.dataset.code}).then(d => {
+      if (!d.ok) return alert(d.message || 'Could not change the list.');
+      const on = b.getAttribute('aria-pressed') !== 'true';
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.style.color = on ? '#ffc34d' : 'rgba(235,235,245,.25)';
+    });
+  }));
+  document.getElementById('pick').addEventListener('change', e => { location.href = '/markets?list=' + encodeURIComponent(e.target.value); });
+  const use = document.getElementById('use');
+  if (use) use.addEventListener('click', () => post({action: 'use', name: editing}).then(d => d.ok ? location.reload() : alert(d.message)));
+  document.getElementById('new').addEventListener('click', () => {
+    const name = (prompt('Name for the new list (it starts empty: tap ★ to fill it)') || '').trim();
+    if (name) post({action: 'save', name, codes: []}).then(d => d.ok ? (location.href = '/markets?list=' + encodeURIComponent(name)) : alert(d.message));
+  });
+  const del = document.getElementById('del');
+  if (del) del.addEventListener('click', () => {
+    if (confirm('Delete the list "' + editing + '"? Kora goes back to the Watchlist if it was scanning it.'))
+      post({action: 'delete', name: editing}).then(() => { location.href = '/markets'; });
+  });
+  const q = document.getElementById('q');
+  q.addEventListener('input', () => {
+    const t = q.value.trim().toLowerCase();
+    let shown = 0;
+    document.querySelectorAll('[data-group]').forEach(g => {
+      let n = 0;
+      g.querySelectorAll('.mk-row').forEach(r => { const ok = !t || r.dataset.s.includes(t); r.hidden = !ok; n += ok; });
+      g.hidden = !n; shown += n;
+    });
+    document.getElementById('none').hidden = !!shown;
+  });
+})();
+</script>
+{% endblock %}

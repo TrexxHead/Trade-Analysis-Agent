@@ -33,8 +33,8 @@ def _balance_for_platform(platform: str, cache: dict) -> float:
 
 
 def main():
-    strategy_cfg = yaml.safe_load(STRATEGY_PATH.read_text())
-    rules_cfg = yaml.safe_load(RULES_PATH.read_text())
+    strategy_cfg = yaml.safe_load(STRATEGY_PATH.read_text(encoding="utf-8"))
+    rules_cfg = yaml.safe_load(RULES_PATH.read_text(encoding="utf-8"))
     risk_pct = rules_cfg["risk"]["max_risk_per_trade_pct"]
 
     conn = get_connection()

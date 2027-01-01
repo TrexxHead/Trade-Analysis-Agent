@@ -1,0 +1,93 @@
+{
+  "at": "2026-12-19T04:26:36+00:00",
+  "machine": "Linux x86_64, Python 3.13.18, 4 CPUs",
+  "markets": [
+    "XAUUSD",
+    "XAGUSD",
+    "V75",
+    "BOOM1000",
+    "CRASH1000"
+  ],
+  "scan_every_s": 5.0,
+  "baseline": {
+    "phase": "scanning alone",
+    "seconds": 20.0,
+    "scans": 4,
+    "scan_duration_s": {
+      "median": 0.167896072999838,
+      "p95": 0.16895168500013824
+    },
+    "scan_delay_s": {
+      "median": 0.0002037420001670398,
+      "p95": 0.00023828700000194658,
+      "max": 0.00023828700000194658
+    },
+    "storage_growth_mb": 1.11,
+    "peak_rss_mb": 32.2,
+    "contention": {
+      "scan": {
+        "writes": 20,
+        "p95_write_s": 0.0011,
+        "locked": 0
+      }
+    }
+  },
+  "loaded": {
+    "phase": "everything at once",
+    "seconds": 40.0,
+    "scans": 9,
+    "scan_duration_s": {
+      "median": 1.1450797069999226,
+      "p95": 1.7269054309999774
+    },
+    "scan_delay_s": {
+      "median": 0.005445088000215037,
+      "p95": 0.013718456000106016,
+      "max": 0.013718456000106016
+    },
+    "storage_growth_mb": 3.81,
+    "peak_rss_mb": 50.3,
+    "contention": {
+      "scan": {
+        "writes": 45,
+        "p95_write_s": 0.0543,
+        "locked": 0
+      },
+      "review": {
+        "writes": 14,
+        "p95_write_s": 2.3312,
+        "locked": 0
+      },
+      "sync": {
+        "writes": 80,
+        "p95_write_s": 0.4366,
+        "locked": 0
+      }
+    },
+    "reviews": 14,
+    "review_p95_s": 2.3311758060001466,
+    "research_runs": 702,
+    "research_trades_simulated": 293630,
+    "research_errors": 0,
+    "backups": {
+      "ok": 4,
+      "errors": 0,
+      "p95_s": 3.2698005929999,
+      "last_error": null
+    },
+    "queue_age_min": {
+      "max": 0,
+      "p95": null
+    },
+    "atlas_spend_estimate_usd": 0.0126,
+    "atlas_calls": 28
+  },
+  "verdict": [
+    "Scans stayed on schedule under load (p95 delay 0.01 s against a 5 s cycle) with no 'database is locked' errors: no infrastructure change is justified by this measurement.",
+    "A scan took 10.2\u00d7 as long under load (p95 1.73 s vs 0.17 s alone). The cause is CPU: research and scanning share one Python process, so a research run that never pauses slows the scan. The real interval is 15 minutes, so this is far from a limit; if it ever matters, run research in its own process or outside scan minutes before buying hardware."
+  ],
+  "limits": [
+    "Simulated candles and a stand-in Atlas: real network latency and MT5 calls are not included.",
+    "Run on the build container, not on your Windows PC: re-run there with py -3.13 scripts/bench_load.py for numbers that count."
+  ]
+}

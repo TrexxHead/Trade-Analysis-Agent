@@ -299,7 +299,7 @@ def search(code: str, meta: dict, tf: str, candles: list[dict], cost: float, bud
     def purge_of(params):
         return int(R.norm(params).get("max_hold", 48) or 48)
 
-    stage = []
+    stage, tried_series = [], []
     for idea in ideas:
         if time.time() - t0 > budget_s:
             break
@@ -309,6 +309,7 @@ def search(code: str, meta: dict, tf: str, candles: list[dict], cost: float, bud
         except Exception:
             continue
         out["tried"] += 1
+        tried_series.append((st["rs"], st["times"]))
         if _good(st, 25):
             out["discovery"] += 1
             stage.append((idea, st))
@@ -357,11 +358,21 @@ def search(code: str, meta: dict, tf: str, candles: list[dict], cost: float, bud
                                  "p": conservative_p(ho["rs"], ho["times"])})
     out["holdout_tests"] = len(valid)
     out["run_id"], out["born_at"] = run_id, candles[-1]["time"]
+    # how often would picking this search's best discovery idea have picked a loser? (PBO by CSCV, src/governance/overfit.py)
+    try:
+        from src.governance import overfit as OF
+        ser = [x for x in tried_series if x[0]]
+        if len(ser) >= 10:
+            pb = OF.pbo(OF.block_matrix(ser, candles[210]["time"], candles[a_end - 1]["time"], 8))
+            out["pbo"] = None if pb["pbo"] is None else round(pb["pbo"], 3)
+            out["pbo_ideas"] = pb["ideas"]
+    except Exception:
+        pass
     if not defer:
         judge(out, len(valid), code, tf, candles[-1]["time"], conn, run_id)
     if run_id:
         EX.finish_run(conn, run_id, out["tried"], {k: out[k] for k in ("tried", "discovery", "robust", "validated", "holdout")}
-                      | {"born": len(out["born"]), "holdout_tests": len(valid), "deferred": defer})
+                      | {"born": len(out["born"]), "holdout_tests": len(valid), "deferred": defer, "pbo": out.get("pbo")})
     return out
 
 
@@ -371,10 +382,18 @@ def judge(out: dict, m_total: int, code: str, tf: str, born_at: str, conn=None, 
     from src.analyst.research import sidak
     from src.governance import experiments as EX
     from src.governance.robust import cluster_stats
+    from src.governance import overfit as OF
     born = []
-    for f in out.pop("finalists", []):
+    finalists = out.pop("finalists", [])
+    srs = [x for x in (OF.sharpe(f["ho"]["rs"]) for f in finalists) if x is not None]
+    var_sr = None
+    if len(srs) >= 3:                  # spread of the finalists' holdout Sharpes; else the no-skill variance is used
+        m_sr = sum(srs) / len(srs)
+        var_sr = sum((x - m_sr) ** 2 for x in srs) / (len(srs) - 1)
+    for f in finalists:
         idea, st, vb, ho, prior = f["idea"], f["st"], f["vb"], f["ho"], f["prior"]
         conf = 1 - sidak(f["p"], max(1, m_total) + prior)
+        ds = OF.deflated_sharpe(ho["rs"], max(1, m_total) + prior, var_sr)
         fam = _family({**idea, "code": code, "tf": tf})
         res = {"discovery": st, "validation": vb, "holdout": ho}
         if conf < BIRTH_CONF:
@@ -389,7 +408,9 @@ def judge(out: dict, m_total: int, code: str, tf: str, born_at: str, conn=None, 
         if run_id:
             EX.record(conn, run_id, family=fam, params=idea["params"], origin=idea.get("origin"), stage="born", status="born",
                       results=res, reasons=[f"holdout {ho['expectancy']:+.2f}R over {ho['n']} trades, {conf * 100:.0f}% confidence "
-                                            f"after a haircut for {max(1, m_total)} holdout tests"])
+                                            f"after a haircut for {max(1, m_total)} holdout tests"]
+                      + ([f"deflated Sharpe {ds['dsr']:.2f} (below 0.95: the result may be the luck of the best of many tries)"]
+                         if ds.get("dsr") is not None and ds["dsr"] < 0.95 else []))
         b = {"id": _sid(idea["params"], code), "code": code, "tf": tf, "params": idea["params"], "origin": idea["origin"],
              "label": idea.get("label", ""), "born": born_at, "created_at": _now().isoformat(),
              "engine_version": R.ENGINE_VERSION, "experiment_run": run_id,
@@ -398,7 +419,10 @@ def judge(out: dict, m_total: int, code: str, tf: str, born_at: str, conn=None, 
                           "holdout": {k: ho[k] for k in ("n", "expectancy", "pf", "win_rate")},
                           "holdout_n_eff": cs["n_eff"], "holdout_days": cs["clusters"], "holdout_prior_looks": prior,
                           "holdout_tests": max(1, m_total), "p_value": round(f["p"], 5),
-                          "confidence": round(conf * 100, 1), "tested_ideas": out["tried"]},
+                          "confidence": round(conf * 100, 1), "tested_ideas": out["tried"],
+                          "deflated_sharpe": None if ds.get("dsr") is None else round(ds["dsr"], 3),
+                          "sharpe_per_trade": None if ds.get("sr") is None else round(ds["sr"], 3),
+                          "search_pbo": out.get("pbo")},
              "forward": {"n": 0, "won": 0, "avg_r": 0.0, "loss_streak": 0}, "status": "training"}
         out["born"].append(b)
         born.append(b)
@@ -548,6 +572,8 @@ def run(conn, history_fn, cost_fn, settings: dict, budget_minutes: float = 12, s
             for k in ("tried", "discovery", "robust", "validated"):
                 summary[k] += res[k]
             summary["instruments"].append(f"{code} {tf}")
+            if res.get("pbo") is not None:
+                summary.setdefault("pbo", []).append({"market": f"{code} {tf}", "pbo": res["pbo"], "ideas": res.get("pbo_ideas")})
             searches.append(res)
             if i - cursor >= len(pairs):
                 break
@@ -596,7 +622,7 @@ def run(conn, history_fn, cost_fn, settings: dict, budget_minutes: float = 12, s
     except Exception as e:                   # protection bookkeeping never breaks a lab run
         summary["prereg_error"] = str(e)[:200]
     log["last"] = summary
-    named = ("born", "graduated", "retired", "promoted")      # keep the names (the weekly recap lists them)
+    named = ("born", "graduated", "retired", "promoted", "pbo")      # keep the names (the weekly recap lists them)
     log["runs"] = ((log.get("runs") or []) + [{k: (v[:5] if k in named else len(v)) if isinstance(v, list) else v
                                                for k, v in summary.items()}])[-60:]
     log["last_at"] = summary["at"]

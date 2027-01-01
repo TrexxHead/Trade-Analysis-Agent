@@ -123,7 +123,7 @@ He pastes errors back verbatim, so read them carefully.
 
 ```bash
 pip install -r requirements.txt           # requirements-optional.txt has extras
-python3 -m pytest -q                      # 550 tests after the Dec 31 brand update (529 after the brief), about 75 s
+python3 -m pytest -q                      # 572 tests after the Jan 1 workspace draft (550 after the brand update), about 70 s
 python3 scripts/run_dashboard.py --port 5000
 KORA_DATA_SOURCE=sim python3 scripts/run_kora.py   # sandbox: no MT5 here, use sim or the Deriv feed
 ```
@@ -652,6 +652,24 @@ The user's `.env` once had duplicate `MT5_PATH` lines, and the later, wrong one 
 - **Remote access to his PC:** `list_computer_folders` showed his folder ("Kora Terminal Trading Platform" on his laptop)
   under `cannot_be_used` (`not_available`), so a cloud session can't run `update_kora.bat` for him yet.
 
+## 9f. TradingView-inspired workspace (Jan 1, 2027; draft 1, branch `claude/happy-bardeen-pfyf23`)
+- **The user sent** two PDFs ("Kora improvements from a TradingView review" and a workspace research note) and asked to
+  improve Kora "to the utmost", going over everything twice. Item-by-item audit: `docs/implementation/tradingview_review.md`.
+- **Chart (`static/chart.js`, `templates/charts.html`):** W1 (built from D1 in `src/ingest/resample.py`; `asof.TF_MIN["W1"]`),
+  pinned timeframes, in-place timeframe switch with a `seq` guard (keys 1–8), styles candles/hollow/bars/line/area/Heikin
+  Ashi (HA labelled, real bars for prices), log scale, bar countdown on the server clock (`/api/chart` returns `now`,
+  `tf_seconds`, `forming`), undo/redo, lock/hide/duplicate, Objects panel, `SessionLayer` (Tokyo/London/NY shading,
+  daily open, NY 9:30 box, 05:00 NY zone; DST via Intl), fractals (chart only), labelled rail, View menu and simple view.
+- **Search:** Ctrl+K / "/" palette, ranked in `src/dashboard/search.py` (`/api/search`): exact code, alias, prefix, words.
+- **Multi-chart:** `/charts/mtf?p=CODE:TF,...` (1–4 panes, `parse_panes`), per-pane market/timeframe, `same=0` unlinks, layouts in localStorage.
+- **Position tool:** `src/analyst/plan_tool.py`, `/api/size` (spread charged; bid == ask means unknown). Display only.
+- **Checklists:** `src/analyst/checklist.py`, `/api/checklist/<code>` (XAUUSD/XAGUSD; Model A steps + session, Model D).
+- **Guardrails:** `src/analyst/guardrails.py`, setting `guardrails {daily_loss_pct 0, max_trades_day 0, spread_warn_pct 10}`;
+  New York day, demo excluded; warnings on Today and the position tool. Informational only.
+- **Overfitting (`src/governance/overfit.py`):** deflated Sharpe on each lab birth (`evidence.deflated_sharpe`, warning only,
+  not a gate), PBO by CSCV per search (`summary.pbo`, `evidence.search_pbo`), permutation importance in the context model.
+- Tests: `tests/test_workspace_v2.py`.
+
 ## 10. Open ideas / roadmap
 - The "HUGE update to Kora" he announced most likely arrived as the Dec 19 implementation brief (§9d). Ask him what is next.
 - **Ideas suggested and not yet built:**
@@ -675,7 +693,7 @@ The user's `.env` once had duplicate `MT5_PATH` lines, and the later, wrong one 
   id reuse broke a test once.
 
 ## 12. Testing conventions
-- Tests live in `tests/`: 550 passing after the Dec 31 brand update (529 after the Dec 2026 brief). The original 21 files (134 at d804147) were:
+- Tests live in `tests/`: 572 passing after the Jan 1, 2027 workspace draft (550 after the Dec 31 brand update, 529 after the Dec 2026 brief). The original 21 files (134 at d804147) were:
   - test_accounts, test_analyst, test_autopilot, test_brief_extras, test_briefs, test_context_model
   - test_growth, test_journal_sheet, test_knowledge, test_model_d, test_notify, test_playbook
   - test_positions_bot, test_refinements, test_rules, test_small_account, test_source_switch

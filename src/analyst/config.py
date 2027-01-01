@@ -61,6 +61,8 @@ DEFAULT_SETTINGS = {
     # Feedback mirrors (K05): OFF until you choose a workspace/sheet and approve what is shared. See docs/feedback_sync.md.
     "feedback_sync": {"enabled": False, "destinations": [], "share": {"signal_ids": True}},
     "pnl_mode": "usd",
+    # your own guardrails, informational only (src/analyst/guardrails.py): 0 = off
+    "guardrails": {"daily_loss_pct": 0.0, "max_trades_day": 0, "spread_warn_pct": 10.0},
 }
 
 

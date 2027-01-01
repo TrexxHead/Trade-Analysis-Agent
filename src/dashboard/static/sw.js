@@ -1,7 +1,7 @@
 /* Kora Trading service worker: makes the hub installable and keeps an offline page.
    Pages and API calls always go to the network (live trading data must never be stale);
    only static assets are cached. */
-const CACHE = 'kora-static-v3';   // bump on breaking static changes; old caches are deleted on activate
+const CACHE = 'kora-static-v4';   // bump on breaking static changes; old caches are deleted on activate
 self.addEventListener('install', (e) => { self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches['delete'](k)))).then(() => self.clients.claim()));

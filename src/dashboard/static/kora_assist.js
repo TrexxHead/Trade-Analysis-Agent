@@ -3,10 +3,8 @@
 (function () {
   const K = window.KORA;
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-  // Kora's face comes from the page's <template id="kora-face">; each copy gets its own gradient ids
-  let _avn = 0;
-  const avatar = () => { const src = (document.getElementById('kora-face') || {}).innerHTML || '';
-    const p = 'ka' + (++_avn) + '_'; return src.replace(/KID/g, p).replace('role="img"', 'aria-hidden="true"'); };
+  // Kora's face comes from the page's <template id="kora-face"> (one cached image); decorative next to her name
+  const avatar = () => ((document.getElementById('kora-face') || {}).innerHTML || '').replace('alt="Kora"', 'alt=""');
 
   // annotations Kora draws (boxes / lines / labels by time & price)
   class KoraLayer {

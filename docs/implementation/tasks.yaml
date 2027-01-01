@@ -602,10 +602,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 8768879804569d57
-    rev: b14f75d
+    hash: 46910309e287630c
+    rev: 796f6f5
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-19'
+    date: '2026-12-31'
 - id: S1.01
   stage: S1
   title: 'Role map: 14 research functions onto existing modules'
@@ -809,10 +809,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 5977902d3080172b
-    rev: e2f877b
+    hash: a14d7fb99635bcf9
+    rev: 796f6f5
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-22'
+    date: '2026-12-31'
 - id: S1.10
   stage: S1
   title: Emergency pause reset rules; expired queued alerts stay expired
@@ -831,10 +831,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: be99d5d955477196
-    rev: c24c533
+    hash: 2c5c51a080e26511
+    rev: 796f6f5
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-22'
+    date: '2026-12-31'
 - id: S1.11
   stage: S1
   title: 'During a pause: collection, position warnings, feedback, shadow continue'
@@ -853,10 +853,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: be99d5d955477196
-    rev: c24c533
+    hash: 2c5c51a080e26511
+    rev: 796f6f5
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-22'
+    date: '2026-12-31'
 - id: S1.12
   stage: S1
   title: S1 acceptance suite and surface agreement
@@ -904,10 +904,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 1d50aa10f5f07bcc
-    rev: b14f75d
+    hash: c637582cd145f763
+    rev: 796f6f5
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-19'
+    date: '2026-12-31'
 - id: S2.02
   stage: S2
   title: 'As-of loader: only inputs available by decision time'
@@ -1245,10 +1245,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 0fa081793afd0bfe
-    rev: c24c533
+    hash: c681c3ca1e788785
+    rev: 796f6f5
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-22'
+    date: '2026-12-31'
 - id: S3.06
   stage: S3
   title: Signed adverse fill error, conversion, R, VWAP
@@ -2224,10 +2224,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: afc4f26766365129
-    rev: e2f877b
+    hash: 2ecf558cf47c6c38
+    rev: 796f6f5
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-22'
+    date: '2026-12-31'
 - id: S7.03
   stage: S7
   title: Research additions
@@ -2325,10 +2325,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 4591ead669e579d7
-    rev: b14f75d
+    hash: 40ce42a9064380b4
+    rev: 217e295
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-19'
+    date: '2026-12-31'
 - id: S7.07
   stage: S7
   title: Concurrent-load benchmark
@@ -2375,10 +2375,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 60290b6792edb7a3
-    rev: e2f877b
+    hash: 04b5d4d8f02b03e2
+    rev: 217e295
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-22'
+    date: '2026-12-31'
 - id: S7.09
   stage: S7
   title: Review cadences
@@ -2421,10 +2421,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 60290b6792edb7a3
-    rev: e2f877b
+    hash: 04b5d4d8f02b03e2
+    rev: 217e295
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-22'
+    date: '2026-12-31'
 - id: X1
   stage: S7
   title: Actual release figures (free source) with first-available timestamps
@@ -2519,10 +2519,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: ee301531e4f4897b
-    rev: b14f75d
+    hash: bc42e3f082ace130
+    rev: 217e295
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-19'
+    date: '2026-12-31'
 - id: S8.01
   stage: S8
   title: Successful and adverse decision traces saved
@@ -2622,10 +2622,10 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 60290b6792edb7a3
-    rev: e2f877b
+    hash: 04b5d4d8f02b03e2
+    rev: 217e295
     env: Linux sandbox, Python 3.13.18
-    date: '2026-12-22'
+    date: '2026-12-31'
 - id: S8.05
   stage: S8
   title: Old records readable; no order path; no auto-eligible strategy; providers fail safe

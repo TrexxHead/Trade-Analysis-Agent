@@ -8,29 +8,27 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kora">
+<link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon-32.png') }}">
 <link rel="apple-touch-icon" href="{{ url_for('static', filename='icon-180.png') }}">
 <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
 {% set page = PAGES.get(active) %}
 {% set subp = SUBPAGES.get(sub) if sub else None %}
-<title>{% block title %}{{ (subp or page or ['Kora Terminal'])[0] }} · Kora Terminal{% endblock %}</title>
+<title>{% block title %}{{ (subp or page or ['Kora Trading'])[0] }} · Kora Trading{% endblock %}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="{{ url_for('static', filename='kora.css') }}">
 <script src="{{ url_for('static', filename='vendor/lucide.min.js') }}"></script>
 </head>
 <body>
-<template id="kora-face">{% with kid='KID' %}{% include '_kora_avatar.html' %}{% endwith %}</template>
+<template id="kora-face">{% include '_kora_avatar.html' %}</template>
 <div class="shell">
   <aside class="sidebar">
     <div class="brand">
       <div class="brand-av" id="kora-avatar" data-mood="{{ mood }}">
-        {% with kid='kb' %}{% include '_kora_avatar.html' %}{% endwith %}
+        {% include '_kora_avatar.html' %}
         <span class="spark">✦</span>
       </div>
-      <div>
-        <div class="brand-word">Kora</div>
-        <div class="brand-sub">Trading Terminal</div>
-      </div>
+      <a href="/" class="brand-word" aria-label="Kora Trading - home"><img class="brand-logo" src="{{ url_for('static', filename='brand/kora-wordmark.webp') }}" alt="Kora Trading" width="284" height="96"></a>
     </div>
     <nav class="nav">
       {% for title, keys in NAV_GROUPS %}
@@ -61,7 +59,7 @@
   </aside>
 
   <div class="main-col">
-    {% set title_pair = subp or page or ('Kora Terminal', '') %}
+    {% set title_pair = subp or page or ('Kora Trading', '') %}
     <header class="topbar">
       <button class="menu-btn" id="menu-btn" aria-label="Menu"><i data-lucide="menu"></i></button>
       <div style="min-width:0">
@@ -79,7 +77,7 @@
         <div class="vsep"></div>
         <span id="feed-chip" class="chipx {{ 'g' if feed.online else 'm' }}">
           <span class="dot {{ 'bg-g pulse' if feed.online else 'bg-m' }}"></span>
-          <span id="feed-chip-text">{% if feed.online %}{{ {'sim': 'Simulated', 'mt5': 'MT5 terminal', 'deriv': 'Deriv feed', 'metaapi': 'MetaApi'}.get(feed.source, feed.source) }}{% if feed.latency %} · {{ feed.latency|round|int }} ms{% endif %}{% else %}Feed offline{% endif %}</span>
+          <span id="feed-chip-text">{% if feed.online %}{{ {'sim': 'Simulated', 'mt5': 'MT5 terminal', 'deriv': 'Deriv feed', 'metaapi': 'MetaApi'}.get(feed.source, feed.source) }} · {{ feed.fresh }}{% else %}Feed offline{% endif %}</span>
         </span>
         {% set st = feed.state %}
         <a href="/kora" id="agent-chip" class="chipx {{ {'RUNNING':'g','PAUSED':'a','STOPPED':'r'}.get(st, 'm') }}">

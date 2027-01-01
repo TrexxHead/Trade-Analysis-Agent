@@ -76,7 +76,7 @@ def main():
 
     from src.analyst import keepawake
     keepawake.enable()
-    src = MT5Source(instruments())
+    src = MT5Source([m for m in instruments() if not m.get("auto")])   # the core markets, not all 95 Deriv ones
     host = socket.gethostname()
     last_trades, days, started = 0.0, args.days, False
     print(f"Kora sync agent -> {url}  (every {FAST}s; Ctrl+C to stop)")

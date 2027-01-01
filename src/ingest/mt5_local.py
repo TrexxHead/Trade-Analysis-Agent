@@ -134,20 +134,25 @@ def candle_history(symbol: str, tf: str, days: int) -> list[dict]:
              "close": float(r["close"]), "volume": int(r["tick_volume"])} for r in rates]
 
 
+_NO_TICK: dict[str, float] = {}     # symbol -> when we last asked MT5 to add it to Market Watch
+RESELECT_S = 60
+
+
 def tick(symbol: str) -> dict | None:
+    """The latest bid/ask, or None. Never waits: the feed calls this for every live market every 2 s, and the old
+    version slept up to 3 s per market with no price (closed, or not on the account), freezing every price in the
+    hub for as long. A market with no tick is asked into Market Watch at most once a minute; its price shows up on
+    a later tick once the server streams one."""
+    import time
     mt5 = connect()
     t = mt5.symbol_info_tick(symbol)
     if t is None or not t.bid:
-        # a symbol just added to Market Watch has no tick until the server streams one
-        import time
-        mt5.symbol_select(symbol, True)
-        for _ in range(10):
-            time.sleep(0.3)
-            t = mt5.symbol_info_tick(symbol)
-            if t is not None and t.bid:
-                break
-        else:
-            return None
+        last = _NO_TICK.get(symbol)
+        if last is None or time.monotonic() - last >= RESELECT_S:
+            _NO_TICK[symbol] = time.monotonic()
+            mt5.symbol_select(symbol, True)
+        return None
+    _NO_TICK.pop(symbol, None)
     # MT5 charts and Market Watch show the bid, so the hub does too
     return {"bid": t.bid, "ask": t.ask, "price": t.bid, "time": _iso(t.time)}
 

@@ -70,6 +70,20 @@ def symbol_to_code() -> dict:
 
 
 # ------------------------------------------------------------ feed/account
+LIVE_WITHIN_S = 6
+
+
+def price_freshness(age_s: float | None) -> str:
+    """How old the hub's prices are, in words: 'live' while the feed writes every 2 s, otherwise how far behind."""
+    if age_s is None:
+        return "no prices yet"
+    if age_s < LIVE_WITHIN_S:
+        return "live"
+    if age_s < 120:
+        return f"updated {age_s:.0f} s ago"
+    return f"updated {age_s / 60:.0f} min ago"
+
+
 def feed_status(conn) -> dict:
     hb, _ = kv_get(conn, "heartbeat"), None
     if not hb:
@@ -79,6 +93,7 @@ def feed_status(conn) -> dict:
     ctl = kv_get(conn, "agent_control") or {"state": "RUNNING"}
     return {"online": online, "source": hb.get("source"), "state": ctl["state"] if online else "OFFLINE",
             "hb": hb, "age": age, "sim": hb.get("source") == "sim", "latency": hb.get("latency_ms"),
+            "fresh": price_freshness(age),
             "feed_ok": hb.get("feed_ok", True), "feed_error": hb.get("feed_error"),
             "broker_connected": hb.get("broker_connected", True)}
 
@@ -215,6 +230,8 @@ def quant_stats(trades: list[dict], balance_now: float | None) -> dict:
             ann = (end / sb) ** (365 / span) - 1 if end > 0 else -1
             out["calmar"] = ann * 100 / abs(mdd) if mdd else None
         out["ruin_pct"] = risk_of_ruin([p / sb for p in pnls])
+    for k in ("max_dd_pct", "sharpe", "sortino", "calmar", "ruin_pct"):   # unknown start balance or < 10 days: "—"
+        out.setdefault(k, None)
     return out
 
 
@@ -361,7 +378,8 @@ def instrument_rows(conn) -> list[dict]:
     watched = watchlist_codes(settings)
     specs = kv_get(conn, "symbol_specs", {}) or {}
     rows = []
-    for m in instruments():
+    from src.analyst.config import in_view
+    for m in in_view(settings, quoted=quotes):          # core markets + any Deriv market you use (all 95: /markets)
         rep = reps.get(m["code"])
         q = quotes.get(m["code"]) or {}
         px = q.get("price") or (rep or {}).get("price")

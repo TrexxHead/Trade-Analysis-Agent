@@ -52,7 +52,8 @@ def main():
     conn = kora_connection()
     from src.live.sources import resolve_source_name
     print(f"History source: {resolve_source_name()}")
-    todo = [m for m in instruments() if not args.code or m["code"] == args.code.upper()]
+    # default: your core markets (config/instruments.yaml); any of the 95 Deriv markets with --code
+    todo = [m for m in instruments() if (m["code"] == (args.code or "").upper()) or (not args.code and not m.get("auto"))]
     if not todo:
         raise SystemExit(f"Unknown code {args.code}")
     summary = []

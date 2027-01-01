@@ -5,11 +5,11 @@
 <div class="screen" style="gap:12px">
   <div class="ctop">
     {% for r in watched %}<a href="/charts?code={{ r.code }}&tf={{ tf }}{% if strategy %}&strategy={{ strategy|urlencode }}{% endif %}" class="fchip {{ 'on' if r.code == code }}">{{ r.code }}</a>{% endfor %}
-    {% if others %}
-    <select class="field" style="width:auto;padding:6px 10px;font-size:13px" onchange="if(this.value)location.href='/charts?code='+this.value+'&tf={{ tf }}'">
+    <select class="field" style="width:auto;padding:6px 10px;font-size:13px" aria-label="Other markets" onchange="if(this.value)location.href=this.value==='*'?'/markets':'/charts?code='+this.value+'&tf={{ tf }}'">
       <option value="">More…</option>{% for r in others %}<option value="{{ r.code }}" {{ 'selected' if r.code == code }}>{{ r.code }} · {{ r.name }}</option>{% endfor %}
+      {% if meta and code not in rows|map(attribute='code')|list %}<option value="{{ code }}" selected>{{ code }} · {{ meta.name }}</option>{% endif %}
+      <option value="*">All markets…</option>
     </select>
-    {% endif %}
     <div class="tfseg">{% for t in ['M1','M5','M15','M30','H1','H4','D1'] %}<a href="/charts?code={{ code }}&tf={{ t }}{% if strategy %}&strategy={{ strategy|urlencode }}{% endif %}" class="{{ 'on' if t == tf }}">{{ t }}</a>{% endfor %}</div>
   </div>
 

@@ -20,8 +20,8 @@ A stage can have finished code and still be waiting for forward data. When a pro
 ```
 Tasks: 95 · requirements: 87 · excluded (separate): 0
 By state: BLOCKED 1 · AWAITING EVIDENCE 2 · VERIFIED 92
-Verified (effective, stale proofs excluded): 81/95 (85.3%)
-Stale proofs: S0.04, S0.08, S1.09, S3.01, S5.06, S7.02, S7.07, S7.08, S7.10, S8.01, S8.04
+Verified (effective, stale proofs excluded): 90/95 (94.7%)
+Stale proofs: S7.06, X4
 ```
 <!-- tracker:end -->
 
@@ -47,20 +47,20 @@ Stale proofs: S0.04, S0.08, S1.09, S3.01, S5.06, S7.02, S7.07, S7.08, S7.10, S8.
 Each line maps to tasks in `tasks.yaml`. A line is ticked here only when all of its tasks are VERIFIED.
 
 **S0 | Baseline**
-- [ ] Inventory actual services, databases, providers, agent responsibilities and versions. Trace a full decision and feedback cycle. *(S0.03, S0.04)*
+- [x] Inventory actual services, databases, providers, agent responsibilities and versions. Trace a full decision and feedback cycle. *(S0.03, S0.04)*
 - [x] Record current tests, operating costs, scan delay, storage growth, data coverage and recovery status. Label unknowns. *(S0.05)*
 - [x] Build the requirement map, dependency order, blocker register and evidence index. *(S0.07)*
 
 **S1 | Governance**
 - [x] Verify authorship separation, blind reviews, unavailable reviewers and deterministic control of all output channels. *(S1.02–S1.05, S1.08)*
-- [ ] Test approval scope, pause persistence, restart, queued alerts and continued position warnings. *(S1.09–S1.12)*
+- [x] Test approval scope, pause persistence, restart, queued alerts and continued position warnings. *(S1.09–S1.12)*
 
 **S2 | Data**
 - [x] Prove as-of correctness, closed-bar handling, delayed feeds, revisions, timezone boundaries and future-data isolation. *(S2.01–S2.07)*
 - [x] Verify stable parent IDs, deduplication and separate handling of unavailable, unfilled and unresolved outcomes. *(S2.08–S2.10)*
 
 **S3 | Execution**
-- [ ] Reconcile simulator outputs on identical inputs. Test spread, currency conversion, partials, gaps and missing quotes. *(S3.01–S3.03, S3.11)*
+- [x] Reconcile simulator outputs on identical inputs. Test spread, currency conversion, partials, gaps and missing quotes. *(S3.01–S3.03, S3.11)*
 - [ ] Verify signed fill errors, deal linkage, cost attribution and reporting. Record actual matched coverage separately from fixtures. *(S3.04–S3.10, S3.12)*
 
 **S4 | Research**
@@ -68,7 +68,7 @@ Each line maps to tasks in `tasks.yaml`. A line is ticked here only when all of 
 - [x] Test incubation versus failed validation, uncertainty reporting, version changes and human approval boundaries. *(S4.07–S4.11, S4.13)*
 
 **S5 | Experiments**
-- [ ] Freeze the baseline, common candidate cohort, costs, trial budget and evaluation plan before comparisons. *(S5.01–S5.03, S5.06)*
+- [x] Freeze the baseline, common candidate cohort, costs, trial budget and evaluation plan before comparisons. *(S5.01–S5.03, S5.06)*
 - [x] Report timing, filter and exit comparisons including missed opportunities, unsupported feeds, negative results and pending forward evidence. *(S5.04, S5.05, S5.07–S5.09)*
 
 **S6 | Agents and feedback**
@@ -77,12 +77,12 @@ Each line maps to tasks in `tasks.yaml`. A line is ticked here only when all of 
 
 **S7 | Product and infrastructure**
 - [ ] Verify desktop and mobile flows, alert consistency, clear blockers and distinction between actual and hypothetical positions. *(S7.01–S7.06)*
-- [ ] Measure resource contention, backup recovery, scan delay and ongoing costs under simultaneous workloads. *(S7.07–S7.09)*
+- [x] Measure resource contention, backup recovery, scan delay and ongoing costs under simultaneous workloads. *(S7.07–S7.09)*
 
 **S8 | Final reconciliation**
-- [ ] Trace a successful and a blocked case end to end. Confirm the read-only boundary, migration safety and rollback. *(S8.01, S8.02)*
+- [x] Trace a successful and a blocked case end to end. Confirm the read-only boundary, migration safety and rollback. *(S8.01, S8.02)*
 - [x] Reconcile every requirement, pending dependency, failed test and postponed item. Independently rerun critical tests against the final revision. *(S8.03, S8.05)*
-- [ ] Deliver operating instructions, cost comparison, evidence index, remaining work, review triggers and a clear readiness verdict per capability. *(S8.04)*
+- [x] Deliver operating instructions, cost comparison, evidence index, remaining work, review triggers and a clear readiness verdict per capability. *(S8.04)*
 
 ## Blocker register
 
@@ -198,6 +198,7 @@ Not automated (stated on the page too):
 | 2026-12-19 | b14f75d + PC fix | 522 tests. Your PC: `bench_load.py` crashed on Windows (`resource` is Linux/macOS only). Peak memory now comes from the Windows API (standard library, nothing to install); worker DB connections close so Windows can delete the temp folder; a crashed worker is now reported instead of vanishing; a test fails if any script or module imports a Unix-only module at the top | none | the Windows memory call is tested only for degrading safely here (no Windows in the container) | none | re-run `bench_load.py` on your PC |
 | 2026-12-22 | PC fix: database is locked | 528 tests. Your PC: the service printed `database is locked` every tick and sent nothing to Telegram. Cause: Kora's lab wrote its experiment ledger in one open transaction and committed only at the end of the run (12-minute budget), and SQLite allows one writer, so every other write waited 15 s and failed; the loop then skipped alerts, briefs and the rest of the tick. The lab starts 10 min after every service start when due, so restarting didn't help. Fix: each ledger write commits at once; the loop logs one "database busy" line a minute and carries on; a second Kora service window now refuses to start | none | reproduced and fixed here (sim data, transaction tracer); not yet run on your PC | none | update, restart, watch for briefs and Telegram replies |
 | 2026-12-22 | PC benchmark + encoding fix | 529 tests. `bench_load.py` ran on your PC (Windows, 2 CPUs): scans stayed on time under load (p95 delay 0.17 s), 0 'database is locked' errors in the benchmark, scans 1.8× slower while research runs (CPU, not the database). Saved in `bench_load_pc.md` from the run's own output, because the run crashed saving its report: Windows writes text as cp1252, and the report has '≈'. Every text read/write now names UTF-8 (a test checks it); PC runs save to `data/bench/` (not in git) so they never leave a changed file that blocks the update's `git pull` | none | the benchmark uses simulated candles and a stand-in Atlas | none | restore the file the crashed run changed (see the chat), then update |
+| 2026-12-31 | Lag, all Deriv markets, efficiency (first draft) | 548 tests. Your report: delayed prices, very high "ms". Causes and fixes in `docs/implementation/feed_speed.md`: MT5 price reads slept up to 3 s per closed market every 2 s tick (now never); every catalogue market was read or streamed (now only the live set: scan list, positions, open charts); candle history re-downloaded every scan (now incremental: 815 kB → 12 kB a scan on Deriv); scans held up feed writes. The chip shows price age instead of round-trip ms. All 95 Deriv markets in the catalogue with history kept for all (6.9 MB once, ≈ 3 MB a day); a Markets page with lists, and Kora scans the list you choose. gzip responses, a lighter `/api/live`, old analyses thinned. Fixed an Analytics crash when the start balance is unknown | none | measured on Deriv's feed in the build container; the MT5 fix is tested against a stand-in only | none (Deriv's feed is free) | update, then check the chip reads "live" with MT5 open |
 
 ## Final report (Step 8)
 

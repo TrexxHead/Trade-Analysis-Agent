@@ -19,7 +19,8 @@
   --muted:rgba(235,235,245,.62);--subtle:rgba(235,235,245,.46);--faint:rgba(235,235,245,.36);
   --g:#9bd35a;--r:#ff6b61;--a:#ffc34d;--b:#5ac8fa;--gold:#c0821c;--teal:#1c4a44;--ink:#0b0d0c;
   --line:rgba(255,255,255,.075);--line2:rgba(255,255,255,.13);
-  --gradient-brand:linear-gradient(115deg,#9bd35a 0%,#5ac8fa 100%);
+  --brand:#33d9b7;--brand-deep:#0f8778;--brand-navy:#08101f;   /* Kora Trading logo (Dec 2026) */
+  --gradient-brand:linear-gradient(115deg,#33d9b7 0%,#0f8778 100%);
   --gradient-ink:linear-gradient(160deg,rgba(155,211,90,.13) 0%,rgba(90,200,250,.05) 55%,rgba(255,255,255,.02) 100%);
   --shadow:0 1px 0 rgba(255,255,255,.04) inset,0 20px 40px -24px rgba(0,0,0,.6);
   --ease-standard:cubic-bezier(.4,0,.2,1);--ease-out:cubic-bezier(.16,1,.3,1);
@@ -45,7 +46,13 @@ a{color:var(--g);text-decoration:none}a:hover{color:#b5e27f}
 .sidebar{width:240px;flex:none;display:flex;flex-direction:column;background:var(--bg-side);backdrop-filter:saturate(180%) blur(24px);-webkit-backdrop-filter:saturate(180%) blur(24px);border-right:1px solid var(--line);padding:20px 12px 14px;overflow-y:auto}
 .brand{display:flex;align-items:center;gap:11px;padding:2px 10px 22px}
 .brand-av{position:relative;width:46px;height:46px;flex:none}
-.brand-av svg{width:46px;height:46px;display:block;animation:kbob 5s ease-in-out infinite;filter:drop-shadow(0 6px 14px rgba(0,0,0,.35))}
+.brand-av .kora-face{width:46px;height:46px;display:block;border-radius:50%;animation:kbob 5s ease-in-out infinite;
+  box-shadow:0 6px 14px rgba(0,0,0,.35),0 0 0 0 transparent;transition:box-shadow .6s var(--ease-standard)}
+.brand-av[data-mood=content] .kora-face{box-shadow:0 6px 14px rgba(0,0,0,.35),0 0 10px rgba(51,217,183,.35)}
+.brand-av[data-mood=joy] .kora-face{box-shadow:0 6px 14px rgba(0,0,0,.35),0 0 16px rgba(51,217,183,.75)}
+.brand-av[data-mood=concerned] .kora-face{box-shadow:0 6px 14px rgba(0,0,0,.35),0 0 12px rgba(255,195,77,.6)}
+.brand-av[data-mood=sad] .kora-face{box-shadow:0 6px 14px rgba(0,0,0,.35),0 0 12px rgba(255,107,97,.55)}
+.brand-word{display:block;line-height:0}.brand-logo{height:34px;width:auto;display:block}
 .brand-av .spark{position:absolute;top:-4px;right:-5px;font-size:13px;color:var(--a);animation:kpop .5s var(--ease-out);display:none}
 .brand-av.joy .spark{display:block}
 .av-eyes{transform-box:fill-box;transform-origin:center;animation:keyes 4.6s infinite}
@@ -370,14 +377,14 @@ fieldset:disabled .bx,fieldset:disabled [data-add]{display:none}
 .sbadge:empty{display:none}
 
 /* ---------- Kora on the chart ---------- */
-.kora-fab{position:absolute;right:96px;bottom:40px;width:46px;height:46px;border-radius:50%;border:2px solid rgba(155,211,90,.65);background:#0f1211;padding:0;cursor:pointer;
+.kora-fab{position:absolute;right:96px;bottom:40px;width:46px;height:46px;border-radius:50%;border:0;background:var(--brand-navy);padding:0;cursor:pointer;
   box-shadow:0 8px 24px rgba(0,0,0,.55);z-index:6;transition:transform .15s var(--ease-out)}
-.kora-fab:hover{transform:scale(1.06)}.kora-fab.on{border-color:var(--b)}
-.kora-fab svg{width:100%;height:100%;display:block;border-radius:50%}
+.kora-fab:hover{transform:scale(1.06)}.kora-fab.on{box-shadow:0 8px 24px rgba(0,0,0,.55),0 0 0 3px rgba(51,217,183,.45)}
+.kora-fab .kora-face{width:100%;height:100%;display:block;border-radius:50%;pointer-events:none}
 .kfab-dot{position:absolute;right:1px;top:1px;width:10px;height:10px;border-radius:50%;background:var(--g);border:2px solid #0f1211}
 .kora-panel{position:absolute;right:96px;bottom:96px;width:min(360px,calc(100% - 110px));max-height:min(500px,calc(100% - 110px));display:flex;flex-direction:column;gap:8px;
   background:rgba(18,21,20,.97);border:1px solid var(--line2);border-radius:16px;padding:12px;box-shadow:0 18px 50px rgba(0,0,0,.6);z-index:7;backdrop-filter:blur(12px)}
-.kp-head{display:flex;align-items:center;gap:10px}.kp-av svg{width:34px;height:34px;display:block}
+.kp-head{display:flex;align-items:center;gap:10px}.kp-av .kora-face{width:34px;height:34px;display:block;border-radius:50%}
 .kp-x{margin-left:auto;background:none;border:0;color:var(--muted);font-size:20px;cursor:pointer}
 .kp-row{display:flex;align-items:center;gap:8px}.kp-switch{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);cursor:pointer}
 .kp-msgs{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;min-height:120px;padding-right:2px}

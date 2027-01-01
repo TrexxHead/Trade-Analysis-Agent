@@ -117,7 +117,8 @@ queued, or blocked by a gate that failed at the moment of sending).
 
 | Group | Keys |
 |---|---|
-| Settings | `settings` (everything on the Settings page), `chart_templates`, `drawings` |
+| Settings | `settings` (everything on the Settings page, including `market_lists`, `scan_list` and `all_markets_history`), `chart_templates`, `drawings` |
+| Markets | `deriv_catalog` (Deriv's market list, refreshed daily), `market_board` (last daily close and change per market, from the background history), `chart_views` (when each market's chart was last open: its live price streams for 15 minutes after) |
 | Service state | `heartbeat`, `last_cycle`, `agent_control`, `feed_state`, `feed_error`, `mt5_probe`, `history_sync`, `notify_mute` |
 | Account (**private**) | `account`, `account_seen`, `account_sync`, `terminal_account`, `positions`, `orders` (pending orders, read-only), `equity_history`, `equity_peak`, `equity_sod`, `cash_flows` (deposits, withdrawals and credit from the read-only deal history, for the flow-adjusted drawdown; review A27), `paper_account`, `symbol_specs`, `broker_quotes` |
 | Briefs and alerts | `brief_sent`, `brief_suggestions`, `evening_sent`, `evening_reports`, `evening_snapshot`, `weekly_snapshot`, `spread_log`, `position_watch`, `position_plans`, `line_alerts`, `calendar` |

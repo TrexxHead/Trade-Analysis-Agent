@@ -26,7 +26,7 @@ import time
 from flask import Flask, Response, flash, jsonify, redirect, render_template, request, session, url_for
 
 from src.analyst import llm, notify
-from src.analyst.config import DEFAULT_SETTINGS, by_code, get_settings, instruments, load_watchlist, watchlist_codes
+from src.analyst.config import DEFAULT_SETTINGS, by_code, get_settings, in_view, instruments, load_watchlist, watchlist_codes
 from src.analyst.fundamentals import sessions
 from src.analysis.metrics import breakdown_by_hour, breakdown_by_weekday, compute_period_stats
 from src.dashboard import data as D
@@ -72,6 +72,7 @@ PAGES = {
     "kora": ("Kora", "Market analyst · setups & reasoning · never trades", "/kora", "bot"),
     "agents": ("Agents", "Kora and Atlas: two independent reads of every setup, scored on outcomes", "/agents", "users"),
     "scanner": ("Scanner", "Cross-market opportunities", "/scanner", "radar"),
+    "markets": ("All markets", "Every Deriv market: charts and history for all, Kora scans the list you choose", "/markets", "globe"),
     "calendar": ("Economic Calendar", "This week's releases", "/calendar", "calendar-clock"),
     "playbook": ("Playbook", "What's live, what's in training, and what's close to earning live status", "/playbook", "clipboard-check"),
     "strategies": ("Build & test", "Every strategy in one place: build, backtest, compare", "/strategies", "git-branch"),
@@ -93,7 +94,7 @@ PAGES = {
 # their pages, because those pages feed each other.
 NAV_GROUPS = [
     ("", ["today", "dashboard"]),
-    ("Markets", ["charts", "calendar"]),
+    ("Markets", ["charts", "markets", "calendar"]),
     ("Kora", ["kora"]),
     ("Strategy Lab", ["playbook", "strategies", "research", "lab"]),
     ("Portfolio", ["positions", "analytics", "journal"]),
@@ -152,6 +153,32 @@ def _usage_log(resp):
                 a[1] += ms
             kv_set(conn, "usage", dict(sorted(u.items())[-21:]))
             _USAGE.update(buf={}, flushed=time.time())
+    except Exception:
+        pass
+    return resp
+
+
+_GZIP_TYPES = ("text/html", "application/json", "text/css", "application/javascript", "text/javascript",
+               "image/svg+xml", "application/manifest+json")
+
+
+@app.after_request
+def _gzip(resp):
+    """Compress pages and JSON (about 5-10x smaller: it matters on the phone over Tailscale). Skips small bodies,
+    streams and anything already encoded."""
+    try:
+        if (resp.status_code != 200 or resp.mimetype not in _GZIP_TYPES or (resp.is_streamed and not resp.direct_passthrough)
+                or "Content-Encoding" in resp.headers or "gzip" not in (request.headers.get("Accept-Encoding") or "")):
+            return resp
+        resp.direct_passthrough = False                  # static files arrive as a file wrapper
+        body = resp.get_data()
+        if len(body) < 1024:
+            return resp
+        import gzip
+        resp.set_data(gzip.compress(body, compresslevel=6))
+        resp.headers["Content-Encoding"] = "gzip"
+        resp.headers["Content-Length"] = str(len(resp.get_data()))
+        resp.vary.add("Accept-Encoding")
     except Exception:
         pass
     return resp
@@ -713,7 +740,8 @@ def _markets_now(conn, hours: dict) -> list[dict]:
     errs = (kv_get(conn, "heartbeat") or {}).get("errors") or {}
     reps = latest_analyses(conn)
     out = []
-    for m in instruments():
+    from src.analyst.config import in_view
+    for m in in_view(get_settings(conn), quoted=quotes):
         code, h = m["code"], hours.get(m["code"])
         q = quotes.get(code) or {}
         try:
@@ -1713,7 +1741,8 @@ def econ_calendar():
             kv_set(conn, "calendar", cal)
         except Exception as e:
             print(f"calendar fetch failed: {e}", file=sys.stderr)
-    watched = {c for m in instruments() for c in m.get("currencies", [])}
+    from src.analyst.config import in_view
+    watched = {c for m in in_view(get_settings(_conn())) for c in m.get("currencies", [])}
     now = datetime.now(timezone.utc)
     days: dict[str, list] = defaultdict(list)
     for e in cal:
@@ -1765,7 +1794,8 @@ def settings_page():
     return render_template("settings.html", active="settings", keys=keys, channels=notify.channels(),
                            setup_names=SETUP_NAMES, setup_exp=setup_exp,
                            watched=watchlist_codes(get_settings(conn)),
-                           instruments=instruments(), defaults=DEFAULT_SETTINGS, llm_ok=llm.available(), llm_st=llm.status(),
+                           instruments=in_view(get_settings(conn)),
+                           n_catalog=len(instruments()), defaults=DEFAULT_SETTINGS, llm_ok=llm.available(), llm_st=llm.status(),
                            deriv_ok=bool(os.environ.get("DERIV_API_TOKEN")),
                            mt5_pkg=__import__("src.ingest.mt5_local", fromlist=["available"]).available(),
                            mt5_probe=kv_get(conn, "mt5_probe"),
@@ -1880,10 +1910,30 @@ def proposals_redirect():
 
 
 # ===================================================================== APIs
+_TRADES_CACHE: dict = {}
+
+
+def trades_cached(conn) -> list[dict]:
+    """get_trades(conn) for /api/live, reused while no trade was added (and for at most 5 minutes): /api/live runs every
+    2 s on every open tab, and reading thousands of trades each time was most of its cost. It only needs today's P/L
+    and the last balance, so notes edited meanwhile don't matter here."""
+    try:
+        sig = tuple(conn.execute("SELECT COUNT(*), MAX(close_time), MAX(rowid) FROM trades").fetchone())
+        key = str(conn.execute("PRAGMA database_list").fetchone()[2])
+    except Exception:
+        return get_trades(conn)
+    hit = _TRADES_CACHE.get(key)
+    if hit and hit[0] == sig and time.time() - hit[2] < 300:
+        return hit[1]
+    out = get_trades(conn)
+    _TRADES_CACHE[key] = (sig, out, time.time())
+    return out
+
+
 @app.route("/api/live")
 def api_live():
     conn = _conn()
-    trades = get_trades(conn)
+    trades = trades_cached(conn)
     feed = D.feed_status(conn)
     acct = D.account_state(conn, trades)
     vals: dict[str, list] = {}
@@ -1911,7 +1961,9 @@ def api_live():
     last = list_decisions(conn, 1)
     return jsonify({
         "values": vals, "quotes": quotes, "feed": {"online": feed["online"], "source": feed["source"],
-                                                   "latency": feed.get("latency"), "state": feed["state"],
+                                                   "latency": feed.get("latency"), "fresh": feed.get("fresh"),
+                                                   "age": round(feed["age"], 1) if feed.get("age") is not None else None,
+                                                   "state": feed["state"],
                                                    "feed_ok": feed.get("feed_ok", True), "feed_error": feed.get("feed_error"),
                                                    "broker_connected": feed.get("broker_connected", True)},
         "positions": len(acct["positions"]), "mood": "content" if (acct["day_pl"] or 0) >= 0 else "concerned",
@@ -1938,10 +1990,34 @@ def _chart_candles(conn, meta: dict, tf: str, count: int) -> list[dict]:
     return [dict(c) for c in out]
 
 
+_VIEWS: dict = {}
+
+
+def note_chart_view(conn, code: str) -> None:
+    """Tell the service this market is on screen, so it streams its live price for the next 15 minutes
+    (kv chart_views; written at most once a minute per market)."""
+    t = time.time()
+    if t - _VIEWS.get(code, 0) < 60:
+        return
+    _VIEWS[code] = t
+    try:
+        views = kv_get(conn, "chart_views", {}) or {}
+        cut = datetime.now(timezone.utc) - timedelta(days=1)
+        views = {k: v for k, v in views.items() if v and datetime.fromisoformat(v) >= cut}
+        views[code] = datetime.now(timezone.utc).isoformat()
+        kv_set(conn, "chart_views", views)
+    except Exception:
+        pass
+
+
 def _fetch_chart_candles(conn, meta: dict, tf: str, count: int) -> list[dict]:
-    from src.live.sources import fetch_candles_sync
+    from src.ingest import history as HIST
+    from src.live.sources import fetch_candles_sync, resolve_source_name
     feed = D.feed_status(conn)
-    candles = fetch_candles_sync(meta, tf, count, feed["source"] if feed["online"] else None)
+    name = feed["source"] if feed["online"] else resolve_source_name()
+    store = name if name in ("mt5", "deriv") else None     # stored per source: MT5 and Deriv prices differ slightly
+    # stored bars first, then only the bars since (src/ingest/history.py): a chart no longer re-downloads its history
+    candles, _ = HIST.get_sync(store, meta["code"], tf, count, lambda n: fetch_candles_sync(meta, tf, n, name))
     q = get_quotes(conn).get(meta["code"]) or {}
     if q.get("price") and candles and feed["sim"]:
         scale = q["price"] / candles[-1]["close"]
@@ -1996,6 +2072,7 @@ def api_chart(code):
         return jsonify({"error": "unknown instrument"}), 404
     tf = request.args.get("tf", "M15").upper()
     conn = _conn()
+    note_chart_view(conn, code)
     feed = D.feed_status(conn)
     asof = None
     if request.args.get("asof"):
@@ -2542,9 +2619,117 @@ def api_watchlist():
         wl = [c for c in wl if c != code]
     elif act == "set" and isinstance(body.get("codes"), list):
         wl = [c for c in body["codes"] if c in by_code()]
-    cur["watchlist"] = wl
+    from src.analyst.config import active_list
+    name = active_list(s)
+    if name:                     # the star edits whichever list Kora is scanning
+        cur["market_lists"] = {**(s.get("market_lists") or {}), name: wl}
+    else:
+        cur["watchlist"] = wl
     kv_set(conn, "settings", cur)
-    return jsonify({"ok": True, "watchlist": wl})
+    return jsonify({"ok": True, "watchlist": wl, "list": name or "Watchlist"})
+
+
+@app.route("/api/lists", methods=["POST"])
+def api_lists():
+    """Saved market lists: save (name + codes), delete, or use (Kora scans and alerts on that list; name empty or
+    "Watchlist" = back to the Watchlist). Lists only choose what Kora analyses: every market stays chartable."""
+    from src.analyst.config import active_list, base_watchlist
+    conn = _conn()
+    body = request.get_json(force=True) or {}
+    cur = kv_get(conn, "settings", {}) or {}
+    s = get_settings(conn)
+    lists = dict(s.get("market_lists") or {})
+    act, name = body.get("action"), (body.get("name") or "").strip()[:40]
+    known = by_code()
+    if act == "save":
+        if not name or name.lower() == "watchlist":
+            return jsonify({"ok": False, "message": "Give the list a name (not 'Watchlist')."}), 400
+        codes = body.get("codes")
+        codes = [c.upper() for c in codes if c.upper() in known] if isinstance(codes, list) else base_watchlist(s)
+        lists[name] = list(dict.fromkeys(codes))
+    elif act == "delete":
+        lists.pop(name, None)
+        if cur.get("scan_list") == name:
+            cur["scan_list"] = None
+    elif act == "toggle":            # ★ on the Markets page: add or remove one market from the named list
+        code = (body.get("code") or "").upper()
+        if code not in known:
+            return jsonify({"ok": False, "message": f"Unknown market {code}."}), 404
+        if not name or name.lower() == "watchlist":
+            wl = base_watchlist(s)
+            cur["watchlist"] = [c for c in wl if c != code] if code in wl else wl + [code]
+        elif name in lists:
+            lists[name] = [c for c in lists[name] if c != code] if code in lists[name] else lists[name] + [code]
+        else:
+            return jsonify({"ok": False, "message": f"No list called {name}."}), 404
+    elif act == "use":
+        if name and name.lower() != "watchlist" and name not in lists:
+            return jsonify({"ok": False, "message": f"No list called {name}."}), 404
+        cur["scan_list"] = None if not name or name.lower() == "watchlist" else name
+    else:
+        return jsonify({"ok": False, "message": "Unknown action."}), 400
+    cur["market_lists"] = lists
+    kv_set(conn, "settings", cur)
+    s = get_settings(conn)
+    return jsonify({"ok": True, "lists": s.get("market_lists") or {}, "watchlist": base_watchlist(s),
+                    "active": active_list(s) or "Watchlist"})
+
+
+_DEPTH: dict = {}
+
+
+def _history_depth() -> dict:
+    """code -> days of H1 history in the local candle store (any feed); cached for a minute."""
+    if _DEPTH.get("at", 0) > time.time() - 60:
+        return _DEPTH["by"]
+    from src.store import candles as CS
+    by: dict = {}
+    try:
+        for st in CS.stats():
+            if st["tf"] != "H1" or not st["from"]:
+                continue
+            days = (datetime.fromisoformat(st["to"]) - datetime.fromisoformat(st["from"])).total_seconds() / 86400
+            by[st["code"]] = max(by.get(st["code"], 0), round(days))
+    except Exception:
+        pass
+    _DEPTH.update(at=time.time(), by=by)
+    return by
+
+
+MARKET_ORDER = ["Forex", "Metals", "Indices", "Crypto", "Synthetics", "Custom"]
+
+
+@app.route("/markets")
+def markets_page():
+    """M1: every market Deriv offers, grouped, searchable. Charts and history work for all of them; the list you pick
+    here is what Kora scans and alerts on."""
+    from src.analyst.config import active_list, base_watchlist, catalog
+    conn = _conn()
+    s = get_settings(conn)
+    lists = s.get("market_lists") or {}
+    using = active_list(s) or "Watchlist"
+    editing = request.args.get("list") or using
+    if editing != "Watchlist" and editing not in lists:
+        editing = "Watchlist"
+    members = set(base_watchlist(s) if editing == "Watchlist" else lists.get(editing) or [])
+    board = kv_get(conn, "market_board", {}) or {}
+    quotes = get_quotes(conn)
+    depth = _history_depth()
+    groups: dict = {}
+    for m in catalog(s):
+        q = quotes.get(m["code"]) or {}
+        b = board.get(m["code"]) or {}
+        groups.setdefault((m.get("kind") or "Custom", m.get("group") or m.get("kind") or "Other"), []).append({
+            "code": m["code"], "name": m.get("name") or m["code"], "in": m["code"] in members, "added": bool(m.get("auto")),
+            "price": q.get("price") if q.get("price") is not None else b.get("close"), "live": q.get("price") is not None,
+            "change": b.get("change_pct"), "bar": (b.get("bar") or "")[:10], "days": depth.get(m["code"]), "digits": m.get("digits", 2)})
+    order = sorted(groups, key=lambda k: (MARKET_ORDER.index(k[0]) if k[0] in MARKET_ORDER else 99, k[1]))
+    sweep = kv_get(conn, "deriv_catalog") or {}
+    return render_template("markets.html", active="markets", groups=[(k, groups[k]) for k in order], lists=lists,
+                           using=using, editing=editing, n_total=sum(len(v) for v in groups.values()),
+                           n_history=sum(1 for v in groups.values() for r in v if r["days"]),
+                           catalog_at=(sweep.get("at") or "")[:16].replace("T", " "),
+                           history_on=s.get("all_markets_history", True))
 
 
 @app.route("/api/annotate", methods=["POST"])

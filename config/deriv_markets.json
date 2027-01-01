@@ -1,0 +1,670 @@
+{
+ "source": "Deriv public API active_symbols (brief), fetched 2026-12-31. Refreshed daily by the Kora service into kv deriv_catalog; this copy is the fallback.",
+ "markets": [
+  {
+   "deriv_symbol": "frxXAGUSD",
+   "name": "Silver/USD",
+   "market": "commodities",
+   "submarket": "metals",
+   "pip": 0.0001
+  },
+  {
+   "deriv_symbol": "frxXAUUSD",
+   "name": "Gold/USD",
+   "market": "commodities",
+   "submarket": "metals",
+   "pip": 0.01
+  },
+  {
+   "deriv_symbol": "frxXPDUSD",
+   "name": "Palladium/USD",
+   "market": "commodities",
+   "submarket": "metals",
+   "pip": 0.01
+  },
+  {
+   "deriv_symbol": "frxXPTUSD",
+   "name": "Platinum/USD",
+   "market": "commodities",
+   "submarket": "metals",
+   "pip": 0.01
+  },
+  {
+   "deriv_symbol": "cryBTCUSD",
+   "name": "BTC/USD",
+   "market": "cryptocurrency",
+   "submarket": "non_stable_coin",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "cryETHUSD",
+   "name": "ETH/USD",
+   "market": "cryptocurrency",
+   "submarket": "non_stable_coin",
+   "pip": 1e-05
+  },
+  {
+   "deriv_symbol": "frxAUDJPY",
+   "name": "AUD/JPY",
+   "market": "forex",
+   "submarket": "major_pairs",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "frxAUDUSD",
+   "name": "AUD/USD",
+   "market": "forex",
+   "submarket": "major_pairs",
+   "pip": 1e-05
+  },
+  {
+   "deriv_symbol": "frxEURAUD",
+   "name": "EUR/AUD",
+   "market": "forex",
+   "submarket": "major_pairs",
+   "pip": 1e-05
+  },
+  {
+   "deriv_symbol": "frxEURCAD",
+   "name": "EUR/CAD",
+   "market": "forex",
+   "submarket": "major_pairs",
+   "pip": 1e-05
+  },
+  {
+   "deriv_symbol": "frxEURCHF",
+   "name": "EUR/CHF",
+   "market": "forex",
+   "submarket": "major_pairs",
+   "pip": 1e-05
+  },
+  {
+   "deriv_symbol": "frxEURGBP",
+   "name": "EUR/GBP",
+   "market": "forex",
+   "submarket": "major_pairs",
+   "pip": 1e-05
+  },
+  {
+   "deriv_symbol": "frxEURJPY",
+   "name": "EUR/JPY",
+   "market": "forex",
+   "submarket": "major_pairs",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "frxEURUSD",
+   "name": "EUR/USD",
+   "market": "forex",
+   "submarket": "major_pairs",
+   "pip": 1e-05
+  },
+  {
+   "deriv_symbol": "frxGBPAUD",
+   "name": "GBP/AUD",
+   "market": "forex",
+   "submarket": "major_pairs",
+   "pip": 1e-05
+  },
+  {
+   "deriv_symbol": "frxGBPJPY",
+   "name": "GBP/JPY",
+   "market": "forex",
+   "submarket": "major_pairs",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "frxGBPUSD",
+   "name": "GBP/USD",
+   "market": "forex",
+   "submarket": "major_pairs",
+   "pip": 1e-05
+  },
+  {
+   "deriv_symbol": "frxUSDCAD",
+   "name": "USD/CAD",
+   "market": "forex",
+   "submarket": "major_pairs",
+   "pip": 1e-05
+  },
+  {
+   "deriv_symbol": "frxUSDCHF",
+   "name": "USD/CHF",
+   "market": "forex",
+   "submarket": "major_pairs",
+   "pip": 1e-05
+  },
+  {
+   "deriv_symbol": "frxUSDJPY",
+   "name": "USD/JPY",
+   "market": "forex",
+   "submarket": "major_pairs",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "frxAUDCAD",
+   "name": "AUD/CAD",
+   "market": "forex",
+   "submarket": "minor_pairs",
+   "pip": 1e-05
+  },
+  {
+   "deriv_symbol": "frxAUDCHF",
+   "name": "AUD/CHF",
+   "market": "forex",
+   "submarket": "minor_pairs",
+   "pip": 1e-05
+  },
+  {
+   "deriv_symbol": "frxAUDNZD",
+   "name": "AUD/NZD",
+   "market": "forex",
+   "submarket": "minor_pairs",
+   "pip": 1e-05
+  },
+  {
+   "deriv_symbol": "frxEURNZD",
+   "name": "EUR/NZD",
+   "market": "forex",
+   "submarket": "minor_pairs",
+   "pip": 1e-05
+  },
+  {
+   "deriv_symbol": "frxGBPCAD",
+   "name": "GBP/CAD",
+   "market": "forex",
+   "submarket": "minor_pairs",
+   "pip": 1e-05
+  },
+  {
+   "deriv_symbol": "frxGBPCHF",
+   "name": "GBP/CHF",
+   "market": "forex",
+   "submarket": "minor_pairs",
+   "pip": 1e-05
+  },
+  {
+   "deriv_symbol": "frxGBPNZD",
+   "name": "GBP/NZD",
+   "market": "forex",
+   "submarket": "minor_pairs",
+   "pip": 1e-05
+  },
+  {
+   "deriv_symbol": "frxNZDJPY",
+   "name": "NZD/JPY",
+   "market": "forex",
+   "submarket": "minor_pairs",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "frxNZDUSD",
+   "name": "NZD/USD",
+   "market": "forex",
+   "submarket": "minor_pairs",
+   "pip": 1e-05
+  },
+  {
+   "deriv_symbol": "frxUSDMXN",
+   "name": "USD/MXN",
+   "market": "forex",
+   "submarket": "minor_pairs",
+   "pip": 0.0001
+  },
+  {
+   "deriv_symbol": "frxUSDPLN",
+   "name": "USD/PLN",
+   "market": "forex",
+   "submarket": "minor_pairs",
+   "pip": 0.0001
+  },
+  {
+   "deriv_symbol": "OTC_DJI",
+   "name": "Wall Street 30",
+   "market": "indices",
+   "submarket": "americas_OTC",
+   "pip": 0.01
+  },
+  {
+   "deriv_symbol": "OTC_NDX",
+   "name": "US Tech 100",
+   "market": "indices",
+   "submarket": "americas_OTC",
+   "pip": 0.01
+  },
+  {
+   "deriv_symbol": "OTC_SPC",
+   "name": "US 500",
+   "market": "indices",
+   "submarket": "americas_OTC",
+   "pip": 0.01
+  },
+  {
+   "deriv_symbol": "OTC_AS51",
+   "name": "Australia 200",
+   "market": "indices",
+   "submarket": "asia_oceania_OTC",
+   "pip": 0.01
+  },
+  {
+   "deriv_symbol": "OTC_HSI",
+   "name": "Hong Kong 50",
+   "market": "indices",
+   "submarket": "asia_oceania_OTC",
+   "pip": 0.01
+  },
+  {
+   "deriv_symbol": "OTC_N225",
+   "name": "Japan 225",
+   "market": "indices",
+   "submarket": "asia_oceania_OTC",
+   "pip": 0.01
+  },
+  {
+   "deriv_symbol": "OTC_AEX",
+   "name": "Netherlands 25",
+   "market": "indices",
+   "submarket": "europe_OTC",
+   "pip": 0.01
+  },
+  {
+   "deriv_symbol": "OTC_FCHI",
+   "name": "France 40",
+   "market": "indices",
+   "submarket": "europe_OTC",
+   "pip": 0.01
+  },
+  {
+   "deriv_symbol": "OTC_FTSE",
+   "name": "UK 100",
+   "market": "indices",
+   "submarket": "europe_OTC",
+   "pip": 0.01
+  },
+  {
+   "deriv_symbol": "OTC_GDAXI",
+   "name": "Germany 40",
+   "market": "indices",
+   "submarket": "europe_OTC",
+   "pip": 0.01
+  },
+  {
+   "deriv_symbol": "OTC_SSMI",
+   "name": "Swiss 20",
+   "market": "indices",
+   "submarket": "europe_OTC",
+   "pip": 0.01
+  },
+  {
+   "deriv_symbol": "OTC_SX5E",
+   "name": "Euro 50",
+   "market": "indices",
+   "submarket": "europe_OTC",
+   "pip": 0.01
+  },
+  {
+   "deriv_symbol": "WLDXAU",
+   "name": "Gold Basket",
+   "market": "synthetic_index",
+   "submarket": "commodity_basket",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "BOOM100",
+   "name": "Boom 100 Index",
+   "market": "synthetic_index",
+   "submarket": "crash_index",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "BOOM1000",
+   "name": "Boom 1000 Index",
+   "market": "synthetic_index",
+   "submarket": "crash_index",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "BOOM150N",
+   "name": "Boom 150 Index",
+   "market": "synthetic_index",
+   "submarket": "crash_index",
+   "pip": 1e-05
+  },
+  {
+   "deriv_symbol": "BOOM200",
+   "name": "Boom 200 Index",
+   "market": "synthetic_index",
+   "submarket": "crash_index",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "BOOM300N",
+   "name": "Boom 300 Index",
+   "market": "synthetic_index",
+   "submarket": "crash_index",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "BOOM50",
+   "name": "Boom 50 Index",
+   "market": "synthetic_index",
+   "submarket": "crash_index",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "BOOM500",
+   "name": "Boom 500 Index",
+   "market": "synthetic_index",
+   "submarket": "crash_index",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "BOOM600",
+   "name": "Boom 600 Index",
+   "market": "synthetic_index",
+   "submarket": "crash_index",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "BOOM900",
+   "name": "Boom 900 Index",
+   "market": "synthetic_index",
+   "submarket": "crash_index",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "BOOM99",
+   "name": "Boom 99 Index",
+   "market": "synthetic_index",
+   "submarket": "crash_index",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "CRASH100",
+   "name": "Crash 100 Index",
+   "market": "synthetic_index",
+   "submarket": "crash_index",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "CRASH1000",
+   "name": "Crash 1000 Index",
+   "market": "synthetic_index",
+   "submarket": "crash_index",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "CRASH150N",
+   "name": "Crash 150 Index",
+   "market": "synthetic_index",
+   "submarket": "crash_index",
+   "pip": 1e-05
+  },
+  {
+   "deriv_symbol": "CRASH200",
+   "name": "Crash 200 Index",
+   "market": "synthetic_index",
+   "submarket": "crash_index",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "CRASH300N",
+   "name": "Crash 300 Index",
+   "market": "synthetic_index",
+   "submarket": "crash_index",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "CRASH50",
+   "name": "Crash 50 Index",
+   "market": "synthetic_index",
+   "submarket": "crash_index",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "CRASH500",
+   "name": "Crash 500 Index",
+   "market": "synthetic_index",
+   "submarket": "crash_index",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "CRASH600",
+   "name": "Crash 600 Index",
+   "market": "synthetic_index",
+   "submarket": "crash_index",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "CRASH900",
+   "name": "Crash 900 Index",
+   "market": "synthetic_index",
+   "submarket": "crash_index",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "CRASH99",
+   "name": "Crash 99 Index",
+   "market": "synthetic_index",
+   "submarket": "crash_index",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "WLDAUD",
+   "name": "AUD Basket",
+   "market": "synthetic_index",
+   "submarket": "forex_basket",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "WLDEUR",
+   "name": "EUR Basket",
+   "market": "synthetic_index",
+   "submarket": "forex_basket",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "WLDGBP",
+   "name": "GBP Basket",
+   "market": "synthetic_index",
+   "submarket": "forex_basket",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "WLDUSD",
+   "name": "USD Basket",
+   "market": "synthetic_index",
+   "submarket": "forex_basket",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "JD10",
+   "name": "Jump 10 Index",
+   "market": "synthetic_index",
+   "submarket": "jump_index",
+   "pip": 0.01
+  },
+  {
+   "deriv_symbol": "JD100",
+   "name": "Jump 100 Index",
+   "market": "synthetic_index",
+   "submarket": "jump_index",
+   "pip": 0.01
+  },
+  {
+   "deriv_symbol": "JD25",
+   "name": "Jump 25 Index",
+   "market": "synthetic_index",
+   "submarket": "jump_index",
+   "pip": 0.01
+  },
+  {
+   "deriv_symbol": "JD50",
+   "name": "Jump 50 Index",
+   "market": "synthetic_index",
+   "submarket": "jump_index",
+   "pip": 0.01
+  },
+  {
+   "deriv_symbol": "JD75",
+   "name": "Jump 75 Index",
+   "market": "synthetic_index",
+   "submarket": "jump_index",
+   "pip": 0.01
+  },
+  {
+   "deriv_symbol": "RDBEAR",
+   "name": "Bear Market Index",
+   "market": "synthetic_index",
+   "submarket": "random_daily",
+   "pip": 0.0001
+  },
+  {
+   "deriv_symbol": "RDBULL",
+   "name": "Bull Market Index",
+   "market": "synthetic_index",
+   "submarket": "random_daily",
+   "pip": 0.0001
+  },
+  {
+   "deriv_symbol": "1HZ100V",
+   "name": "Volatility 100 (1s) Index",
+   "market": "synthetic_index",
+   "submarket": "random_index",
+   "pip": 0.01
+  },
+  {
+   "deriv_symbol": "1HZ10V",
+   "name": "Volatility 10 (1s) Index",
+   "market": "synthetic_index",
+   "submarket": "random_index",
+   "pip": 0.01
+  },
+  {
+   "deriv_symbol": "1HZ15V",
+   "name": "Volatility 15 (1s) Index",
+   "market": "synthetic_index",
+   "submarket": "random_index",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "1HZ25V",
+   "name": "Volatility 25 (1s) Index",
+   "market": "synthetic_index",
+   "submarket": "random_index",
+   "pip": 0.01
+  },
+  {
+   "deriv_symbol": "1HZ30V",
+   "name": "Volatility 30 (1s) Index",
+   "market": "synthetic_index",
+   "submarket": "random_index",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "1HZ50V",
+   "name": "Volatility 50 (1s) Index",
+   "market": "synthetic_index",
+   "submarket": "random_index",
+   "pip": 0.01
+  },
+  {
+   "deriv_symbol": "1HZ75V",
+   "name": "Volatility 75 (1s) Index",
+   "market": "synthetic_index",
+   "submarket": "random_index",
+   "pip": 0.01
+  },
+  {
+   "deriv_symbol": "1HZ90V",
+   "name": "Volatility 90 (1s) Index",
+   "market": "synthetic_index",
+   "submarket": "random_index",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "RB100",
+   "name": "Range Break 100 Index",
+   "market": "synthetic_index",
+   "submarket": "random_index",
+   "pip": 0.1
+  },
+  {
+   "deriv_symbol": "RB200",
+   "name": "Range Break 200 Index",
+   "market": "synthetic_index",
+   "submarket": "random_index",
+   "pip": 0.1
+  },
+  {
+   "deriv_symbol": "R_10",
+   "name": "Volatility 10 Index",
+   "market": "synthetic_index",
+   "submarket": "random_index",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "R_100",
+   "name": "Volatility 100 Index",
+   "market": "synthetic_index",
+   "submarket": "random_index",
+   "pip": 0.01
+  },
+  {
+   "deriv_symbol": "R_25",
+   "name": "Volatility 25 Index",
+   "market": "synthetic_index",
+   "submarket": "random_index",
+   "pip": 0.001
+  },
+  {
+   "deriv_symbol": "R_50",
+   "name": "Volatility 50 Index",
+   "market": "synthetic_index",
+   "submarket": "random_index",
+   "pip": 0.0001
+  },
+  {
+   "deriv_symbol": "R_75",
+   "name": "Volatility 75 Index",
+   "market": "synthetic_index",
+   "submarket": "random_index",
+   "pip": 0.0001
+  },
+  {
+   "deriv_symbol": "stpRNG",
+   "name": "Step Index 100",
+   "market": "synthetic_index",
+   "submarket": "step_index",
+   "pip": 0.1
+  },
+  {
+   "deriv_symbol": "stpRNG2",
+   "name": "Step Index 200",
+   "market": "synthetic_index",
+   "submarket": "step_index",
+   "pip": 0.1
+  },
+  {
+   "deriv_symbol": "stpRNG3",
+   "name": "Step Index 300",
+   "market": "synthetic_index",
+   "submarket": "step_index",
+   "pip": 0.1
+  },
+  {
+   "deriv_symbol": "stpRNG4",
+   "name": "Step Index 400",
+   "market": "synthetic_index",
+   "submarket": "step_index",
+   "pip": 0.1
+  },
+  {
+   "deriv_symbol": "stpRNG5",
+   "name": "Step Index 500",
+   "market": "synthetic_index",
+   "submarket": "step_index",
+   "pip": 0.1
+  }
+ ]
+}

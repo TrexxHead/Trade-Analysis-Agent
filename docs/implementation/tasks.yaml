@@ -1559,8 +1559,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 1cc3b67bfb56a2e3
-    rev: dc82bf8
+    hash: 056f50a29252cc97
+    rev: 642c052
     env: Linux sandbox, Python 3.13.18
     date: '2027-01-01'
 - id: S4.08
@@ -1703,8 +1703,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: c9be8ce953eed543
-    rev: dc82bf8
+    hash: 185a5f8d6da11c01
+    rev: 642c052
     env: Linux sandbox, Python 3.13.18
     date: '2027-01-01'
 - id: S5.01
@@ -2325,8 +2325,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: f8516d7009b75f27
-    rev: 979de02
+    hash: 6f499ea63c03ae60
+    rev: 642c052
     env: Linux sandbox, Python 3.13.18
     date: '2027-01-01'
 - id: S7.07
@@ -2375,8 +2375,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 790a5cf3c52f56af
-    rev: 979de02
+    hash: 76bc281decca2fdf
+    rev: 642c052
     env: Linux sandbox, Python 3.13.18
     date: '2027-01-01'
 - id: S7.09
@@ -2421,8 +2421,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 790a5cf3c52f56af
-    rev: 979de02
+    hash: 76bc281decca2fdf
+    rev: 642c052
     env: Linux sandbox, Python 3.13.18
     date: '2027-01-01'
 - id: X1
@@ -2519,8 +2519,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 487d855a4cf2f3f9
-    rev: 979de02
+    hash: b44e439439f53655
+    rev: 642c052
     env: Linux sandbox, Python 3.13.18
     date: '2027-01-01'
 - id: S8.01
@@ -2622,8 +2622,8 @@ tasks:
     evidence: n/a
     release: n/a
   proof:
-    hash: 790a5cf3c52f56af
-    rev: 979de02
+    hash: 76bc281decca2fdf
+    rev: 642c052
     env: Linux sandbox, Python 3.13.18
     date: '2027-01-01'
 - id: S8.05

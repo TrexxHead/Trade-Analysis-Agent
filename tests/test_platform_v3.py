@@ -185,3 +185,25 @@ def test_every_icon_the_pages_use_is_in_the_small_bundle():
     assert not missing, f"run: node scripts/build_icons.js  (missing {missing})"
     base = (ROOT / "src/dashboard/templates/base.html").read_text(encoding="utf-8")
     assert "vendor/icons.js" in base and "lucide.min.js" not in base
+
+
+# ---------------------------------------------------------------- second pass: denser pages made shorter
+def test_settings_has_a_section_bar_and_folds_the_watchlist(tmp_path, monkeypatch):
+    c, conn = _client(tmp_path, monkeypatch)
+    html = c.get("/settings").get_data(as_text=True)
+    assert 'class="set-nav"' in html
+    for anchor in ("connections", "keys", "analyst", "guardrails", "setups", "watchlist", "brief", "notify"):
+        assert f'href="#{anchor}"' in html and f'id="{anchor}"' in html, anchor
+    assert '<details class="wl-more">' in html and "Watching:</b> XAUUSD, XAGUSD" in html
+    assert '<details class="wl-more" open>' in c.get("/settings?edit=watchlist").get_data(as_text=True)
+
+
+def test_playbook_folds_markets_with_nothing_to_show(tmp_path, monkeypatch):
+    c, conn = _client(tmp_path, monkeypatch)
+    html = c.get("/playbook").get_data(as_text=True)
+    assert "Nothing to show yet" in html and 'class="pbq"' in html
+
+
+def test_keyboard_sheet_and_go_keys_are_on_every_page():
+    js = (ROOT / "src/dashboard/static/kora.js").read_text(encoding="utf-8")
+    assert "shortcutSheet" in js and "GO = {t: ['/', 'Today']" in js

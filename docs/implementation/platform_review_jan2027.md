@@ -78,6 +78,19 @@ The Scanner shows each watched market's "today: range ≥ X% of days". Code: `sr
 - **Session clock:** DST-correct everywhere it's used (`fundamentals.sessions`).
 - **Analytics:** now holds the equity curve.
 
+## Second run-through (same day, at your request)
+
+I walked through the pages again with full-length screenshots, looking at the pages pass 1 hadn't touched.
+
+| Page | Problem | Change | Height (1440 px wide) |
+|---|---|---|---|
+| Settings | One 5,244 px scroll. The 24-switch watchlist repeats All markets, and switches sat at uneven positions. | A sticky section bar (Connections, API keys, Kora, Guardrails, Setups, Watchlist, Briefs, Notifications) that highlights where you are. The watchlist folds to one line ("Watching: …", with Edit). Every switch lines up on the right. | 5,244 → 4,028 |
+| Playbook | Five identical "Not tested yet" cards when nothing has been researched. | Markets with nothing live, no forward results and no research share one "Nothing to show yet" list; each row opens its setups. Markets with results keep their full card. | 1,936 → 1,125 |
+| Kora | Seven near-identical "waiting" rows for your strategies. | Strategies that are signalling show first; the rest fold into "N waiting for their next setup". | 2,524 → 2,103 |
+| Every page | No quick way around. | Press **G**, then a letter, to go to a page (G T Today, G C Charts, G S Scanner, G K Kora, G J Journal …). **?** shows all shortcuts. | n/a |
+
+I also rechecked the pass 1 code. The Market DNA drift test now uses Student-t critical values, not normal ones: with 30 bars a cell, the normal cut-off let one random cell through in the sandbox. The DNA day also changed from the calendar day to the 17:00 New York trading day, because the calendar day split the Asia session and inflated its share to 92%.
+
 ## Not done in this pass
 - The Kora Overview page is still dense (regime, signals, strategies, briefs, track record and the decision log on one
   page). Splitting it needs your say on what you look at first.

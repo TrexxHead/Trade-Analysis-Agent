@@ -179,6 +179,37 @@
     });
   }
 
+  // ---- go-to keys: press g, then a letter (g t Today, g c Charts ...); "?" shows the list
+  const GO = {t: ['/', 'Today'], c: ['/charts', 'Charts'], m: ['/charts/mtf', 'Multi-chart'], s: ['/scanner', 'Scanner'],
+    a: ['/markets', 'All markets'], e: ['/calendar', 'Calendar'], k: ['/kora', 'Kora'], p: ['/playbook', 'Playbook'],
+    b: ['/strategies', 'Build & test'], r: ['/research', 'Research'], o: ['/positions', 'Positions'], j: ['/journal', 'Journal'],
+    g: ['/growth', 'Growth'], d: ['/data', 'Data health'], ',': ['/settings', 'Settings']};
+  let goArmed = 0;
+  function shortcutSheet() {
+    let el = document.getElementById('kbd-sheet');
+    if (el) { el.remove(); return; }
+    el = document.createElement('div'); el.id = 'kbd-sheet'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Keyboard shortcuts');
+    const row = (k, l) => `<div class="kbd-r"><span>${l}</span><span>${k}</span></div>`;
+    el.innerHTML = `<div class="kbd-box"><div class="kbd-h"><b>Keyboard shortcuts</b><button aria-label="Close" class="kbd-x">×</button></div>
+      <div class="kbd-cols"><div><div class="lbl-up">Anywhere</div>${row('<kbd>Ctrl</kbd> <kbd>K</kbd> or <kbd>/</kbd>', 'Find a market, page or strategy')}${row('<kbd>?</kbd>', 'This list')}${row('<kbd>Esc</kbd>', 'Close')}
+      <div class="lbl-up" style="margin-top:12px">Chart</div>${row('<kbd>1</kbd>–<kbd>8</kbd>', 'Timeframe M1 to W1')}${row('<kbd>Ctrl</kbd> <kbd>Z</kbd> / <kbd>Y</kbd>', 'Undo / redo a drawing')}${row('<kbd>Del</kbd>', 'Delete the selected drawing')}</div>
+      <div><div class="lbl-up">Go to: press <kbd>G</kbd>, then</div>${Object.entries(GO).map(([k, v]) => row(`<kbd>${k.toUpperCase()}</kbd>`, v[1])).join('')}</div></div></div>`;
+    el.addEventListener('click', (e) => { if (e.target === el || e.target.closest('.kbd-x')) el.remove(); });
+    document.body.appendChild(el);
+  }
+  document.addEventListener('keydown', (e) => {
+    if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || document.activeElement.isContentEditable || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Escape') { const el = document.getElementById('kbd-sheet'); if (el) el.remove(); return; }
+    if (e.key === '?') { e.preventDefault(); shortcutSheet(); return; }
+    if (goArmed && Date.now() - goArmed < 1200) {
+      goArmed = 0;
+      const to = GO[e.key.toLowerCase()];
+      if (to) { e.preventDefault(); location.href = to[0]; }
+      return;
+    }
+    if (e.key === 'g' || e.key === 'G') goArmed = Date.now();
+  });
+
   // ---- expandable rows (decision log, positions)
   document.addEventListener('click', (e) => {
     const t = e.target.closest('[data-toggle]');

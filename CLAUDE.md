@@ -123,7 +123,7 @@ He pastes errors back verbatim, so read them carefully.
 
 ```bash
 pip install -r requirements.txt           # requirements-optional.txt has extras
-python3 -m pytest -q                      # 583 tests after the Jan 1 platform pass (572 after the workspace draft), about 70 s
+python3 -m pytest -q                      # 586 tests after the Jan 1 platform pass (572 after the workspace draft), about 70 s
 python3 scripts/run_dashboard.py --port 5000
 KORA_DATA_SOURCE=sim python3 scripts/run_kora.py   # sandbox: no MT5 here, use sim or the Deriv feed
 ```
@@ -686,6 +686,11 @@ The user's `.env` once had duplicate `MT5_PATH` lines, and the later, wrong one 
   Lucide library on every page; re-run the script after using a new icon (`tests/test_platform_v3.py` checks). The
   Google font loads without blocking.
 - **Sessions:** `fundamentals.sessions()` follows each city's clock (DST-correct).
+- **Second run-through (same day):**
+  - Settings has a sticky section bar (`.set-nav`) and a folded watchlist (`?edit=watchlist` opens it).
+  - Playbook folds markets with nothing to show into one list.
+  - The Kora page folds idle strategy scans.
+  - Global keys: G then a letter goes to a page; ? shows the shortcut sheet (`kora.js` `GO`).
 
 ## 10. Open ideas / roadmap
 - The "HUGE update to Kora" he announced most likely arrived as the Dec 19 implementation brief (§9d). Ask him what is next.
@@ -710,7 +715,7 @@ The user's `.env` once had duplicate `MT5_PATH` lines, and the later, wrong one 
   id reuse broke a test once.
 
 ## 12. Testing conventions
-- Tests live in `tests/`: 583 passing after the Jan 1, 2027 platform pass (572 after the workspace draft, 550 after the Dec 31 brand update, 529 after the Dec 2026 brief). The original 21 files (134 at d804147) were:
+- Tests live in `tests/`: 586 passing after the Jan 1, 2027 platform pass (572 after the workspace draft, 550 after the Dec 31 brand update, 529 after the Dec 2026 brief). The original 21 files (134 at d804147) were:
   - test_accounts, test_analyst, test_autopilot, test_brief_extras, test_briefs, test_context_model
   - test_growth, test_journal_sheet, test_knowledge, test_model_d, test_notify, test_playbook
   - test_positions_bot, test_refinements, test_rules, test_small_account, test_source_switch

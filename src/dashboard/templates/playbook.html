@@ -94,7 +94,20 @@
   </div>
   {% endif %}
 
+  {# markets with nothing live, nothing in training with results and no research yet: one line each, not a card #}
+  {% set quiet = [] %}
   {% for code, ents in by_code.items() %}
+    {% if not (ents|selectattr('status', 'equalto', 'live')|list) and not (ents|selectattr('forward.n')|list)
+          and not (styles[code].get('scalp') or styles[code].get('intraday') or styles[code].get('swing')) %}{% set _ = quiet.append(code) %}{% endif %}
+  {% endfor %}
+  {% if quiet %}
+  <div class="panel pb-quiet">
+    <div class="ph"><h3 class="h3">Nothing to show yet</h3><span class="r note">no live setup, no forward results, no research on these markets</span></div>
+    <div class="pb-quiet-list">{% for code in quiet %}<details class="pbq"><summary><b>{{ code }}</b><span class="note">{{ by_code[code]|length }} setups in training/off · research runs with the next pass</span></summary>
+      {% for e in by_code[code] %}{{ row(e) }}{% endfor %}</details>{% endfor %}</div>
+  </div>
+  {% endif %}
+  {% for code, ents in by_code.items() %}{% if code not in quiet %}
   {% set live = ents|selectattr('status', 'equalto', 'live')|list %}
   {% set watch = ents|rejectattr('status', 'equalto', 'live')|selectattr('forward.n')|list %}
   {% set rest = ents|rejectattr('status', 'equalto', 'live')|rejectattr('forward.n')|list %}
@@ -111,7 +124,7 @@
     {% if watch %}<div class="pbgroup">In training with results</div>{% for e in watch %}{{ row(e) }}{% endfor %}{% endif %}
     {% if rest %}<details><summary class="pbgroup" style="cursor:pointer">Everything else ({{ rest|length }})</summary>{% for e in rest %}{{ row(e) }}{% endfor %}</details>{% endif %}
   </div>
-  {% endfor %}
+  {% endif %}{% endfor %}
   {% endif %}
 </div>
 {% endblock %}
